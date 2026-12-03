@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.library.model.MangaReaderSettingsOverride
 import mihon.desktop.reader.AutoScrollController
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.ReaderBackgroundColor
@@ -53,6 +55,11 @@ import mihon.reader.layout.DualPageSplit
 import mihon.reader.model.ReadingMode
 import mihon.reader.model.ScaleMode
 import kotlin.math.roundToInt
+
+internal enum class ReaderSettingsScope {
+    THIS_MANGA,
+    GLOBAL,
+}
 
 private enum class ReaderSettingsPage {
     READING,
@@ -72,9 +79,21 @@ internal fun ReaderSettingsPanel(
     onChange: (DesktopReaderSettings) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    globalSettings: DesktopReaderSettings = settings,
+    currentOverride: MangaReaderSettingsOverride? = null,
+    hasPerMangaScope: Boolean = false,
+    onChangeInScope: ((DesktopReaderSettings, ReaderSettingsScope) -> Unit)? = null,
+    onFollowGlobal: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     var page by remember { mutableStateOf(ReaderSettingsPage.READING) }
+    var scope by remember(hasPerMangaScope) {
+        mutableStateOf(if (hasPerMangaScope) ReaderSettingsScope.THIS_MANGA else ReaderSettingsScope.GLOBAL)
+    }
+    val displayedSettings = if (hasPerMangaScope && scope == ReaderSettingsScope.GLOBAL) globalSettings else settings
+    val applyChange: (DesktopReaderSettings) -> Unit = { updated ->
+        if (onChangeInScope != null) onChangeInScope(updated, scope) else onChange(updated)
+    }
     Surface(
         modifier = modifier
             .width(READER_SETTINGS_PANEL_WIDTH)
@@ -86,33 +105,107 @@ internal fun ReaderSettingsPanel(
         shadowElevation = 8.dp,
         shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    strings.readerSettingsDialogTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismiss, modifier = Modifier.testTag("reader-settings-close")) {
-                    Icon(Icons.Rounded.Close, contentDescription = strings.dialogClose)
-                }
+        ReaderSettingsPanelColumn(
+            page = page,
+            onSelectPage = { page = it },
+            scope = scope,
+            onSelectScope = { scope = it },
+            hasPerMangaScope = hasPerMangaScope,
+            currentOverride = currentOverride,
+            displayedSettings = displayedSettings,
+            onApplyChange = applyChange,
+            onFollowGlobal = onFollowGlobal,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+private fun ReaderSettingsPanelColumn(
+    page: ReaderSettingsPage,
+    onSelectPage: (ReaderSettingsPage) -> Unit,
+    scope: ReaderSettingsScope,
+    onSelectScope: (ReaderSettingsScope) -> Unit,
+    hasPerMangaScope: Boolean,
+    currentOverride: MangaReaderSettingsOverride?,
+    displayedSettings: DesktopReaderSettings,
+    onApplyChange: (DesktopReaderSettings) -> Unit,
+    onFollowGlobal: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                strings.readerSettingsDialogTitle,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.testTag("reader-settings-close")) {
+                Icon(Icons.Rounded.Close, contentDescription = strings.dialogClose)
             }
-            SettingsTabRow(page = page, onSelect = { page = it })
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (page) {
-                    ReaderSettingsPage.READING -> ReadingSettingsPage(settings, onChange)
-                    ReaderSettingsPage.GENERAL -> GeneralSettingsPage(settings, onChange)
-                    ReaderSettingsPage.FILTER -> FilterSettingsPage(settings, onChange)
-                }
+        }
+        if (hasPerMangaScope) {
+            SettingsScopeRow(
+                scope = scope,
+                hasActiveOverride = currentOverride != null && !currentOverride.isEmpty,
+                onSelectScope = onSelectScope,
+                onFollowGlobal = onFollowGlobal,
+            )
+        }
+        SettingsTabRow(page = page, onSelect = onSelectPage)
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (page) {
+                ReaderSettingsPage.READING -> ReadingSettingsPage(displayedSettings, onApplyChange)
+                ReaderSettingsPage.GENERAL -> GeneralSettingsPage(displayedSettings, onApplyChange)
+                ReaderSettingsPage.FILTER -> FilterSettingsPage(displayedSettings, onApplyChange)
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(
+                onClick = { onApplyChange(DesktopReaderSettings()) },
+                modifier = Modifier.testTag("reader-settings-reset"),
+            ) { Text(strings.libraryFilterReset) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScopeRow(
+    scope: ReaderSettingsScope,
+    hasActiveOverride: Boolean,
+    onSelectScope: (ReaderSettingsScope) -> Unit,
+    onFollowGlobal: (() -> Unit)?,
+) {
+    val strings = LocalStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("reader-settings-scope-row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = scope == ReaderSettingsScope.THIS_MANGA,
+            onClick = { onSelectScope(ReaderSettingsScope.THIS_MANGA) },
+            label = { Text(strings.text(UiText.ReaderSettingsScopeThisManga)) },
+            modifier = Modifier.testTag("reader-settings-scope-manga"),
+        )
+        FilterChip(
+            selected = scope == ReaderSettingsScope.GLOBAL,
+            onClick = { onSelectScope(ReaderSettingsScope.GLOBAL) },
+            label = { Text(strings.text(UiText.ReaderSettingsScopeGlobal)) },
+            modifier = Modifier.testTag("reader-settings-scope-global"),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (hasActiveOverride && onFollowGlobal != null) {
                 TextButton(
-                    onClick = { onChange(DesktopReaderSettings()) },
-                    modifier = Modifier.testTag("reader-settings-reset"),
-                ) { Text(strings.libraryFilterReset) }
+                    onClick = onFollowGlobal,
+                    modifier = Modifier.testTag("reader-settings-follow-global"),
+                ) {
+                    Text(strings.text(UiText.ReaderSettingsFollowGlobal))
+                }
             }
         }
     }

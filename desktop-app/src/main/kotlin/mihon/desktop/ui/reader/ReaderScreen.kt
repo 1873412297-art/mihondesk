@@ -138,6 +138,7 @@ fun ReaderScreen(
     pageActionHandler: ReaderPageActionHandler? = null,
     mangaId: Long? = null,
     readerSettingsOverride: MangaReaderSettingsOverride? = null,
+    onSaveMangaOverride: ((MangaReaderSettingsOverride?) -> Unit)? = null,
     pageUrlResolver: (PageDescriptor) -> String? = { null },
     pageActionTargetProvider: (PageDescriptor, Int) -> ReaderPageActionTarget = { page, index ->
         ReaderPageActionTarget(
@@ -159,9 +160,10 @@ fun ReaderScreen(
     val (textTracker, textInputFocused) = rememberScopedTextInputTracker()
     val customCoverManager = LocalCustomCoverManager.current
     val holder = remember(
-        session, settingsStore, readerSettingsOverride, bookmarkStore, pageImageStore, pageActionHandler,
-        customCoverManager, strings, scope, keyBindingStore, doubleTapZoom, hasPreviousChapter, hasNextChapter,
-        chapterCatalog, previousChapter, nextChapter, currentChapter, currentChapterDownloaded, chapterTitle,
+        session, settingsStore, readerSettingsOverride, onSaveMangaOverride, bookmarkStore, pageImageStore,
+        pageActionHandler, customCoverManager, strings, scope, keyBindingStore, doubleTapZoom, hasPreviousChapter,
+        hasNextChapter, chapterCatalog, previousChapter, nextChapter, currentChapter, currentChapterDownloaded,
+        chapterTitle,
     ) {
         ReaderScreenState(
             session = session,
@@ -195,6 +197,7 @@ fun ReaderScreen(
             onNextChapter = onNextChapter,
             onChapterSelected = onChapterSelected,
             onChapterBookmarkChanged = onChapterBookmarkChanged,
+            onSaveMangaOverride = onSaveMangaOverride,
         )
     }
     LaunchedEffect(knownPageSizes) {

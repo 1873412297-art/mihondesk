@@ -259,4 +259,8 @@ internal val UI_TEXT_TRADITIONAL_A: Map<UiText, String> = mapOf(
     UiText.PreviousMonth to "上個月",
     UiText.NextMonth to "下個月",
     UiText.Security to "安全",
+    UiText.ReaderDualPageSeamless to "雙頁無縫拼合",
+    UiText.ReaderSettingsScopeThisManga to "當前漫畫",
+    UiText.ReaderSettingsScopeGlobal to "全域預設",
+    UiText.ReaderSettingsFollowGlobal to "恢復跟隨全域",
 )

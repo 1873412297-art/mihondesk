@@ -259,4 +259,8 @@ internal val UI_TEXT_SIMPLIFIED_A: Map<UiText, String> = mapOf(
     UiText.PreviousMonth to "上个月",
     UiText.NextMonth to "下个月",
     UiText.Security to "安全",
+    UiText.ReaderDualPageSeamless to "双页无缝拼合",
+    UiText.ReaderSettingsScopeThisManga to "当前漫画",
+    UiText.ReaderSettingsScopeGlobal to "全局默认",
+    UiText.ReaderSettingsFollowGlobal to "恢复跟随全局",
 )

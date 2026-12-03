@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.library.model.MangaReaderSettingsOverride
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.reader.session.ReaderState
 
@@ -60,8 +61,23 @@ internal fun BoxScope.ReaderHudLayer(
     autoScrolling: Boolean,
     autoScrollHudTick: Int,
     isPageFlashing: Boolean,
+    globalSettings: DesktopReaderSettings = settings,
+    currentOverride: MangaReaderSettingsOverride? = null,
+    hasPerMangaScope: Boolean = false,
+    onSettingsChangeInScope: ((DesktopReaderSettings, ReaderSettingsScope) -> Unit)? = null,
+    onFollowGlobal: (() -> Unit)? = null,
 ) {
-    ReaderSettingsDrawer(showSettings, settings, onSettingsChange, onDismissSettings)
+    ReaderSettingsDrawer(
+        visible = showSettings,
+        settings = settings,
+        onChange = onSettingsChange,
+        onDismiss = onDismissSettings,
+        globalSettings = globalSettings,
+        currentOverride = currentOverride,
+        hasPerMangaScope = hasPerMangaScope,
+        onChangeInScope = onSettingsChangeInScope,
+        onFollowGlobal = onFollowGlobal,
+    )
     ReaderToast(pageActionMessage, chromeVisible, strings, onDismissPageActionMessage)
     if (!chromeVisible && pageIndicatorIndex != null && ready) {
         ReaderPageIndicator(pageIndicatorIndex, state.pages.size, pageIndicatorAlpha, strings)
@@ -87,6 +103,11 @@ private fun BoxScope.ReaderSettingsDrawer(
     settings: DesktopReaderSettings,
     onChange: (DesktopReaderSettings) -> Unit,
     onDismiss: () -> Unit,
+    globalSettings: DesktopReaderSettings,
+    currentOverride: MangaReaderSettingsOverride?,
+    hasPerMangaScope: Boolean,
+    onChangeInScope: ((DesktopReaderSettings, ReaderSettingsScope) -> Unit)?,
+    onFollowGlobal: (() -> Unit)?,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -94,7 +115,16 @@ private fun BoxScope.ReaderSettingsDrawer(
         enter = slideInHorizontally { it } + fadeIn(),
         exit = slideOutHorizontally { it } + fadeOut(),
     ) {
-        ReaderSettingsPanel(settings = settings, onChange = onChange, onDismiss = onDismiss)
+        ReaderSettingsPanel(
+            settings = settings,
+            onChange = onChange,
+            onDismiss = onDismiss,
+            globalSettings = globalSettings,
+            currentOverride = currentOverride,
+            hasPerMangaScope = hasPerMangaScope,
+            onChangeInScope = onChangeInScope,
+            onFollowGlobal = onFollowGlobal,
+        )
     }
 }
 

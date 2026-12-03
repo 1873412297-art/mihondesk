@@ -5,10 +5,13 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import mihon.reader.layout.DualPageSplit
 import mihon.reader.model.ReadingMode
+import mihon.reader.model.ScaleMode
 
 /**
  * Per-manga reader settings override.
@@ -19,9 +22,29 @@ import mihon.reader.model.ReadingMode
 @Serializable
 data class MangaReaderSettingsOverride(
     val readingMode: ReadingMode? = null,
+    val scaleMode: ScaleMode? = null,
+    val dualPageSplit: DualPageSplit? = null,
+    val dualPageRotateToFit: Boolean? = null,
+    val dualPageSeamless: Boolean? = null,
+    val coverOffset: Boolean? = null,
+    val cropBorders: Boolean? = null,
+    val cropBordersWebtoon: Boolean? = null,
+    val webtoonMaxWidth: Int? = null,
+    val webtoonSidePadding: Int? = null,
     val preloadPages: Int? = null,
 ) {
-    val isEmpty: Boolean get() = readingMode == null && preloadPages == null
+    val isEmpty: Boolean
+        get() = readingMode == null &&
+            scaleMode == null &&
+            dualPageSplit == null &&
+            dualPageRotateToFit == null &&
+            dualPageSeamless == null &&
+            coverOffset == null &&
+            cropBorders == null &&
+            cropBordersWebtoon == null &&
+            webtoonMaxWidth == null &&
+            webtoonSidePadding == null &&
+            preloadPages == null
 }
 
 /**
@@ -62,15 +85,20 @@ object MangaReaderSettings {
     fun parse(viewerFlags: Long, memoJson: String): MangaReaderSettingsOverride {
         val root = runCatching { Json.parseToJsonElement(memoJson) as? JsonObject }.getOrNull()
         val readerObj = root?.get("readerSettings") as? JsonObject
-        val memoReadingMode = readerObj?.get("readingMode")?.jsonPrimitive?.contentOrNull?.let { name ->
-            runCatching { ReadingMode.valueOf(name) }.getOrNull()
-        }
-        val readingMode = memoReadingMode ?: readingModeFromViewerFlags(viewerFlags)
-        val preloadPages = readerObj?.get("preloadPages")?.jsonPrimitive?.intOrNull
-            ?.coerceIn(1, 10)
+        val readingMode = readerObj.enumOrNull<ReadingMode>("readingMode")
+            ?: readingModeFromViewerFlags(viewerFlags)
         return MangaReaderSettingsOverride(
             readingMode = readingMode,
-            preloadPages = preloadPages,
+            scaleMode = readerObj.enumOrNull<ScaleMode>("scaleMode"),
+            dualPageSplit = readerObj.enumOrNull<DualPageSplit>("dualPageSplit"),
+            dualPageRotateToFit = readerObj.boolOrNull("dualPageRotateToFit"),
+            dualPageSeamless = readerObj.boolOrNull("dualPageSeamless"),
+            coverOffset = readerObj.boolOrNull("coverOffset"),
+            cropBorders = readerObj.boolOrNull("cropBorders"),
+            cropBordersWebtoon = readerObj.boolOrNull("cropBordersWebtoon"),
+            webtoonMaxWidth = readerObj.intOrNull("webtoonMaxWidth")?.coerceIn(0, 1600),
+            webtoonSidePadding = readerObj.intOrNull("webtoonSidePadding")?.coerceIn(0, 30),
+            preloadPages = readerObj.intOrNull("preloadPages")?.coerceIn(1, 10),
         )
     }
 
@@ -85,15 +113,35 @@ object MangaReaderSettings {
         if (override == null || override.isEmpty) {
             return Json.encodeToString(JsonObject(root - "readerSettings"))
         }
-        val objMap = mutableMapOf<String, JsonPrimitive>()
-        if (override.readingMode != null) {
-            objMap["readingMode"] = JsonPrimitive(override.readingMode.name)
-        }
-        if (override.preloadPages != null) {
-            objMap["preloadPages"] = JsonPrimitive(override.preloadPages)
-        }
+        val objMap = encodeOverrideFields(override)
         return Json.encodeToString(JsonObject(root + ("readerSettings" to JsonObject(objMap))))
     }
+
+    private fun encodeOverrideFields(override: MangaReaderSettingsOverride): Map<String, JsonPrimitive> =
+        buildMap {
+            override.readingMode?.let { put("readingMode", JsonPrimitive(it.name)) }
+            override.scaleMode?.let { put("scaleMode", JsonPrimitive(it.name)) }
+            override.dualPageSplit?.let { put("dualPageSplit", JsonPrimitive(it.name)) }
+            override.dualPageRotateToFit?.let { put("dualPageRotateToFit", JsonPrimitive(it)) }
+            override.dualPageSeamless?.let { put("dualPageSeamless", JsonPrimitive(it)) }
+            override.coverOffset?.let { put("coverOffset", JsonPrimitive(it)) }
+            override.cropBorders?.let { put("cropBorders", JsonPrimitive(it)) }
+            override.cropBordersWebtoon?.let { put("cropBordersWebtoon", JsonPrimitive(it)) }
+            override.webtoonMaxWidth?.let { put("webtoonMaxWidth", JsonPrimitive(it)) }
+            override.webtoonSidePadding?.let { put("webtoonSidePadding", JsonPrimitive(it)) }
+            override.preloadPages?.let { put("preloadPages", JsonPrimitive(it)) }
+        }
+
+    private inline fun <reified T : Enum<T>> JsonObject?.enumOrNull(key: String): T? =
+        this?.get(key)?.jsonPrimitive?.contentOrNull?.let { name ->
+            runCatching { enumValueOf<T>(name) }.getOrNull()
+        }
+
+    private fun JsonObject?.boolOrNull(key: String): Boolean? =
+        this?.get(key)?.jsonPrimitive?.booleanOrNull
+
+    private fun JsonObject?.intOrNull(key: String): Int? =
+        this?.get(key)?.jsonPrimitive?.intOrNull
 }
 
 val MangaDetails.readerSettingsOverride: MangaReaderSettingsOverride?

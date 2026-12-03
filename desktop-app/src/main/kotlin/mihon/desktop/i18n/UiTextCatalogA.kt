@@ -113,4 +113,8 @@ open class UiTextCatalogA {
     val RestoreCancelling = UiText()
     val RestoreCancelHint = UiText()
     val RestoreCancelledTitle = UiText()
+    val ReaderDualPageSeamless = UiText()
+    val ReaderSettingsScopeThisManga = UiText()
+    val ReaderSettingsScopeGlobal = UiText()
+    val ReaderSettingsFollowGlobal = UiText()
 }

@@ -185,6 +185,7 @@ private fun ReaderPageSurface(
         LocalReaderColorFilter provides holder.settings.colorFilter,
         LocalReaderComposeColorFilter provides composeColorFilter,
         LocalReaderPageTransition provides holder.settings.pageTransition,
+        LocalReaderDualPageSeamless provides holder.settings.dualPageSeamless,
         LocalReaderCropBorders provides currentCrop,
         LocalReaderForeground provides state.foreground,
         LocalReaderSelectedPage provides state.pages.getOrNull(state.selectedIndex)?.id,
@@ -258,6 +259,13 @@ private fun BoxScope.ReaderHudHost(
         showSettings = holder.showSettings,
         onSettingsChange = holder::applySettings,
         onDismissSettings = { holder.showSettings = false },
+        globalSettings = holder.globalSettingsSnapshot(),
+        currentOverride = holder.mangaOverride,
+        hasPerMangaScope = holder.onSaveMangaOverride != null,
+        onSettingsChangeInScope = { updated, scope ->
+            holder.applySettings(updated, saveAsGlobal = scope == ReaderSettingsScope.GLOBAL)
+        },
+        onFollowGlobal = holder::followGlobalSettings,
         pageActionMessage = holder.pageActionMessage,
         onDismissPageActionMessage = { holder.pageActionMessage = null },
         pageIndicatorIndex = holder.pageIndicatorIndex,

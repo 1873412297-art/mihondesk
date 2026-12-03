@@ -1,7 +1,9 @@
 package mihon.desktop.library.model
 
 import io.kotest.matchers.shouldBe
+import mihon.reader.layout.DualPageSplit
 import mihon.reader.model.ReadingMode
+import mihon.reader.model.ScaleMode
 import org.junit.jupiter.api.Test
 
 class MangaReaderSettingsTest {
@@ -96,5 +98,38 @@ class MangaReaderSettingsTest {
     fun `encode still treats invalid memoJson as an empty object`() {
         val encoded = MangaReaderSettings.encode("not json", MangaReaderSettingsOverride(ReadingMode.WEBTOON))
         encoded.contains("readerSettings") shouldBe true
+    }
+
+    @Test
+    fun `parse and encode round trip all per-manga reader override fields`() {
+        val override = MangaReaderSettingsOverride(
+            readingMode = ReadingMode.DUAL_RTL,
+            scaleMode = ScaleMode.FIT_HEIGHT,
+            dualPageSplit = DualPageSplit.ALWAYS,
+            dualPageRotateToFit = true,
+            dualPageSeamless = false,
+            coverOffset = true,
+            cropBorders = true,
+            cropBordersWebtoon = true,
+            webtoonMaxWidth = 1024,
+            webtoonSidePadding = 12,
+            preloadPages = 7,
+        )
+        override.isEmpty shouldBe false
+        val encodedMemo = MangaReaderSettings.encode("""{"other":"keep"}""", override)
+        val encodedFlags = MangaReaderSettings.encodeViewerFlags(0L, override.readingMode)
+
+        val parsed = MangaReaderSettings.parse(encodedFlags, encodedMemo)
+        parsed shouldBe override
+        encodedMemo.contains("other") shouldBe true
+    }
+
+    @Test
+    fun `isEmpty is false when only dualPageSeamless is overridden`() {
+        val override = MangaReaderSettingsOverride(dualPageSeamless = false)
+        override.isEmpty shouldBe false
+        val encoded = MangaReaderSettings.encode("{}", override)
+        val parsed = MangaReaderSettings.parse(0L, encoded)
+        parsed shouldBe override
     }
 }

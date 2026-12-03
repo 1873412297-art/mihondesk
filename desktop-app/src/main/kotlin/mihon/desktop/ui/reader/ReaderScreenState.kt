@@ -66,8 +66,10 @@ internal class ReaderScreenState(
     val onNextChapter: () -> Unit,
     val onChapterSelected: ((Long) -> Unit)?,
     val onChapterBookmarkChanged: (Boolean) -> Unit,
+    val onSaveMangaOverride: ((MangaReaderSettingsOverride?) -> Unit)? = null,
 ) {
     var knownPageSizes by mutableStateOf(knownPageSizes)
+    var mangaOverride by mutableStateOf(readerSettingsOverride)
     var settings by mutableStateOf(session.state.value.toDesktopSettings().withOverride(readerSettingsOverride))
     var overlayVisibility by mutableStateOf(ReaderOverlayVisibilityState())
     val chromeHideRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -137,14 +139,41 @@ internal class ReaderScreenState(
         if (settings.immersiveBorderless) onBorderless() else onFullscreen()
     }
 
-    fun applySettings(updated: DesktopReaderSettings) {
+    fun applySettings(
+        updated: DesktopReaderSettings,
+        saveAsGlobal: Boolean = onSaveMangaOverride == null,
+    ) {
+        if (saveAsGlobal || onSaveMangaOverride == null) {
+            settingsStore?.save(updated)
+            settings = if (onSaveMangaOverride != null) updated.withOverride(mangaOverride) else updated
+            dispatchLiveSettings(settings)
+            return
+        }
+        val globalBase = settingsStore?.load() ?: DesktopReaderSettings()
+        val newOverride = updated.toMangaOverride(globalBase, mangaOverride)
+        mangaOverride = newOverride
         settings = updated
-        settingsStore?.save(updated)
-        session.dispatch(ReaderAction.ChangeMode(updated.mode))
-        session.dispatch(ReaderAction.SetScaleMode(updated.scaleMode))
-        session.dispatch(ReaderAction.SetCoverOffset(updated.coverOffset))
-        session.dispatch(ReaderAction.SetDualPageSplit(updated.dualPageSplit))
-        session.dispatch(ReaderAction.SetDualPageRotateToFit(updated.dualPageRotateToFit))
+        onSaveMangaOverride.invoke(newOverride)
+        dispatchLiveSettings(updated)
+    }
+
+    fun followGlobalSettings() {
+        val globalBase = settingsStore?.load() ?: DesktopReaderSettings()
+        mangaOverride = null
+        settings = globalBase
+        onSaveMangaOverride?.invoke(null)
+        dispatchLiveSettings(globalBase)
+    }
+
+    fun globalSettingsSnapshot(): DesktopReaderSettings =
+        settingsStore?.load() ?: settings
+
+    private fun dispatchLiveSettings(target: DesktopReaderSettings) {
+        session.dispatch(ReaderAction.ChangeMode(target.mode))
+        session.dispatch(ReaderAction.SetScaleMode(target.scaleMode))
+        session.dispatch(ReaderAction.SetCoverOffset(target.coverOffset))
+        session.dispatch(ReaderAction.SetDualPageSplit(target.dualPageSplit))
+        session.dispatch(ReaderAction.SetDualPageRotateToFit(target.dualPageRotateToFit))
     }
 
     fun transitionChapterInfo(chapterId: Long? = session.state.value.chapterId): ReaderChapterTransitionChapter {

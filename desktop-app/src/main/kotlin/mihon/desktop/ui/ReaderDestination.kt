@@ -12,19 +12,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.desktop.DesktopRuntime
 import mihon.desktop.i18n.LocalStrings
+import mihon.desktop.library.model.MangaReaderSettings
 import mihon.desktop.library.model.MangaReaderSettingsOverride
 import mihon.desktop.library.model.readerSettingsOverride
+import mihon.desktop.library.repository.LibraryMutationPort
+import mihon.desktop.logging.DesktopLogger
+import mihon.desktop.logging.runSuspendCatching
 import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.reader.DesktopReaderHandle
 import mihon.desktop.reader.DesktopReaderSettingsStore
 import mihon.desktop.reader.ReaderChapterBookmarkStore
+import mihon.desktop.ui.library.toMangaRecord
 import mihon.desktop.ui.reader.DecodedReaderPage
 import mihon.desktop.ui.reader.ReaderChapterTransitionChapter
 import mihon.desktop.ui.reader.ReaderScreen
@@ -71,10 +78,20 @@ internal fun ReaderDestination(
         ReaderOpening(strings.readerOpeningChapter)
         return
     }
-    val activeHandle = rememberReaderHandle(runtime, destination.chapterId, effectiveMangaId, override)
+    val activeHandle = rememberReaderHandle(runtime, effectiveMangaId, override)
     OpenReaderChapter(activeHandle, destination.chapterId, landAtEnd)
     if (activeHandle == null) return ReaderOpening(strings.readerOpeningChapter)
     val activeSession = activeHandle.session
+    val coroutineScope = rememberCoroutineScope()
+    val onSaveMangaOverride: ((MangaReaderSettingsOverride?) -> Unit)? = remember(runtime, effectiveMangaId) {
+        effectiveMangaId?.let { id ->
+            { newOverride ->
+                coroutineScope.launch(Dispatchers.IO) {
+                    saveMangaReaderOverride(runtime, id, newOverride)
+                }
+            }
+        }
+    }
     ReaderScreen(
         session = activeSession,
         title = mangaTitle,
@@ -82,6 +99,7 @@ internal fun ReaderDestination(
         settingsStore = remember(runtime.preferences) { DesktopReaderSettingsStore(runtime.preferences) },
         keyBindingStore = remember(runtime.preferences) { DesktopKeyBindingStore(runtime.preferences) },
         readerSettingsOverride = override,
+        onSaveMangaOverride = onSaveMangaOverride,
         onBack = onBack,
         onOpenMangaDetails = onOpenMangaDetails,
         onFullscreen = onFullscreen,
@@ -123,26 +141,49 @@ private fun resolveReaderOpenContext(
     return ReaderOpenContext(mangaId = effectiveMangaId, override = override, ready = true)
 }
 
+private suspend fun saveMangaReaderOverride(
+    runtime: DesktopRuntime,
+    mangaId: Long,
+    override: MangaReaderSettingsOverride?,
+) {
+    runSuspendCatching {
+        val current = runtime.library.mangaSnapshot(mangaId) ?: return@runSuspendCatching
+        val updatedViewerFlags = MangaReaderSettings.encodeViewerFlags(
+            current.viewerFlags,
+            override?.readingMode,
+        )
+        val updatedMemo = MangaReaderSettings.encode(current.memoJson, override)
+        val mutationPort: LibraryMutationPort = runtime.library
+        mutationPort.updateManga(
+            current.toMangaRecord().copy(
+                viewerFlags = updatedViewerFlags,
+                memoJson = updatedMemo,
+            ),
+        )
+    }.onFailure {
+        DesktopLogger.warn("ReaderDestination", "Failed to save manga reader settings override for $mangaId", it)
+    }
+}
+
 @Composable
 private fun rememberReaderHandle(
     runtime: DesktopRuntime,
-    chapterId: Long,
     mangaId: Long?,
-    override: MangaReaderSettingsOverride?,
+    initialOverride: MangaReaderSettingsOverride?,
 ): DesktopReaderHandle? {
-    // Chapter changes stay on this handle; only manga or reader override changes rebuild it.
-    var readerHandle by remember(mangaId, override) { mutableStateOf<DesktopReaderHandle?>(null) }
+    // Chapter changes and live override edits stay on this handle; only manga changes rebuild it.
+    var readerHandle by remember(mangaId) { mutableStateOf<DesktopReaderHandle?>(null) }
     DisposableEffect(readerHandle) {
         val handle = readerHandle
         onDispose { handle?.session?.cancelWithoutFlush() }
     }
-    LaunchedEffect(mangaId, override) {
+    LaunchedEffect(mangaId) {
         if (readerHandle != null) return@LaunchedEffect
         val factory = runtime.readerFactory ?: return@LaunchedEffect
         val handle = withContext(Dispatchers.Default) {
             factory.createHandle(
                 isIncognito = runtime.preferences.load().incognitoMode,
-                readerSettingsOverride = override,
+                readerSettingsOverride = initialOverride,
             )
         }
         readerHandle = handle

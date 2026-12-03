@@ -273,4 +273,8 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
     UiText.NoCategories to "No library categories available.",
     UiText.PreviousMonth to "Previous month",
     UiText.NextMonth to "Next month",
+    UiText.ReaderDualPageSeamless to "Seamless dual-page spread",
+    UiText.ReaderSettingsScopeThisManga to "This Manga",
+    UiText.ReaderSettingsScopeGlobal to "Global",
+    UiText.ReaderSettingsFollowGlobal to "Follow Global",
 )

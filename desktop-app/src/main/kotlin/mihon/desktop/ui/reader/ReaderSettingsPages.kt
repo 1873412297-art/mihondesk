@@ -66,6 +66,13 @@ internal fun ReadingSettingsPage(settings: DesktopReaderSettings, onChange: (Des
     ) {
         onChange(settings.copy(dualPageRotateToFit = it))
     }
+    SettingCheckBox(
+        "reader-setting-dual-page-seamless",
+        settings.dualPageSeamless,
+        strings.text(UiText.ReaderDualPageSeamless),
+    ) {
+        onChange(settings.copy(dualPageSeamless = it))
+    }
     SettingCheckBox("reader-setting-cover", settings.coverOffset, strings.readerReserveCover) {
         onChange(settings.copy(coverOffset = it))
     }

@@ -60,6 +60,7 @@ data class DesktopReaderSettings(
     val pageTransition: ReaderPageTransition = ReaderPageTransition.NONE,
     val dualPageSplit: mihon.reader.layout.DualPageSplit = mihon.reader.layout.DualPageSplit.WIDE,
     val dualPageRotateToFit: Boolean = false,
+    val dualPageSeamless: Boolean = true,
     /** What the single F11 "immersive" toggle does: true = borderless window, false = OS fullscreen. */
     val immersiveBorderless: Boolean = false,
     /** Continuous-mode auto-scroll speed in dp per second. */
@@ -79,8 +80,60 @@ data class DesktopReaderSettings(
         if (override == null || override.isEmpty) return this
         return copy(
             mode = override.readingMode ?: mode,
+            scaleMode = override.scaleMode ?: scaleMode,
+            dualPageSplit = override.dualPageSplit ?: dualPageSplit,
+            dualPageRotateToFit = override.dualPageRotateToFit ?: dualPageRotateToFit,
+            dualPageSeamless = override.dualPageSeamless ?: dualPageSeamless,
+            coverOffset = override.coverOffset ?: coverOffset,
+            cropBorders = override.cropBorders ?: cropBorders,
+            cropBordersWebtoon = override.cropBordersWebtoon ?: cropBordersWebtoon,
+            webtoonMaxWidth = override.webtoonMaxWidth ?: webtoonMaxWidth,
+            webtoonSidePadding = override.webtoonSidePadding ?: webtoonSidePadding,
             preloadPages = override.preloadPages ?: preloadPages,
         )
+    }
+
+    fun toMangaOverride(
+        baseGlobal: DesktopReaderSettings,
+        previous: MangaReaderSettingsOverride? = null,
+    ): MangaReaderSettingsOverride? {
+        val allMatchGlobal = mode == baseGlobal.mode &&
+            scaleMode == baseGlobal.scaleMode &&
+            dualPageSplit == baseGlobal.dualPageSplit &&
+            dualPageRotateToFit == baseGlobal.dualPageRotateToFit &&
+            dualPageSeamless == baseGlobal.dualPageSeamless &&
+            coverOffset == baseGlobal.coverOffset &&
+            cropBorders == baseGlobal.cropBorders &&
+            cropBordersWebtoon == baseGlobal.cropBordersWebtoon &&
+            webtoonMaxWidth == baseGlobal.webtoonMaxWidth &&
+            webtoonSidePadding == baseGlobal.webtoonSidePadding &&
+            preloadPages == baseGlobal.preloadPages
+        if (allMatchGlobal) return null
+        return MangaReaderSettingsOverride(
+            readingMode = mode.takeIf { it != baseGlobal.mode || previous?.readingMode != null },
+            scaleMode = scaleMode.takeIf { it != baseGlobal.scaleMode || previous?.scaleMode != null },
+            dualPageSplit = dualPageSplit.takeIf {
+                it != baseGlobal.dualPageSplit || previous?.dualPageSplit != null
+            },
+            dualPageRotateToFit = dualPageRotateToFit.takeIf {
+                it != baseGlobal.dualPageRotateToFit || previous?.dualPageRotateToFit != null
+            },
+            dualPageSeamless = dualPageSeamless.takeIf {
+                it != baseGlobal.dualPageSeamless || previous?.dualPageSeamless != null
+            },
+            coverOffset = coverOffset.takeIf { it != baseGlobal.coverOffset || previous?.coverOffset != null },
+            cropBorders = cropBorders.takeIf { it != baseGlobal.cropBorders || previous?.cropBorders != null },
+            cropBordersWebtoon = cropBordersWebtoon.takeIf {
+                it != baseGlobal.cropBordersWebtoon || previous?.cropBordersWebtoon != null
+            },
+            webtoonMaxWidth = webtoonMaxWidth.takeIf {
+                it != baseGlobal.webtoonMaxWidth || previous?.webtoonMaxWidth != null
+            },
+            webtoonSidePadding = webtoonSidePadding.takeIf {
+                it != baseGlobal.webtoonSidePadding || previous?.webtoonSidePadding != null
+            },
+            preloadPages = preloadPages.takeIf { it != baseGlobal.preloadPages || previous?.preloadPages != null },
+        ).takeUnless { it.isEmpty }
     }
 }
 
@@ -149,6 +202,8 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
         dualPageSplit = enumOrDefault(preferences.property(DUAL_PAGE_SPLIT), defaults.dualPageSplit),
         dualPageRotateToFit = preferences.property(DUAL_PAGE_ROTATE_TO_FIT)?.toBooleanStrictOrNull()
             ?: defaults.dualPageRotateToFit,
+        dualPageSeamless = preferences.property(DUAL_PAGE_SEAMLESS)?.toBooleanStrictOrNull()
+            ?: defaults.dualPageSeamless,
         keepScreenOn = preferences.property(KEEP_SCREEN_ON)?.toBooleanStrictOrNull() ?: defaults.keepScreenOn,
         pageFlash = preferences.property(PAGE_FLASH)?.toBooleanStrictOrNull() ?: defaults.pageFlash,
         preloadPages = preferences.property(PRELOAD_PAGES)?.toIntOrNull()
@@ -233,6 +288,7 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
             setProperty(PAGE_TRANSITION, settings.pageTransition.name)
             setProperty(DUAL_PAGE_SPLIT, settings.dualPageSplit.name)
             setProperty(DUAL_PAGE_ROTATE_TO_FIT, settings.dualPageRotateToFit.toString())
+            setProperty(DUAL_PAGE_SEAMLESS, settings.dualPageSeamless.toString())
         }
     }
 
@@ -299,5 +355,6 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
         const val PAGE_TRANSITION = "reader.v1.page-transition"
         const val DUAL_PAGE_SPLIT = "reader.v1.dual-page-split"
         const val DUAL_PAGE_ROTATE_TO_FIT = "reader.v1.dual-page-rotate-to-fit"
+        const val DUAL_PAGE_SEAMLESS = "reader.v1.dual-page-seamless"
     }
 }
