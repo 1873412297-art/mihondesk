@@ -135,6 +135,7 @@ internal fun ReaderPageFrame(
     modifier: Modifier = Modifier,
     intrinsicSize: PageSize? = null,
     viewportTiling: Boolean = true,
+    contentAlignment: Alignment = Alignment.Center,
     livePan: () -> ReaderPan = { requestedPan },
 ) {
     val strings = LocalStrings.current
@@ -142,7 +143,7 @@ internal fun ReaderPageFrame(
     BoxWithConstraints(
         modifier = modifier
             .clipToBounds(),
-        contentAlignment = Alignment.Center,
+        contentAlignment = contentAlignment,
     ) {
         val density = LocalDensity.current
         val viewport = remember(constraints.maxWidth, constraints.maxHeight) {
@@ -172,7 +173,7 @@ internal fun ReaderPageFrame(
                     readerPanX = transform.pan.x
                     readerPanY = transform.pan.y
                 },
-            contentAlignment = Alignment.Center,
+            contentAlignment = contentAlignment,
         ) {
             CompositionLocalProvider(
                 LocalReaderPageRenderContext provides renderContext,

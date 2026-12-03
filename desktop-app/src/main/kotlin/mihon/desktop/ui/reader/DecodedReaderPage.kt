@@ -23,17 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -48,8 +41,6 @@ import mihon.desktop.reader.DesktopReaderPageFrame
 import mihon.desktop.reader.ReaderColorFilter
 import mihon.reader.model.PageDescriptor
 import mihon.reader.model.PageId
-import mihon.reader.model.SplitSide
-import kotlin.math.roundToInt
 
 val LocalReaderColorFilter = staticCompositionLocalOf { ReaderColorFilter.NONE }
 val LocalReaderComposeColorFilter = staticCompositionLocalOf<ColorFilter?> { null }
@@ -82,19 +73,30 @@ fun DecodedReaderPage(
     }
     // Bumped by the inline Retry button to re-run the decode for just this page.
     var attempt by remember(page.id) { mutableStateOf(0) }
-    val initialLease = remember(content, page.id, cropBorders, attempt) {
-        RememberedFrameLease(if (attempt == 0) content.tryPeekCachedFrame(page.id, cropBorders) else null)
+    val initialCropBorders = remember(content, page.id) { cropBorders }
+    val initialLease = remember(content, page.id) {
+        RememberedFrameLease(content.tryPeekCachedFrame(page.id, initialCropBorders))
     }
-    val initialFrame = initialLease.frame
-    var frame by remember(content, page.id, cropBorders, attempt) {
-        mutableStateOf(initialFrame)
+    var frame by remember(content, page.id) {
+        mutableStateOf(initialLease.frame)
+    }
+    var ownedFrame by remember(content, page.id) {
+        mutableStateOf<DesktopReaderPageFrame?>(null)
     }
     var failure by remember(page.id) { mutableStateOf<String?>(null) }
     // Only show a spinner when decoding is actually slow; cache hits resolve well under this
     // threshold, so fast page turns no longer flash a spinner on the reader background.
-    var showSpinner by remember(page.id, cropBorders, attempt) { mutableStateOf(false) }
+    var showSpinner by remember(page.id, attempt) { mutableStateOf(false) }
     var spinnerWasShown by remember(page.id) { mutableStateOf(false) }
     val revealAlpha = remember(page.id) { Animatable(1f) }
+
+    DisposableEffect(content, page.id) {
+        onDispose {
+            frame = null
+            ownedFrame?.tile?.close()
+            ownedFrame = null
+        }
+    }
 
     LaunchedEffect(frame, imageStore) {
         val image = frame?.tile?.image
@@ -108,9 +110,12 @@ fun DecodedReaderPage(
         onDispose { imageStore?.remove(page.id) }
     }
 
-    // Promote probed intrinsic dimensions into reader layout even before the full frame decodes.
-    LaunchedEffect(content, page.id, pageSizeSink) {
+    // Promote probed intrinsic dimensions into reader layout even before the full frame decodes,
+    // except when cropBorders is enabled or a frame is already loaded (to avoid aspect-ratio jump).
+    val shouldForwardProbedSize = frame == null && !cropBorders
+    LaunchedEffect(content, page.id, pageSizeSink, shouldForwardProbedSize) {
         val sink = pageSizeSink ?: return@LaunchedEffect
+        if (!shouldForwardProbedSize) return@LaunchedEffect
         content.pageSizes.sizes
             .map { it[page.id] }
             .filterNotNull()
@@ -118,8 +123,11 @@ fun DecodedReaderPage(
             .collect { size -> sink.onPageSize(page.id, size) }
     }
 
-    LaunchedEffect(page.id, cropBorders, attempt, initialFrame) {
-        if (initialFrame != null) return@LaunchedEffect
+    LaunchedEffect(page.id, cropBorders, attempt, frame == null) {
+        if (frame != null) {
+            showSpinner = false
+            return@LaunchedEffect
+        }
         delay(SPINNER_DELAY_MS)
         showSpinner = true
         spinnerWasShown = true
@@ -127,35 +135,38 @@ fun DecodedReaderPage(
 
     LaunchedEffect(content, page.id, cropBorders, attempt) {
         failure = null
-        if (initialFrame != null) {
+        val isInitialHit = attempt == 0 &&
+            frame != null &&
+            frame === initialLease.frame &&
+            cropBorders == initialCropBorders
+        if (isInitialHit) {
+            val current = requireNotNull(frame)
             pageSizeSink?.onPageSize(
                 page.id,
-                PageSize(initialFrame.metadata.width, initialFrame.metadata.height),
+                PageSize(current.metadata.width, current.metadata.height),
             )
-            try {
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                frame = null
-            }
+            return@LaunchedEffect
         }
-        var owned: DesktopReaderPageFrame? = null
         try {
             val replacement = content.loadFrame(page.id, frameIndex = 0, cropBorders)
             pageSizeSink?.onPageSize(
                 page.id,
                 PageSize(replacement.metadata.width, replacement.metadata.height),
             )
-            owned = replacement
-            if (spinnerWasShown) revealAlpha.snapTo(0f)
+            val previousOwned = ownedFrame
+            ownedFrame = replacement
+            val hadNoFrame = frame == null
+            if (hadNoFrame && spinnerWasShown) revealAlpha.snapTo(0f)
             frame = replacement
-            if (spinnerWasShown) revealAlpha.animateTo(1f, tween(REVEAL_FADE_MS))
-            kotlinx.coroutines.awaitCancellation()
+            showSpinner = false
+            previousOwned?.tile?.close()
+            if (hadNoFrame && spinnerWasShown) {
+                revealAlpha.animateTo(1f, tween(REVEAL_FADE_MS))
+            }
+            spinnerWasShown = false
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             failure = error.message ?: "Unable to decode page"
-        } finally {
-            frame = null
-            owned?.tile?.close()
         }
     }
 
@@ -277,86 +288,5 @@ private class RememberedFrameLease(
 
     override fun onAbandoned() {
         frame?.tile?.close()
-    }
-}
-
-internal class SplitImagePainter(
-    private val image: ImageBitmap,
-    private val splitSide: SplitSide? = null,
-    private val rotated: Boolean = false,
-) : Painter() {
-    private var alpha: Float = 1.0f
-    private var colorFilter: ColorFilter? = null
-
-    private val srcOffset: IntOffset
-    private val srcSize: IntSize
-
-    init {
-        val imgWidth = image.width
-        val imgHeight = image.height
-        when (splitSide) {
-            SplitSide.LEFT -> {
-                val halfWidth = imgWidth / 2
-                srcOffset = IntOffset.Zero
-                srcSize = IntSize(halfWidth, imgHeight)
-            }
-            SplitSide.RIGHT -> {
-                val halfWidth = imgWidth / 2
-                val remaining = imgWidth - halfWidth
-                srcOffset = IntOffset(halfWidth, 0)
-                srcSize = IntSize(remaining, imgHeight)
-            }
-            null -> {
-                srcOffset = IntOffset.Zero
-                srcSize = IntSize(imgWidth, imgHeight)
-            }
-        }
-    }
-
-    override val intrinsicSize: Size = if (rotated) {
-        Size(srcSize.height.toFloat(), srcSize.width.toFloat())
-    } else {
-        Size(srcSize.width.toFloat(), srcSize.height.toFloat())
-    }
-
-    override fun applyAlpha(alpha: Float): Boolean {
-        this.alpha = alpha
-        return true
-    }
-
-    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
-        this.colorFilter = colorFilter
-        return true
-    }
-
-    override fun DrawScope.onDraw() {
-        if (rotated) {
-            rotate(90f, pivot = center) {
-                val dstOffset = IntOffset(
-                    ((size.width - size.height) / 2f).roundToInt(),
-                    ((size.height - size.width) / 2f).roundToInt(),
-                )
-                val dstSize = IntSize(size.height.roundToInt(), size.width.roundToInt())
-                drawImage(
-                    image = image,
-                    srcOffset = srcOffset,
-                    srcSize = srcSize,
-                    dstOffset = dstOffset,
-                    dstSize = dstSize,
-                    alpha = alpha,
-                    colorFilter = colorFilter,
-                )
-            }
-        } else {
-            drawImage(
-                image = image,
-                srcOffset = srcOffset,
-                srcSize = srcSize,
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                alpha = alpha,
-                colorFilter = colorFilter,
-            )
-        }
     }
 }

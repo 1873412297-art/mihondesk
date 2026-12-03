@@ -12,6 +12,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,6 +83,77 @@ class DecodedReaderPageSyncTest {
             }
         }
 
+        onNodeWithTag("reader-decoded-${source.page.id.entryName}").assertIsDisplayed()
+        onNodeWithTag("reader-page-loading-${source.page.id.entryName}").assertDoesNotExist()
+
+        show = false
+        waitForIdle()
+        animation.close()
+        pipeline.close()
+        bridge.close()
+        budget.close()
+        cache.close()
+        scope.cancel()
+    }
+
+    @Test
+    fun `cropBorders suppresses uncropped probed pageSizes and keeps visible frame on toggle`() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val cache = WeightedTileCache(4L * 1024L * 1024L)
+        val budget = BoundedReaderMemoryBudget(4L * 1024L * 1024L) { cache.relievePressure() }
+        val bridge = ComposeTileBridge(unpinnedCapacityBytes = 4L * 1024L * 1024L)
+        val frameCache = BridgeFrameCache()
+        val pipeline = DesktopReaderContentPipeline(
+            decoder = ImageIoPageDecoder(budget),
+            cache = cache,
+            scope = scope,
+            sourceFactory = ChapterSourceFactory { error("no adjacent chapter expected") },
+            bridge = bridge,
+            frameCache = frameCache,
+        )
+        val animation = AnimationCoordinator(scope, loadFrame = { null })
+        val sizeCache = IntrinsicPageSizeCache()
+        val content = DesktopReaderContent(pipeline, bridge, sizeCache, animation, frameCache)
+        val source = SinglePageSource()
+        runBlocking {
+            pipeline.open(source)
+            // Warm uncropped frame and record an uncropped probed size in sizeCache.
+            content.loadFrame(source.page.id, frameIndex = 0, cropBorders = false).tile.close()
+            sizeCache.record(source.page.id, PageSize(100, 200))
+        }
+
+        val reportedSizes = mutableListOf<PageSize>()
+        val sink = ReaderPageSizeSink { _, size -> reportedSizes += size }
+        var cropBorders by mutableStateOf(true)
+        var show by mutableStateOf(true)
+
+        setContent {
+            CompositionLocalProvider(
+                LocalReaderForeground provides true,
+                LocalReaderCropBorders provides cropBorders,
+                LocalReaderPageSizeSink provides sink,
+            ) {
+                if (show) {
+                    Box(Modifier.size(200.dp)) {
+                        DecodedReaderPage(
+                            content = content,
+                            page = source.page,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithTag("reader-decoded-${source.page.id.entryName}").assertIsDisplayed()
+        reportedSizes.filter { it == PageSize(100, 200) }.shouldBeEmpty()
+        reportedSizes.shouldNotBeEmpty()
+        reportedSizes.last() shouldBe PageSize(8, 8)
+
+        // Toggling cropBorders off keeps the decoded page displayed without a loading spinner.
+        cropBorders = false
+        waitForIdle()
         onNodeWithTag("reader-decoded-${source.page.id.entryName}").assertIsDisplayed()
         onNodeWithTag("reader-page-loading-${source.page.id.entryName}").assertDoesNotExist()
 

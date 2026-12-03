@@ -192,9 +192,13 @@ private fun ReaderScreenState.ReaderHudEffects(state: ReaderState) {
         pageIndicatorIndex = null
     }
     LaunchedEffect(state.selectedIndex, state.chapterId, settings.pageFlash, ready) {
+        if (!settings.pageFlash) {
+            isPageFlashing = false
+            return@LaunchedEffect
+        }
         val chapterId = state.chapterId ?: 0L
         val index = state.selectedIndex
-        if (!ready || !settings.pageFlash || index < 0) {
+        if (!ready || index < 0) {
             acknowledgedFlashPage = index to chapterId
             isPageFlashing = false
             return@LaunchedEffect

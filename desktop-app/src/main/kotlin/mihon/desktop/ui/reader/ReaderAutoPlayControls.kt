@@ -95,50 +95,93 @@ private fun AutoPlaySpeedMenu(
 ) {
     val strings = LocalStrings.current
     var expanded by remember { mutableStateOf(false) }
-    val valueText = if (continuous) {
-        "$autoScrollSpeed dp/s"
-    } else {
-        strings.text(UiText.SecondsShort, autoPageIntervalSeconds)
+    val formatPreset: (Int) -> String = { value ->
+        if (continuous) "$value dp/s" else strings.text(UiText.SecondsShort, value)
     }
+    val currentValue = if (continuous) autoScrollSpeed else autoPageIntervalSeconds
+    val valueText = formatPreset(currentValue)
+    val presets = if (continuous) AutoScrollController.PRESET_SPEEDS else AutoPageTurnPolicy.PRESET_INTERVALS
+    val textColor = if (autoScrolling) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val textWeight = if (autoScrolling) FontWeight.Bold else FontWeight.Normal
+
     Box {
         TextButton(
             onClick = { expanded = true },
             modifier = Modifier.testTag("reader-auto-play-speed"),
         ) {
-            Text(
-                text = valueText,
-                color = if (autoScrolling) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (autoScrolling) FontWeight.Bold else FontWeight.Normal,
-            )
+            Text(text = valueText, color = textColor, fontWeight = textWeight)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            AutoPlayStepRow(
-                continuous = continuous,
-                valueText = valueText,
-                autoScrollSpeed = autoScrollSpeed,
-                autoPageIntervalSeconds = autoPageIntervalSeconds,
-                onSpeedChange = onSpeedChange,
-                onIntervalChange = onIntervalChange,
+        AutoPlaySpeedDropdown(
+            expanded = expanded,
+            continuous = continuous,
+            valueText = valueText,
+            currentValue = currentValue,
+            autoScrollSpeed = autoScrollSpeed,
+            autoPageIntervalSeconds = autoPageIntervalSeconds,
+            presets = presets,
+            formatPreset = formatPreset,
+            onSpeedChange = onSpeedChange,
+            onIntervalChange = onIntervalChange,
+            onSelectPreset = { preset ->
+                if (continuous) onSpeedChange(preset) else onIntervalChange(preset)
+                expanded = false
+            },
+            onDismiss = { expanded = false },
+        )
+    }
+}
+
+@Composable
+private fun AutoPlaySpeedDropdown(
+    expanded: Boolean,
+    continuous: Boolean,
+    valueText: String,
+    currentValue: Int,
+    autoScrollSpeed: Int,
+    autoPageIntervalSeconds: Int,
+    presets: List<Int>,
+    formatPreset: (Int) -> String,
+    onSpeedChange: (Int) -> Unit,
+    onIntervalChange: (Int) -> Unit,
+    onSelectPreset: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        AutoPlayStepRow(
+            continuous = continuous,
+            valueText = valueText,
+            autoScrollSpeed = autoScrollSpeed,
+            autoPageIntervalSeconds = autoPageIntervalSeconds,
+            onSpeedChange = onSpeedChange,
+            onIntervalChange = onIntervalChange,
+        )
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        for (preset in presets) {
+            AutoPlayPresetItem(
+                preset = preset,
+                label = formatPreset(preset),
+                active = preset == currentValue,
+                onClick = { onSelectPreset(preset) },
             )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            val presets = if (continuous) AutoScrollController.PRESET_SPEEDS else AutoPageTurnPolicy.PRESET_INTERVALS
-            presets.forEach { preset ->
-                val active = if (continuous) preset == autoScrollSpeed else preset == autoPageIntervalSeconds
-                val label = if (continuous) "$preset dp/s" else strings.text(UiText.SecondsShort, preset)
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    trailingIcon = {
-                        if (active) Icon(Icons.Rounded.Check, contentDescription = null)
-                    },
-                    onClick = {
-                        if (continuous) onSpeedChange(preset) else onIntervalChange(preset)
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag("reader-auto-play-preset-$preset"),
-                )
-            }
         }
     }
+}
+
+@Composable
+private fun AutoPlayPresetItem(
+    preset: Int,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        trailingIcon = {
+            if (active) Icon(Icons.Rounded.Check, contentDescription = null)
+        },
+        onClick = onClick,
+        modifier = Modifier.testTag("reader-auto-play-preset-$preset"),
+    )
 }
 
 @Composable

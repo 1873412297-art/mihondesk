@@ -3,21 +3,32 @@ package mihon.desktop.ui.reader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import mihon.desktop.reader.ReaderPageTransition
+import mihon.reader.layout.DualPageSplit
+import mihon.reader.model.PageDescriptor
+import mihon.reader.model.PageId
 import mihon.reader.model.ReadingMode
+import mihon.reader.model.ScaleMode
+import mihon.reader.session.ReaderState
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 
 @OptIn(ExperimentalTestApi::class)
 class PagedReaderTransitionTest {
@@ -251,6 +262,119 @@ class PagedReaderTransitionTest {
         waitForIdle()
         onNodeWithTag("reader-page-1").assertIsDisplayed()
         onAllNodesWithTag("reader-paged-transition-container").assertCountEquals(0)
+    }
+
+    @Test
+    fun `incoming spread stays mounted continuously across transition settle without dispose`() = runComposeUiTest {
+        var state by mutableStateOf(testReaderState(pageCount = 3, selectedIndex = 0))
+        val disposedPages = mutableListOf<Int>()
+        mainClock.autoAdvance = false
+
+        setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                    PagedReader(
+                        state = state,
+                        viewportWidth = 800.dp,
+                        onAction = {},
+                        pageContent = { _, index, modifier ->
+                            DisposableEffect(index) {
+                                onDispose { disposedPages += index }
+                            }
+                            DefaultTestPage(index, modifier)
+                        },
+                        pageTransition = ReaderPageTransition.FADE,
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        state = state.copy(selectedIndex = 1)
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("reader-paged-transition-container").assertIsDisplayed()
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        onNodeWithTag("reader-page-1").assertIsDisplayed()
+        disposedPages shouldBe listOf(0)
+    }
+
+    @Test
+    fun `split page halves have distinct slot keys and transition cleanly`() = runComposeUiTest {
+        val widePage = PageDescriptor(PageId("7", "wide.png"), 2000, 1000)
+        val state = ReaderState.ready(
+            chapterId = 7,
+            pages = listOf(widePage),
+            selectedIndex = 0,
+        ).copy(
+            mode = ReadingMode.DUAL_LTR,
+            dualPageSplit = DualPageSplit.WIDE,
+        )
+        mainClock.autoAdvance = false
+
+        setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                    PagedReader(
+                        state = state,
+                        viewportWidth = 800.dp,
+                        onAction = {},
+                        pageContent = { page, index, modifier ->
+                            Box(modifier.testTag("split-${page.splitSide?.name ?: "none"}-$index"))
+                        },
+                        pageTransition = ReaderPageTransition.SLIDE,
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("split-LEFT-0").assertIsDisplayed()
+        onNodeWithTag("split-RIGHT-0").assertIsDisplayed()
+    }
+
+    @Test
+    fun `seamless dual page spread hugs center spine while non-seamless keeps gap`() = runComposeUiTest {
+        var seamless by mutableStateOf(true)
+        val state = testReaderState(
+            pageCount = 3,
+            selectedIndex = 1,
+            mode = ReadingMode.DUAL_LTR,
+        ).copy(
+            coverOffset = true,
+            scaleMode = ScaleMode.FIT_HEIGHT,
+        )
+
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalReaderDualPageSeamless provides seamless) {
+                    Box(Modifier.requiredSize(1000.dp, 600.dp)) {
+                        PagedReader(
+                            state = state,
+                            viewportWidth = 1000.dp,
+                            onAction = {},
+                            pageContent = { _, index, modifier ->
+                                DefaultTestPage(index, modifier.testTag("dual-page-$index"))
+                            },
+                            pageTransition = ReaderPageTransition.NONE,
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        val leftSeamless = onNodeWithTag("dual-page-1").getBoundsInRoot()
+        val rightSeamless = onNodeWithTag("dual-page-2").getBoundsInRoot()
+        abs((rightSeamless.left - leftSeamless.right).value) shouldBe 0f
+
+        seamless = false
+        waitForIdle()
+        val leftSpaced = onNodeWithTag("dual-page-1").getBoundsInRoot()
+        val rightSpaced = onNodeWithTag("dual-page-2").getBoundsInRoot()
+        (rightSpaced.left - leftSpaced.right).value.shouldBeGreaterThan(12f)
     }
 }
 

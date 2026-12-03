@@ -1,5 +1,6 @@
 package mihon.desktop.ui.reader
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,12 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import mihon.desktop.reader.ReaderPageTransition
 import mihon.reader.layout.PageGrouping
 import mihon.reader.model.PageDescriptor
 import mihon.reader.model.PageId
 import mihon.reader.model.ReaderPan
 import mihon.reader.model.ReadingMode
+import mihon.reader.model.SplitSide
 import mihon.reader.session.ReaderAction
 import mihon.reader.session.ReaderState
 
@@ -30,6 +33,7 @@ data class ReaderSpread(
 )
 
 val LocalReaderPageTransition = staticCompositionLocalOf { ReaderPageTransition.NONE }
+val LocalReaderDualPageSeamless = staticCompositionLocalOf { true }
 
 const val PAGE_TRANSITION_DURATION_MILLIS = 200
 
@@ -56,8 +60,18 @@ fun calculateSlideDirection(fromIndex: Int, toIndex: Int, isRtl: Boolean): Float
     return if (isRtl) -ltrDirection else ltrDirection
 }
 
+private data class SpreadSlotKey(
+    val id: PageId,
+    val splitSide: SplitSide?,
+    val rotated: Boolean,
+)
+
 private fun ReaderSpread.slotKey(): Any {
-    return if (pages.isNotEmpty()) pages.map { it.id } else pageIndices
+    return if (pages.isNotEmpty()) {
+        pages.map { SpreadSlotKey(it.id, it.splitSide, it.rotated) }
+    } else {
+        pageIndices
+    }
 }
 
 @Composable
@@ -121,6 +135,12 @@ internal fun PagedReader(
     )
 }
 
+private data class SpreadLayer(
+    val key: Any,
+    val spread: ReaderSpread,
+    val modifier: Modifier,
+)
+
 @Composable
 private fun PagedSpreadStage(
     renderState: PageTransitionRenderState,
@@ -142,79 +162,63 @@ private fun PagedSpreadStage(
             if (isTransitioning) base.testTag("reader-paged-transition-container") else base
         }
 
-    Box(modifier = containerModifier) {
-        if (!isTransitioning || currentTransition == null) {
-            val settled = renderState.settledSpread
-            key(settled.slotKey()) {
-                ReaderSpreadView(
-                    spread = settled,
-                    state = state,
-                    viewportWidth = viewportWidth,
-                    pageSizes = pageSizes,
-                    pageContent = pageContent,
-                    modifier = Modifier.fillMaxSize(),
-                    panProvider = panProvider,
-                )
-            }
-        } else {
-            PagedTransitionSpreads(
-                transition = currentTransition,
-                progressProvider = progressProvider,
-                state = state,
-                viewportWidth = viewportWidth,
-                pageSizes = pageSizes,
-                pageContent = pageContent,
-                panProvider = panProvider,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PagedTransitionSpreads(
-    transition: ActivePageTransition,
-    progressProvider: () -> Float,
-    state: ReaderState,
-    viewportWidth: Dp,
-    pageSizes: Map<PageId, PageSize>,
-    pageContent: ReaderPageContent,
-    panProvider: () -> ReaderPan,
-) {
-    key(transition.outgoingSpread.slotKey()) {
-        ReaderSpreadView(
-            spread = transition.outgoingSpread,
-            state = state,
-            viewportWidth = viewportWidth,
-            pageSizes = pageSizes,
-            pageContent = pageContent,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("reader-transition-outgoing")
-                .pageTransitionOutgoing(
-                    transition = transition.transition,
-                    direction = transition.direction,
-                    progressProvider = progressProvider,
-                ),
-            panProvider = panProvider,
-        )
-    }
-    key(transition.incomingSpread.slotKey()) {
-        ReaderSpreadView(
-            spread = transition.incomingSpread,
-            state = state,
-            viewportWidth = viewportWidth,
-            pageSizes = pageSizes,
-            pageContent = pageContent,
+    val layers = if (currentTransition != null && pageTransition != ReaderPageTransition.NONE) {
+        val outgoingKey = currentTransition.outgoingSpread.slotKey()
+        val incomingKey = currentTransition.incomingSpread.slotKey()
+        val incomingLayer = SpreadLayer(
+            key = incomingKey,
+            spread = currentTransition.incomingSpread,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("reader-transition-incoming")
                 .pageTransitionIncoming(
-                    transition = transition.transition,
-                    direction = transition.direction,
+                    transition = currentTransition.transition,
+                    direction = currentTransition.direction,
                     progressProvider = progressProvider,
                 ),
-            panProvider = panProvider,
         )
+        if (outgoingKey == incomingKey) {
+            listOf(incomingLayer)
+        } else {
+            val outgoingLayer = SpreadLayer(
+                key = outgoingKey,
+                spread = currentTransition.outgoingSpread,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("reader-transition-outgoing")
+                    .pageTransitionOutgoing(
+                        transition = currentTransition.transition,
+                        direction = currentTransition.direction,
+                        progressProvider = progressProvider,
+                    ),
+            )
+            listOf(outgoingLayer, incomingLayer)
+        }
+    } else {
+        val settled = renderState.settledSpread
+        listOf(
+            SpreadLayer(
+                key = settled.slotKey(),
+                spread = settled,
+                modifier = Modifier.fillMaxSize(),
+            ),
+        )
+    }
+
+    Box(modifier = containerModifier) {
+        for (layer in layers) {
+            key(layer.key) {
+                ReaderSpreadView(
+                    spread = layer.spread,
+                    state = state,
+                    viewportWidth = viewportWidth,
+                    pageSizes = pageSizes,
+                    pageContent = pageContent,
+                    modifier = layer.modifier,
+                    panProvider = panProvider,
+                )
+            }
+        }
     }
 }
 
@@ -234,23 +238,35 @@ private fun ReaderSpreadView(
         spread.pageIndices.mapNotNull { state.pages.getOrNull(it) }
     }
     when (displayPages.size) {
-        2 -> Row(modifier = modifier.fillMaxSize()) {
-            displayPages.forEachIndexed { i, page ->
-                val pageIndex = spread.pageIndices.getOrNull(i)
-                    ?: state.pages.indexOfFirst { it.id == page.id }.coerceAtLeast(0)
-                val intrinsicSize = pageSizes[page.id]
-                ReaderPageFrame(
-                    page = page.withIntrinsicSize(intrinsicSize),
-                    pageIndex = pageIndex,
-                    totalPages = state.pages.size,
-                    scaleMode = state.scaleMode,
-                    zoom = state.zoom,
-                    requestedPan = state.pan,
-                    livePan = panProvider,
-                    pageContent = pageContent,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    intrinsicSize = intrinsicSize,
-                )
+        2 -> {
+            val seamless = LocalReaderDualPageSeamless.current
+            Row(
+                modifier = modifier.fillMaxSize(),
+                horizontalArrangement = if (seamless) Arrangement.Start else Arrangement.spacedBy(12.dp),
+            ) {
+                displayPages.forEachIndexed { i, page ->
+                    val pageIndex = spread.pageIndices.getOrNull(i)
+                        ?: state.pages.indexOfFirst { it.id == page.id }.coerceAtLeast(0)
+                    val intrinsicSize = pageSizes[page.id]
+                    val alignment = when {
+                        !seamless -> Alignment.Center
+                        i == 0 -> Alignment.CenterEnd
+                        else -> Alignment.CenterStart
+                    }
+                    ReaderPageFrame(
+                        page = page.withIntrinsicSize(intrinsicSize),
+                        pageIndex = pageIndex,
+                        totalPages = state.pages.size,
+                        scaleMode = state.scaleMode,
+                        zoom = state.zoom,
+                        requestedPan = state.pan,
+                        livePan = panProvider,
+                        pageContent = pageContent,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        intrinsicSize = intrinsicSize,
+                        contentAlignment = alignment,
+                    )
+                }
             }
         }
         1 -> Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
