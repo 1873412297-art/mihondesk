@@ -127,7 +127,7 @@ object DesktopRuntimeFactory {
                 extensionInstaller.reconcileInstalledExtensions()
             }
             installedExtensions.filter { it.isEnabled }.forEach { ext ->
-                networkHelper.registerExtensionDomains(ext.pkg, ext.manifest.declaredDomains)
+                mihon.desktop.extension.registerInstalledExtensionDomains(networkHelper, preferences, ext)
             }
 
             val extensionStoreService = mihon.desktop.extension.ExtensionStoreService(

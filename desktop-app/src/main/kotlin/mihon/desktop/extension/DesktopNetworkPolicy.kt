@@ -4,6 +4,9 @@ import mihon.desktop.preferences.DesktopPreferenceStore
 
 enum class DesktopProxyMode { SYSTEM, DIRECT, HTTP, SOCKS }
 
+/** Controls how extension HTTP requests are checked against declared domain allowlists. */
+enum class ExtensionDomainPolicy { SMART, STRICT }
+
 /** DNS-over-HTTPS resolvers; the bootstrap addresses let the resolver be reached without plain DNS. */
 enum class DesktopDohProvider(val url: String, val bootstrap: List<String>) {
     OFF("", emptyList()),
@@ -21,6 +24,7 @@ data class DesktopNetworkPolicy(
     val readTimeoutSeconds: Int = 30,
     val userAgent: String = "",
     val dohProvider: DesktopDohProvider = DesktopDohProvider.OFF,
+    val domainPolicy: ExtensionDomainPolicy = ExtensionDomainPolicy.SMART,
 ) {
     fun validate(): DesktopNetworkPolicy = apply {
         require(connectTimeoutSeconds in 1..120 && readTimeoutSeconds in 1..300) { "Invalid network timeout" }
@@ -51,6 +55,9 @@ class DesktopNetworkSettingsStore(private val preferences: DesktopPreferenceStor
             dohProvider = fields["network.doh_provider"]
                 ?.let { name -> DesktopDohProvider.entries.firstOrNull { it.name == name } }
                 ?: DesktopDohProvider.OFF,
+            domainPolicy = fields["network.domain_policy"]
+                ?.let { name -> ExtensionDomainPolicy.entries.firstOrNull { it.name == name } }
+                ?: ExtensionDomainPolicy.SMART,
         )
     }
 
@@ -64,6 +71,7 @@ class DesktopNetworkSettingsStore(private val preferences: DesktopPreferenceStor
             setProperty("network.read_timeout_seconds", policy.readTimeoutSeconds.toString())
             setProperty("network.user_agent", policy.userAgent.trim())
             setProperty("network.doh_provider", policy.dohProvider.name)
+            setProperty("network.domain_policy", policy.domainPolicy.name)
         }
     }
 }

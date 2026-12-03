@@ -72,6 +72,11 @@ interface SettingsStrings {
     val networkSettingsReadTimeout: String
     val networkSettingsSaved: String
     val networkSettingsSave: String
+    val networkSettingsDomainPolicyTitle: String
+    val networkSettingsDomainPolicySmart: String
+    val networkSettingsDomainPolicyStrict: String
+    val networkSettingsDomainPolicySmartSummary: String
+    val networkSettingsDomainPolicyStrictSummary: String
 
     // Settings - Backup
     val settingsBackupTitle: String

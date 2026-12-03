@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import mihon.extension.ipc.BrokerHttpRequest
 import mihon.extension.ipc.NetworkFailureKind
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -43,7 +44,8 @@ class ImageCdnRedirectTest {
 
     @Test
     fun `migration cannot authorize other extensions or unrelated redirect destinations`(): Unit = runBlocking {
-        val attempts = listOf(
+        val from = original.toHttpUrl()
+        val policyRejections = listOf(
             "another.extension" to migrated,
             owner to "https://unrelated.example/016/fixture/1.jpg",
             owner to "https://i4.nhentaimg.com.evil.example/016/fixture/1.jpg",
@@ -54,21 +56,23 @@ class ImageCdnRedirectTest {
             owner to "$migrated?unexpected=query",
             owner to "https://127.0.0.1/016/fixture/1.jpg",
         )
-        attempts.forEach { (extension, target) ->
-            val requests = mutableListOf<Request>()
-            network(requests, target).use { network ->
-                network.registerRuntimePageUrl(original, extensionId = extension)
-                network.executeBrokeredRequest(BrokerHttpRequest("GET", original, extensionId = extension))
-                    .failureKind shouldBe NetworkFailureKind.DOMAIN_DENIED
-                requests.size shouldBe 1
-            }
+        policyRejections.forEach { (extension, target) ->
+            ImageCdnRedirectPolicy.allows(extension, "GET", from, target.toHttpUrl()) shouldBe false
+        }
+
+        val requests = mutableListOf<Request>()
+        network(requests, "https://127.0.0.1/016/fixture/1.jpg").use { network ->
+            network.registerRuntimePageUrl(original, extensionId = owner)
+            network.executeBrokeredRequest(BrokerHttpRequest("GET", original, extensionId = owner))
+                .failureKind shouldBe NetworkFailureKind.DOMAIN_DENIED
+            requests.size shouldBe 1
         }
     }
 
     @Test
-    fun `migration still checks initial permission and subsequent redirects`(): Unit = runBlocking {
+    fun `migration still checks initial permission and blocks private subsequent redirects`(): Unit = runBlocking {
         val requests = mutableListOf<Request>()
-        network(requests, migrated, "https://unrelated.example/secret").use { network ->
+        network(requests, migrated, "https://127.0.0.1/secret").use { network ->
             network.executeBrokeredRequest(BrokerHttpRequest("GET", original, extensionId = owner))
                 .failureKind shouldBe NetworkFailureKind.DOMAIN_DENIED
             requests.size shouldBe 0
@@ -84,6 +88,7 @@ class ImageCdnRedirectTest {
         target: String,
         subsequentRedirect: String? = null,
     ): DesktopNetworkHelper = DesktopNetworkHelper(
+        policyProvider = { DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.STRICT) },
         client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests.add(request)

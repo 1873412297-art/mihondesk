@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import mihon.desktop.extension.DesktopNetworkSettingsStore
 import mihon.desktop.extension.DesktopProxyMode
+import mihon.desktop.extension.ExtensionDomainPolicy
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.preferences.DesktopPreferenceStore
 
@@ -125,6 +126,10 @@ fun NetworkSettingsCard(preferences: DesktopPreferenceStore) {
                 policy = policy.copy(dohProvider = it)
                 saved = false
             }
+            ExtensionDomainPolicySection(policy.domainPolicy) {
+                policy = policy.copy(domainPolicy = it)
+                saved = false
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (saved) Text(strings.networkSettingsSaved)
             Button(onClick = {
@@ -143,5 +148,45 @@ fun NetworkSettingsCard(preferences: DesktopPreferenceStore) {
                 }
             }) { Text(strings.networkSettingsSave) }
         }
+    }
+}
+
+@Composable
+private fun ExtensionDomainPolicySection(
+    selected: ExtensionDomainPolicy,
+    onSelect: (ExtensionDomainPolicy) -> Unit,
+) {
+    val strings = LocalStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            strings.networkSettingsDomainPolicyTitle,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ExtensionDomainPolicy.entries.forEach { mode ->
+                FilterChip(
+                    selected = selected == mode,
+                    onClick = { onSelect(mode) },
+                    label = {
+                        Text(
+                            when (mode) {
+                                ExtensionDomainPolicy.SMART -> strings.networkSettingsDomainPolicySmart
+                                ExtensionDomainPolicy.STRICT -> strings.networkSettingsDomainPolicyStrict
+                            },
+                        )
+                    },
+                    modifier = Modifier.testTag("extension-domain-policy-${mode.name.lowercase()}"),
+                )
+            }
+        }
+        Text(
+            when (selected) {
+                ExtensionDomainPolicy.SMART -> strings.networkSettingsDomainPolicySmartSummary
+                ExtensionDomainPolicy.STRICT -> strings.networkSettingsDomainPolicyStrictSummary
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("extension-domain-policy-summary"),
+        )
     }
 }

@@ -158,6 +158,7 @@ class ExtensionStoreServiceTest {
                         "name": "MangaDex",
                         "lang": "en",
                         "class": ".MangaDex",
+                        "baseUrl": "https://mangadex.org",
                         "supportsLatest": true
                     }
                 ]
@@ -179,6 +180,7 @@ class ExtensionStoreServiceTest {
         item.sources.shouldHaveSize(1)
         item.sources[0].id shouldBe 24992835730212389L
         item.sources[0].className shouldBe ".MangaDex"
+        item.sources[0].baseUrl shouldBe "https://mangadex.org"
     }
 
     @Test

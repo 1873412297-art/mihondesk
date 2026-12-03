@@ -86,9 +86,7 @@ class DesktopNetworkHelper(
         }
         return client
     }
-    private val packageWhitelists = ConcurrentHashMap<String, Set<String>>()
-    private val runtimeHosts = ConcurrentHashMap<String, MutableSet<String>>()
-    private val sourceOwners = ConcurrentHashMap<Long, String>()
+    private val domainRegistry = ExtensionDomainRegistry()
     private val memoryCookies = ConcurrentHashMap<String, List<Cookie>>()
 
     /** The policy in effect now, for child processes that open their own connections (JCEF). */
@@ -103,42 +101,26 @@ class DesktopNetworkHelper(
         return agent.isEmpty() || (agent.startsWith("Mozilla/5.0", ignoreCase = true) && '(' !in agent)
     }
 
-    fun registerExtensionDomains(pkg: String, domains: List<String>) {
-        packageWhitelists[pkg] = domains.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-    }
+    fun registerExtensionDomains(pkg: String, domains: List<String>) =
+        domainRegistry.registerExtensionDomains(pkg, domains)
 
-    fun registerSourceOwner(sourceId: Long, pkg: String) {
-        sourceOwners[sourceId] = pkg
-    }
+    fun addExtensionDomains(pkg: String, domains: Collection<String>) =
+        domainRegistry.addExtensionDomains(pkg, domains)
 
-    fun unregisterExtensionDomains(pkg: String) {
-        packageWhitelists.remove(pkg)
-        runtimeHosts.remove(pkg)
-        sourceOwners.entries.removeIf { it.value == pkg }
-    }
+    fun registerSourceOwner(sourceId: Long, pkg: String) =
+        domainRegistry.registerSourceOwner(sourceId, pkg)
 
-    fun registerRuntimePageUrl(url: String, extensionId: String? = null, sourceId: Long? = null) {
-        val parsed = runCatching { url.toHttpUrl() }.getOrNull() ?: return
-        val owner = extensionId ?: sourceId?.let(sourceOwners::get) ?: LEGACY_OWNER
-        runtimeHosts.computeIfAbsent(owner) { ConcurrentHashMap.newKeySet() }.add(parsed.host)
-    }
+    fun unregisterExtensionDomains(pkg: String) =
+        domainRegistry.unregisterExtensionDomains(pkg)
 
-    fun isDomainAllowed(host: String, extensionId: String? = null): Boolean {
-        val cleanHost = host.trim().lowercase()
-        val domains = if (extensionId == null) {
-            packageWhitelists.values.flatten()
-        } else {
-            packageWhitelists[extensionId].orEmpty()
-        }
-        val dynamic = runtimeHosts[extensionId ?: LEGACY_OWNER].orEmpty()
-        return cleanHost in dynamic || domains.any { pattern ->
-            pattern == "*" || pattern == "*.*" || pattern == cleanHost ||
-                (
-                    pattern.startsWith("*.") &&
-                        (cleanHost == pattern.substring(2) || cleanHost.endsWith(".${pattern.substring(2)}"))
-                    )
-        }
-    }
+    fun registerRuntimePageUrl(url: String, extensionId: String? = null, sourceId: Long? = null) =
+        domainRegistry.registerRuntimePageUrl(url, extensionId, sourceId)
+
+    fun isDomainAllowed(host: String, extensionId: String? = null): Boolean =
+        domainRegistry.isDomainAllowed(host, extensionId)
+
+    internal fun observedHosts(extensionId: String): Set<String> =
+        domainRegistry.observedHosts(extensionId)
 
     suspend fun downloadRawBytes(request: BrokerHttpRequest): ByteArray {
         val response = execute(request)
@@ -209,8 +191,8 @@ class DesktopNetworkHelper(
         return java.nio.file.Files.readAllBytes(real)
     }
 
-    private suspend fun execute(request: BrokerHttpRequest, browsing: Boolean = false): NetworkResponse {
-        val owner = request.extensionId ?: request.sourceId?.let(sourceOwners::get)
+    private suspend fun execute(request: BrokerHttpRequest, browsing: Boolean = false): DesktopNetworkResponse {
+        val owner = request.extensionId ?: request.sourceId?.let(domainRegistry::ownerFor)
         val identity = owner ?: LEGACY_OWNER
         var url = request.url.toHttpUrl()
         var permittedCdnRedirect: HttpUrl? = null
@@ -227,51 +209,10 @@ class DesktopNetworkHelper(
         }
         repeat(MAX_REDIRECTS + 1) { hop ->
             mihon.desktop.logging.DesktopLogger.debug("DesktopNetworkHelper", "Forwarding $method $url for $identity")
-            // The source web view follows the site the user is looking at, including a login
-            // handoff on another host. That host stays closed to the extension's own requests.
-            if (url != permittedCdnRedirect && !isDomainAllowed(url.host, owner) &&
-                !(browsing && url.scheme in setOf("http", "https"))
-            ) {
-                throw SecurityException(
-                    "Access denied: domain '${url.host}' is not declared for ${owner ?: "the request"}",
-                )
-            }
-            val builder = Request.Builder().url(url)
-            headers.forEach { (key, values) -> values.forEach { builder.addHeader(key, it) } }
-            val stored = cookieStore?.loadForRequest(identity, url)
-                ?: memoryCookies[identity].orEmpty().filter {
-                    it.expiresAt > System.currentTimeMillis() && it.matches(url)
-                }
-            // Cloudflare binds cf_clearance to the browser that solved the challenge, so a verified
-            // session must be replayed with the WebView's User-Agent even if the extension sets its own.
-            // A bare "Mozilla/5.0" is the same problem from the other side: chapter pages answer 403
-            // (cf-mitigated: challenge) unless the agent names a real browser.
-            val verified = stored.any { it.name == "cf_clearance" }
-            val declaredAgent = headers.entries
-                .firstOrNull { it.key.equals("User-Agent", true) }
-                ?.value
-                ?.firstOrNull { it.isNotBlank() }
-            if (verified || isStubUserAgent(declaredAgent)) {
-                builder.header("User-Agent", userAgentFor(url.toString()))
-            }
-            val ownCookie = headers.entries.filter { it.key.equals("Cookie", true) }
-                .flatMap { it.value }.joinToString("; ").takeIf { it.isNotBlank() }
-            val ownNames = ownCookie.orEmpty().split(';').map { it.substringBefore('=').trim() }.toSet()
-            // Extension cookies win on name clashes; session cookies (e.g. cf_clearance) are appended.
-            val selected = stored.filter { it.name !in ownNames }.joinToString("; ") { "${it.name}=${it.value}" }
-            // User-entered cookies have no Secure metadata and are restricted to HTTPS.
-            val manual = if (url.isHttps && ownCookie == null) cookieStore?.getCookieHeader(url.host) else null
-            val value = listOfNotNull(ownCookie, selected.takeIf { it.isNotBlank() }, manual).joinToString("; ")
-            if (value.isNotBlank()) builder.header("Cookie", value)
-            val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()
-            val body = when (method) {
-                "GET", "HEAD" -> null
-                "POST", "PUT", "PATCH" -> (bytes ?: ByteArray(0)).toRequestBody(contentType?.toMediaTypeOrNull())
-                else -> bytes?.toRequestBody(contentType?.toMediaTypeOrNull())
-            }
-            builder.method(method, body)
+            enforceDomainAccess(url, owner, browsing, permittedCdnRedirect)
+            val okRequest = buildOkHttpRequest(url, method, bytes, headers, identity)
             val response = scheduler.withPermit(url.host, "$identity:${request.sourceId}", request.priority) {
-                awaitResponse(builder.build(), identity).also { received ->
+                awaitResponse(okRequest, identity).also { received ->
                     if (received.code == 429 || received.code == 503) {
                         retryAfter(
                             received.headers.entries.firstOrNull {
@@ -286,7 +227,11 @@ class DesktopNetworkHelper(
             if (response.code !in REDIRECT_CODES || location == null) return response
             if (hop == MAX_REDIRECTS) throw IOException("Too many HTTP redirects")
             val next = url.resolve(location) ?: throw IOException("Invalid HTTP redirect")
-            permittedCdnRedirect = next.takeIf { ImageCdnRedirectPolicy.allows(owner, method, url, it) }
+            val cdnRedirect = next.takeIf { ImageCdnRedirectPolicy.allows(owner, method, url, it) }
+            permittedCdnRedirect = cdnRedirect
+            if (!browsing && cdnRedirect == null && ExtensionHostGuard.isAllowedScheme(next.scheme)) {
+                domainRegistry.registerRedirectHost(next.host, owner)
+            }
             if (next.host != url.host || next.scheme != url.scheme || next.port != url.port) {
                 headers.keys.removeAll {
                     it.equals("Authorization", true) || it.equals("Cookie", true) || it.equals("Host", true)
@@ -305,10 +250,81 @@ class DesktopNetworkHelper(
         error("Unreachable redirect state")
     }
 
+    private fun enforceDomainAccess(
+        url: HttpUrl,
+        owner: String?,
+        browsing: Boolean,
+        permittedCdnRedirect: HttpUrl?,
+    ) {
+        val policy = policyProvider().domainPolicy
+        val label = owner ?: "the request"
+        when (domainRegistry.evaluateDomainAccess(url.host, url.scheme, owner, policy)) {
+            DomainAccessResult.Allowed -> Unit
+            DomainAccessResult.BlockedScheme -> throw SecurityException(
+                "Access denied: unsupported URL scheme '${url.scheme}' for $label",
+            )
+            DomainAccessResult.BlockedPrivateNetwork -> throw SecurityException(
+                "Access denied: private or local network host '${url.host}' is blocked for $label",
+            )
+            DomainAccessResult.BlockedByStrictPolicy -> {
+                val allowedBypass = url == permittedCdnRedirect ||
+                    (browsing && ExtensionHostGuard.isAllowedScheme(url.scheme))
+                if (!allowedBypass) {
+                    throw SecurityException(
+                        "Access denied: domain '${url.host}' is not declared for $label under STRICT policy",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildOkHttpRequest(
+        url: HttpUrl,
+        method: String,
+        bytes: ByteArray?,
+        headers: Map<String, List<String>>,
+        identity: String,
+    ): Request {
+        val builder = Request.Builder().url(url)
+        headers.forEach { (key, values) -> values.forEach { builder.addHeader(key, it) } }
+        val stored = cookieStore?.loadForRequest(identity, url)
+            ?: memoryCookies[identity].orEmpty().filter {
+                it.expiresAt > System.currentTimeMillis() && it.matches(url)
+            }
+        // Cloudflare binds cf_clearance to the browser that solved the challenge, so a verified
+        // session must be replayed with the WebView's User-Agent even if the extension sets its own.
+        // A bare "Mozilla/5.0" is the same problem from the other side: chapter pages answer 403
+        // (cf-mitigated: challenge) unless the agent names a real browser.
+        val verified = stored.any { it.name == "cf_clearance" }
+        val declaredAgent = headers.entries
+            .firstOrNull { it.key.equals("User-Agent", true) }
+            ?.value
+            ?.firstOrNull { it.isNotBlank() }
+        if (verified || isStubUserAgent(declaredAgent)) {
+            builder.header("User-Agent", userAgentFor(url.toString()))
+        }
+        val ownCookie = headers.entries.filter { it.key.equals("Cookie", true) }
+            .flatMap { it.value }.joinToString("; ").takeIf { it.isNotBlank() }
+        val ownNames = ownCookie.orEmpty().split(';').map { it.substringBefore('=').trim() }.toSet()
+        // Extension cookies win on name clashes; session cookies (e.g. cf_clearance) are appended.
+        val selected = stored.filter { it.name !in ownNames }.joinToString("; ") { "${it.name}=${it.value}" }
+        // User-entered cookies have no Secure metadata and are restricted to HTTPS.
+        val manual = if (url.isHttps && ownCookie == null) cookieStore?.getCookieHeader(url.host) else null
+        val value = listOfNotNull(ownCookie, selected.takeIf { it.isNotBlank() }, manual).joinToString("; ")
+        if (value.isNotBlank()) builder.header("Cookie", value)
+        val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()
+        val body = when (method) {
+            "GET", "HEAD" -> null
+            "POST", "PUT", "PATCH" -> (bytes ?: ByteArray(0)).toRequestBody(contentType?.toMediaTypeOrNull())
+            else -> bytes?.toRequestBody(contentType?.toMediaTypeOrNull())
+        }
+        return builder.method(method, body).build()
+    }
+
     private suspend fun awaitResponse(
         request: Request,
         identity: String,
-    ): NetworkResponse = suspendCancellableCoroutine { continuation ->
+    ): DesktopNetworkResponse = suspendCancellableCoroutine { continuation ->
         val call = currentClient().newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -334,7 +350,7 @@ class DesktopNetworkHelper(
                         }
                         val content = it.body.byteStream().use { stream -> stream.readNBytes(MAX_RESPONSE_BYTES + 1) }
                         if (content.size > MAX_RESPONSE_BYTES) throw IOException("HTTP response exceeds 64 MiB")
-                        NetworkResponse(it.code, it.headers.toMultimap(), content, it.request.url.toString())
+                        DesktopNetworkResponse(it.code, it.headers.toMultimap(), content, it.request.url.toString())
                     }
                     if (continuation.isActive) continuation.resume(result)
                 } catch (failure: Exception) {
@@ -342,32 +358,6 @@ class DesktopNetworkHelper(
                 }
             }
         })
-    }
-
-    private data class NetworkResponse(
-        val code: Int,
-        val headers: Map<String, List<String>>,
-        val bytes: ByteArray,
-        val url: String,
-    ) {
-        fun failureKind(): NetworkFailureKind? {
-            val preview = bytes.take(8_192).toByteArray().toString(Charsets.UTF_8).lowercase()
-            return when {
-                code == 429 -> NetworkFailureKind.RATE_LIMITED
-                code == 403 && "cloudflare" in preview &&
-                    ("sorry, you have been blocked" in preview || "error code: 1020" in preview) ->
-                    NetworkFailureKind.SITE_BLOCKED
-                code in setOf(403, 503) &&
-                    (
-                        headers.any { (key, values) -> key.equals("cf-mitigated", true) && "challenge" in values } ||
-                            "cf-chl-" in preview || "challenge-platform" in preview || "captcha" in preview
-                        ) ->
-                    NetworkFailureKind.WEB_VERIFICATION
-                code == 401 || code == 403 -> NetworkFailureKind.AUTHENTICATION_REQUIRED
-                code !in 200..399 -> NetworkFailureKind.HTTP_ERROR
-                else -> null
-            }
-        }
     }
 
     override fun close() {

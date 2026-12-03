@@ -151,6 +151,10 @@ suspend fun WindowsExtensionProcessManager.loadExtensionInternal(
     )
     val res = session.sendRequest(IpcCommands.LOAD_EXTENSION, json.encodeToString(payload))
     return json.decodeFromString<List<SourceDescriptor>>(res).also { sources ->
+        networkHelper?.addExtensionDomains(
+            manifest.id,
+            ExtensionPackageDomains.fromBaseUrls(sources.map { it.baseUrl }),
+        )
         sources.forEach { source ->
             brokerSources[source.id] = manifest.id
             networkHelper?.registerSourceOwner(source.id, manifest.id)

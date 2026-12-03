@@ -216,6 +216,7 @@ internal fun ExtensionStoreService.parseNetworkStore(
                     lang = src.language,
                     className = "",
                     supportsLatest = true,
+                    baseUrl = src.homeUrl.takeIf { it.isNotBlank() },
                 )
             }
 

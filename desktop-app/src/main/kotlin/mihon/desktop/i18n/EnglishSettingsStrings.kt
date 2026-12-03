@@ -79,6 +79,13 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val networkSettingsReadTimeout = "Read timeout (s)"
     override val networkSettingsSaved = "Saved"
     override val networkSettingsSave = "Save network settings"
+    override val networkSettingsDomainPolicyTitle = "Extension domain policy"
+    override val networkSettingsDomainPolicySmart = "Smart"
+    override val networkSettingsDomainPolicyStrict = "Strict"
+    override val networkSettingsDomainPolicySmartSummary =
+        "Public extension domains work automatically while local/private networks remain protected (Recommended)."
+    override val networkSettingsDomainPolicyStrictSummary =
+        "Only declared, configured, or redirect-learned domains are allowed."
     override val settingsBackupTitle = "Cross-Platform Backup Exchange"
     override val gdriveTitle = "Google Drive Sync"
     override val gdriveDescription = "Syncs library and progress via a private app-only folder in Google Drive."

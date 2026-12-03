@@ -29,6 +29,7 @@ internal fun DesktopSourceManager.getSourcePreferenceValue(sourceId: Long, key: 
 
 internal fun DesktopSourceManager.setSourcePreferenceValue(sourceId: Long, key: String, value: String) {
     writeProperty(sourcePreferenceKey(sourceId, key), value)
+    registerSourcePreferenceValueDomains(sourceId, listOf(value))
     remoteSourcePreferences[sourceId]?.let { definitions ->
         remoteSourcePreferences[sourceId] = definitions.map { definition ->
             if (definition.key == key) definition.copy(currentValue = value) else definition
@@ -128,10 +129,12 @@ internal suspend fun DesktopSourceManager.setSourcePreferenceInternal(sourceId: 
         throw IllegalArgumentException("Source preference '$key' is read-only")
     }
 
+    registerSourcePreferenceValueDomains(sourceId, listOf(value))
     if (sourceId in remotePreferenceSupport && processManager != null) {
         val remoteValue = definition.type.toSourcePreferenceValueDto(value)
         withLoadedExtensionSource(sourceId) { proc ->
             proc.setSourcePreference(sourceId, key, remoteValue)
+                ?.also { refreshSourceBaseUrlDomain(proc, sourceId) }
         }
             ?: throw IllegalStateException("Extension host did not return the updated source preference")
         remoteSourcePreferences[sourceId] = definitions.map { current ->
@@ -155,6 +158,7 @@ internal suspend fun DesktopSourceManager.loadRemoteSourcePreferences(sourceId: 
             manager.getSourcePreferencesResult(sourceId)
         }
         val definitions = response.definitions.map { it.toDesktopDefinition() }
+        registerSourceDefinitionDomains(sourceId, definitions)
         SourcePreferencesSnapshot(
             definitions = definitions,
             supported = response.supported,
@@ -186,6 +190,9 @@ internal suspend fun DesktopSourceManager.restoreSourcePreferences(
     }
     remotePreferenceSupport.add(sourceId)
     remoteSourcePreferences[sourceId] = definitions
+    registerSourceDefinitionDomains(sourceId, definitions)
+    registerSourcePreferenceValueDomains(sourceId, saved.values)
+    refreshSourceBaseUrlDomain(proc, sourceId)
 }
 
 /**

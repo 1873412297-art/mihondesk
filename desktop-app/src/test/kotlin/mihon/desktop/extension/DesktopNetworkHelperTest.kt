@@ -152,12 +152,23 @@ class DesktopNetworkHelperTest {
     }
 
     @Test
+    fun `addExtensionDomains merges domains without removing existing entries`() {
+        helper.registerExtensionDomains("merge.ext", listOf("api.example.org"))
+        helper.addExtensionDomains("merge.ext", listOf("cdn.example.net", "*.example.net"))
+
+        helper.isDomainAllowed("api.example.org", "merge.ext") shouldBe true
+        helper.isDomainAllowed("cdn.example.net", "merge.ext") shouldBe true
+        helper.isDomainAllowed("img.example.net", "merge.ext") shouldBe true
+    }
+
+    @Test
     fun `source web view follows a login redirect the extension itself cannot call`() {
         val owner = "eu.kanade.tachiyomi.extension.zh.hipmh"
         val signin = "https://m.hipmh.com/api/auth/signin"
         val login = "https://oidc.idxbase.com/oauth2/auth"
         val requests = mutableListOf<okhttp3.Request>()
         DesktopNetworkHelper(
+            policyProvider = { DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.STRICT) },
             client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 requests += request
@@ -206,5 +217,126 @@ class DesktopNetworkHelperTest {
             ).statusCode shouldBe 200
         }
         seen shouldBe listOf(helper.userAgentFor(url), full)
+    }
+
+    @Test
+    fun `smart mode allows undeclared public hosts while blocking private SSRF even with wildcard`(): Unit =
+        runBlocking {
+            val requests = mutableListOf<String>()
+            DesktopNetworkHelper(
+                policyProvider = { DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.SMART) },
+                client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                    requests += chain.request().url.toString()
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("public-ok".toResponseBody())
+                        .build()
+                }.build(),
+            ).use { smart ->
+                val ext = "smart.ext"
+                smart.registerExtensionDomains(ext, listOf("*"))
+
+                val pub = smart.executeBrokeredRequest(
+                    BrokerHttpRequest("GET", "https://mirror.example.org/ch/1", extensionId = ext),
+                )
+                pub.statusCode shouldBe 200
+                pub.body shouldBe "public-ok"
+                smart.observedHosts(ext) shouldBe setOf("mirror.example.org")
+
+                val ssrf = smart.executeBrokeredRequest(
+                    BrokerHttpRequest("GET", "http://169.254.169.254/latest/meta-data/", extensionId = ext),
+                )
+                ssrf.statusCode shouldBe 403
+                ssrf.failureKind shouldBe mihon.extension.ipc.NetworkFailureKind.DOMAIN_DENIED
+                ssrf.error?.contains("private or local network") shouldBe true
+
+                val loopback = smart.executeBrokeredRequest(
+                    BrokerHttpRequest("GET", "http://127.0.0.1:$serverPort/test", extensionId = ext),
+                )
+                loopback.statusCode shouldBe 403
+                loopback.failureKind shouldBe mihon.extension.ipc.NetworkFailureKind.DOMAIN_DENIED
+                requests shouldBe listOf("https://mirror.example.org/ch/1")
+            }
+        }
+
+    @Test
+    fun `strict mode blocks undeclared public hosts and learns public redirect hosts`(): Unit = runBlocking {
+        val ext = "strict.ext"
+        val declaredUrl = "https://source.example.com/page"
+        val redirectUrl = "https://cdn.example.net/img.jpg"
+        DesktopNetworkHelper(
+            policyProvider = { DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.STRICT) },
+            client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val reqUrl = chain.request().url.toString()
+                val next = if (reqUrl == declaredUrl) redirectUrl else null
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(if (next != null) 302 else 200)
+                    .message("OK")
+                    .apply { next?.let { header("Location", it) } }
+                    .body("cdn-ok".toResponseBody())
+                    .build()
+            }.build(),
+        ).use { strict ->
+            strict.registerExtensionDomains(ext, listOf("source.example.com"))
+
+            val denied = strict.executeBrokeredRequest(BrokerHttpRequest("GET", redirectUrl, extensionId = ext))
+            denied.statusCode shouldBe 403
+            denied.failureKind shouldBe mihon.extension.ipc.NetworkFailureKind.DOMAIN_DENIED
+            denied.error?.contains("STRICT policy") shouldBe true
+
+            val followed = strict.executeBrokeredRequest(BrokerHttpRequest("GET", declaredUrl, extensionId = ext))
+            followed.statusCode shouldBe 200
+            followed.finalUrl shouldBe redirectUrl
+            followed.body shouldBe "cdn-ok"
+
+            val learned = strict.executeBrokeredRequest(BrokerHttpRequest("GET", redirectUrl, extensionId = ext))
+            learned.statusCode shouldBe 200
+        }
+    }
+
+    @Test
+    fun `blocks redirect from public host to private network even in smart or browsing mode`(): Unit = runBlocking {
+        val ext = "ssrf.redirect.ext"
+        val publicUrl = "https://evil.example.com/redirect"
+        val privateTarget = "http://127.0.0.1:$serverPort/test"
+        DesktopNetworkHelper(
+            policyProvider = { DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.SMART) },
+            client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(302)
+                    .message("Found")
+                    .header("Location", privateTarget)
+                    .body("".toResponseBody())
+                    .build()
+            }.build(),
+        ).use { smart ->
+            val res = smart.executeBrokeredRequest(BrokerHttpRequest("GET", publicUrl, extensionId = ext))
+            res.statusCode shouldBe 403
+            res.failureKind shouldBe mihon.extension.ipc.NetworkFailureKind.DOMAIN_DENIED
+
+            val browsingRes = smart.executeBrokeredRequest(
+                BrokerHttpRequest("GET", publicUrl, extensionId = ext),
+                browsing = true,
+            )
+            browsingRes.statusCode shouldBe 403
+            browsingRes.failureKind shouldBe mihon.extension.ipc.NetworkFailureKind.DOMAIN_DENIED
+        }
+    }
+
+    @Test
+    fun `persists ExtensionDomainPolicy in DesktopNetworkSettingsStore`(@TempDir tempDir: Path) {
+        val prefs = mihon.desktop.preferences.DesktopPreferenceStore(tempDir.resolve("network.properties"))
+        val store = DesktopNetworkSettingsStore(prefs)
+        store.load().domainPolicy shouldBe ExtensionDomainPolicy.SMART
+
+        store.save(DesktopNetworkPolicy(domainPolicy = ExtensionDomainPolicy.STRICT))
+        store.load().domainPolicy shouldBe ExtensionDomainPolicy.STRICT
     }
 }

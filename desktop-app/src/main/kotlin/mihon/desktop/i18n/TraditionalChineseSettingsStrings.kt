@@ -77,6 +77,13 @@ internal class TraditionalChineseSettingsStrings(private val core: CoreStrings) 
     override val networkSettingsReadTimeout = "讀取逾時（秒）"
     override val networkSettingsSaved = "已儲存"
     override val networkSettingsSave = "儲存網路設定"
+    override val networkSettingsDomainPolicyTitle = "擴充套件網域存取策略"
+    override val networkSettingsDomainPolicySmart = "智慧"
+    override val networkSettingsDomainPolicyStrict = "嚴格"
+    override val networkSettingsDomainPolicySmartSummary =
+        "自動放行公網擴充套件網域，同時攔截本機與內網位址（推薦）。"
+    override val networkSettingsDomainPolicyStrictSummary =
+        "僅允許擴充套件宣告、使用者設定或重新導向學習到的網域。"
     override val settingsBackupTitle = "跨平臺備份交換"
     override val gdriveTitle = "Google Drive 同步"
     override val gdriveDescription = "透過 Google Drive 中的私有應用程式資料夾同步書架、分類和閱讀進度，該資料夾僅本應用程式可見。"

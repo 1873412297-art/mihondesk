@@ -222,7 +222,8 @@ class ExtensionStoreService(
                         ?: s["class"]?.jsonPrimitive?.content
                         ?: ""
                     val sLatest = s["supportsLatest"]?.jsonPrimitive?.booleanOrNull ?: true
-                    SourceDescriptor(sId, sName, sLang, sClass, sLatest)
+                    val sBaseUrl = s["baseUrl"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    SourceDescriptor(sId, sName, sLang, sClass, sLatest, baseUrl = sBaseUrl)
                 } ?: emptyList()
 
                 val declaredDomains = obj["declaredDomains"]?.jsonArray?.map { it.jsonPrimitive.content }

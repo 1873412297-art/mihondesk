@@ -77,6 +77,13 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
     override val networkSettingsReadTimeout = "读取超时（秒）"
     override val networkSettingsSaved = "已保存"
     override val networkSettingsSave = "保存网络设置"
+    override val networkSettingsDomainPolicyTitle = "扩展域名访问策略"
+    override val networkSettingsDomainPolicySmart = "智能"
+    override val networkSettingsDomainPolicyStrict = "严格"
+    override val networkSettingsDomainPolicySmartSummary =
+        "自动放行公网扩展域名，同时拦截本地与内网地址（推荐）。"
+    override val networkSettingsDomainPolicyStrictSummary =
+        "仅允许扩展声明、用户配置或重定向学习到的域名。"
     override val settingsBackupTitle = "跨平台备份交换"
     override val gdriveTitle = "Google Drive 同步"
     override val gdriveDescription = "通过 Google Drive 中的私有应用文件夹同步书架、分类和阅读进度，该文件夹仅本应用可见。"
