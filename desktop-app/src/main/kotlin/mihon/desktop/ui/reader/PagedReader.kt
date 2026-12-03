@@ -1,7 +1,5 @@
 package mihon.desktop.ui.reader
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -9,15 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import mihon.desktop.reader.ReaderPageTransition
@@ -61,12 +56,9 @@ fun calculateSlideDirection(fromIndex: Int, toIndex: Int, isRtl: Boolean): Float
     return if (isRtl) -ltrDirection else ltrDirection
 }
 
-internal data class ActivePageTransition(
-    val outgoingSpread: ReaderSpread,
-    val incomingSpread: ReaderSpread,
-    val direction: Float,
-    val transition: ReaderPageTransition,
-)
+private fun ReaderSpread.slotKey(): Any {
+    return if (pages.isNotEmpty()) pages.map { it.id } else pageIndices
+}
 
 @Composable
 internal fun PagedReader(
@@ -98,178 +90,131 @@ internal fun PagedReader(
     }
 
     val isRtl = state.mode == ReadingMode.SINGLE_RTL || state.mode == ReadingMode.DUAL_RTL
+    val controller = remember {
+        PageTransitionController(targetSpread, state.chapterId, state.mode)
+    }
+    // Observe settledGeneration so clearing the transition container recomposes once on settle.
+    controller.settledGeneration
+    val renderState = controller.resolveForComposition(
+        targetSpread = targetSpread,
+        chapterId = state.chapterId,
+        mode = state.mode,
+        transition = pageTransition,
+        isRtl = isRtl,
+        validPageIndices = state.pages.indices,
+    )
 
-    var settledSpread by remember { mutableStateOf(targetSpread) }
-    var lastChapterId by remember { mutableStateOf(state.chapterId) }
-    var activeTransition by remember { mutableStateOf<ActivePageTransition?>(null) }
-    val progressAnimatable = remember { Animatable(1f) }
-
-    LaunchedEffect(targetSpread, state.chapterId, pageTransition, state.mode) {
-        if (state.chapterId != lastChapterId || targetSpread.pageIndices.any { it !in state.pages.indices }) {
-            lastChapterId = state.chapterId
-            settledSpread = targetSpread
-            activeTransition = null
-            progressAnimatable.snapTo(1f)
-            return@LaunchedEffect
-        }
-        lastChapterId = state.chapterId
-
-        if (pageTransition == ReaderPageTransition.NONE) {
-            settledSpread = targetSpread
-            activeTransition = null
-            progressAnimatable.snapTo(1f)
-            return@LaunchedEffect
-        }
-
-        if (activeTransition == null && settledSpread == targetSpread) {
-            return@LaunchedEffect
-        }
-
-        val currentActive = activeTransition
-        if (currentActive != null) {
-            if (targetSpread == currentActive.incomingSpread) {
-                progressAnimatable.animateTo(1f, animationSpec = tween(PAGE_TRANSITION_DURATION_MILLIS))
-                settledSpread = targetSpread
-                activeTransition = null
-                return@LaunchedEffect
-            } else if (targetSpread == currentActive.outgoingSpread) {
-                progressAnimatable.animateTo(0f, animationSpec = tween(PAGE_TRANSITION_DURATION_MILLIS))
-                settledSpread = targetSpread
-                activeTransition = null
-                return@LaunchedEffect
-            } else {
-                val fromSpread = if (progressAnimatable.value >= 0.5f) {
-                    currentActive.incomingSpread
-                } else {
-                    currentActive.outgoingSpread
-                }
-                val fromIndex = fromSpread.pageIndices.firstOrNull() ?: 0
-                val toIndex = targetSpread.pageIndices.firstOrNull() ?: 0
-                val dir = calculateSlideDirection(fromIndex, toIndex, isRtl)
-                activeTransition = ActivePageTransition(
-                    outgoingSpread = fromSpread,
-                    incomingSpread = targetSpread,
-                    direction = dir,
-                    transition = pageTransition,
-                )
-                progressAnimatable.snapTo(0f)
-                progressAnimatable.animateTo(1f, animationSpec = tween(PAGE_TRANSITION_DURATION_MILLIS))
-                settledSpread = targetSpread
-                activeTransition = null
-                return@LaunchedEffect
-            }
-        }
-
-        val fromSpread = settledSpread
-        if (fromSpread != targetSpread && fromSpread.pageIndices.all { it in state.pages.indices }) {
-            val fromIndex = fromSpread.pageIndices.firstOrNull() ?: 0
-            val toIndex = targetSpread.pageIndices.firstOrNull() ?: 0
-            val dir = calculateSlideDirection(fromIndex, toIndex, isRtl)
-            activeTransition = ActivePageTransition(
-                outgoingSpread = fromSpread,
-                incomingSpread = targetSpread,
-                direction = dir,
-                transition = pageTransition,
-            )
-            progressAnimatable.snapTo(0f)
-            progressAnimatable.animateTo(1f, animationSpec = tween(PAGE_TRANSITION_DURATION_MILLIS))
-            settledSpread = targetSpread
-            activeTransition = null
-        } else {
-            settledSpread = targetSpread
-            activeTransition = null
-            progressAnimatable.snapTo(1f)
-        }
+    LaunchedEffect(renderState.generation) {
+        controller.runTransition(renderState.generation)
     }
 
-    val currentTransition = activeTransition
-    if (currentTransition == null || pageTransition == ReaderPageTransition.NONE) {
+    PagedSpreadStage(
+        renderState = renderState,
+        pageTransition = pageTransition,
+        progressProvider = controller::currentProgress,
+        state = state,
+        viewportWidth = viewportWidth,
+        pageSizes = pageSizes,
+        pageContent = pageContent,
+        panProvider = panProvider,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PagedSpreadStage(
+    renderState: PageTransitionRenderState,
+    pageTransition: ReaderPageTransition,
+    progressProvider: () -> Float,
+    state: ReaderState,
+    viewportWidth: Dp,
+    pageSizes: Map<PageId, PageSize>,
+    pageContent: ReaderPageContent,
+    panProvider: () -> ReaderPan,
+    modifier: Modifier = Modifier,
+) {
+    val currentTransition = renderState.activeTransition
+    val isTransitioning = currentTransition != null && pageTransition != ReaderPageTransition.NONE
+    val containerModifier = modifier
+        .fillMaxSize()
+        .clipToBounds()
+        .let { base ->
+            if (isTransitioning) base.testTag("reader-paged-transition-container") else base
+        }
+
+    Box(modifier = containerModifier) {
+        if (!isTransitioning || currentTransition == null) {
+            val settled = renderState.settledSpread
+            key(settled.slotKey()) {
+                ReaderSpreadView(
+                    spread = settled,
+                    state = state,
+                    viewportWidth = viewportWidth,
+                    pageSizes = pageSizes,
+                    pageContent = pageContent,
+                    modifier = Modifier.fillMaxSize(),
+                    panProvider = panProvider,
+                )
+            }
+        } else {
+            PagedTransitionSpreads(
+                transition = currentTransition,
+                progressProvider = progressProvider,
+                state = state,
+                viewportWidth = viewportWidth,
+                pageSizes = pageSizes,
+                pageContent = pageContent,
+                panProvider = panProvider,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PagedTransitionSpreads(
+    transition: ActivePageTransition,
+    progressProvider: () -> Float,
+    state: ReaderState,
+    viewportWidth: Dp,
+    pageSizes: Map<PageId, PageSize>,
+    pageContent: ReaderPageContent,
+    panProvider: () -> ReaderPan,
+) {
+    key(transition.outgoingSpread.slotKey()) {
         ReaderSpreadView(
-            spread = settledSpread,
+            spread = transition.outgoingSpread,
             state = state,
             viewportWidth = viewportWidth,
             pageSizes = pageSizes,
             pageContent = pageContent,
-            modifier = modifier,
-        )
-    } else {
-        Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .clipToBounds()
-                .testTag("reader-paged-transition-container"),
-        ) {
-            when (currentTransition.transition) {
-                ReaderPageTransition.FADE -> {
-                    ReaderSpreadView(
-                        spread = currentTransition.outgoingSpread,
-                        state = state,
-                        viewportWidth = viewportWidth,
-                        pageSizes = pageSizes,
-                        pageContent = pageContent,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("reader-transition-outgoing")
-                            .graphicsLayer {
-                                alpha = (1f - progressAnimatable.value).coerceIn(0f, 1f)
-                            },
-                    )
-                    ReaderSpreadView(
-                        spread = currentTransition.incomingSpread,
-                        state = state,
-                        viewportWidth = viewportWidth,
-                        pageSizes = pageSizes,
-                        pageContent = pageContent,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("reader-transition-incoming")
-                            .graphicsLayer {
-                                alpha = progressAnimatable.value.coerceIn(0f, 1f)
-                            },
-                    )
-                }
-                ReaderPageTransition.SLIDE -> {
-                    val dir = currentTransition.direction
-                    ReaderSpreadView(
-                        spread = currentTransition.outgoingSpread,
-                        state = state,
-                        viewportWidth = viewportWidth,
-                        pageSizes = pageSizes,
-                        pageContent = pageContent,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("reader-transition-outgoing")
-                            .graphicsLayer {
-                                translationX = -dir * size.width * progressAnimatable.value
-                            },
-                    )
-                    ReaderSpreadView(
-                        spread = currentTransition.incomingSpread,
-                        state = state,
-                        viewportWidth = viewportWidth,
-                        pageSizes = pageSizes,
-                        pageContent = pageContent,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("reader-transition-incoming")
-                            .graphicsLayer {
-                                translationX = dir * size.width * (1f - progressAnimatable.value)
-                            },
-                    )
-                }
-                ReaderPageTransition.NONE -> {
-                    ReaderSpreadView(
-                        spread = settledSpread,
-                        state = state,
-                        viewportWidth = viewportWidth,
-                        pageSizes = pageSizes,
-                        pageContent = pageContent,
-                        modifier = Modifier.fillMaxSize(),
-                        panProvider = panProvider,
-                    )
-                }
-            }
-        }
+                .testTag("reader-transition-outgoing")
+                .pageTransitionOutgoing(
+                    transition = transition.transition,
+                    direction = transition.direction,
+                    progressProvider = progressProvider,
+                ),
+            panProvider = panProvider,
+        )
+    }
+    key(transition.incomingSpread.slotKey()) {
+        ReaderSpreadView(
+            spread = transition.incomingSpread,
+            state = state,
+            viewportWidth = viewportWidth,
+            pageSizes = pageSizes,
+            pageContent = pageContent,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("reader-transition-incoming")
+                .pageTransitionIncoming(
+                    transition = transition.transition,
+                    direction = transition.direction,
+                    progressProvider = progressProvider,
+                ),
+            panProvider = panProvider,
+        )
     }
 }
 
@@ -288,8 +233,8 @@ private fun ReaderSpreadView(
     } else {
         spread.pageIndices.mapNotNull { state.pages.getOrNull(it) }
     }
-    when {
-        displayPages.size == 2 -> Row(modifier = modifier.fillMaxSize()) {
+    when (displayPages.size) {
+        2 -> Row(modifier = modifier.fillMaxSize()) {
             displayPages.forEachIndexed { i, page ->
                 val pageIndex = spread.pageIndices.getOrNull(i)
                     ?: state.pages.indexOfFirst { it.id == page.id }.coerceAtLeast(0)
@@ -308,7 +253,7 @@ private fun ReaderSpreadView(
                 )
             }
         }
-        displayPages.size == 1 -> Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        1 -> Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val page = displayPages.single()
             val pageIndex = spread.pageIndices.firstOrNull()
                 ?: state.pages.indexOfFirst { it.id == page.id }.coerceAtLeast(0)

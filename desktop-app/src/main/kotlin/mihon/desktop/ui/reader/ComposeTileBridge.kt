@@ -1,20 +1,14 @@
 package mihon.desktop.ui.reader
 
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import mihon.reader.image.TileKey
 import mihon.reader.memory.BoundedReaderMemoryBudget
 import mihon.reader.memory.MemoryKind
 import mihon.reader.memory.MemoryLease
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.Image
-import org.jetbrains.skia.ImageInfo
+import mihon.reader.model.PageId
 import java.awt.image.BufferedImage
 import java.io.Closeable
 
@@ -58,15 +52,19 @@ class ComposeTileBridge(
     private val limitBytes: Long = CAPACITY_BYTES,
     private val converter: ComposeImageConverter = DefaultComposeImageConverter,
     private val byteCount: (TileKey, BufferedImage) -> Long = { _, image -> image.rgbaByteCount() },
+    private val unpinnedCapacityBytes: Long = 0L,
 ) : Closeable {
     init {
         require(limitBytes >= 0L) { "limitBytes must not be negative" }
+        require(unpinnedCapacityBytes >= 0L) { "unpinnedCapacityBytes must not be negative" }
     }
 
     private val lock = Any()
     private val budget = BoundedReaderMemoryBudget(limitBytes)
     private val records = mutableMapOf<TileKey, Record>()
+    private val unpinnedLru = LinkedHashMap<TileKey, Record>(16, 0.75f, true)
     private val flights = mutableMapOf<TileKey, kotlinx.coroutines.CompletableDeferred<Record>>()
+    private var unpinnedBytes = 0L
     private var highWaterBytes = 0L
     private var conversionCount = 0L
     private var waitingCount = 0
@@ -102,7 +100,7 @@ class ComposeTileBridge(
                     }
                     val retained = synchronized(lock) {
                         if (records[key] === record) {
-                            record.references++
+                            pinRecordLocked(record)
                             true
                         } else {
                             false
@@ -113,6 +111,47 @@ class ComposeTileBridge(
                 is Lookup.Lead -> return convertAndPublish(key, source, requiredBytes, lookup.flight)
             }
         }
+    }
+
+    fun tryAcquireSync(key: TileKey): BridgeTile? {
+        val record = synchronized(lock) {
+            if (closed) return null
+            val existing = records[key] ?: return null
+            pinRecordLocked(existing)
+            existing
+        }
+        return BridgeTile(record)
+    }
+
+    suspend fun warm(key: TileKey, source: BufferedImage) {
+        if (unpinnedCapacityBytes <= 0L) return
+        val requiredBytes = byteCount(key, source)
+        if (requiredBytes > unpinnedCapacityBytes) return
+        val alreadyTracked = synchronized(lock) {
+            closed || key in records || key in flights
+        }
+        if (alreadyTracked) return
+        acquire(key, source).close()
+    }
+
+    fun invalidatePage(pageId: PageId) {
+        val evicted = synchronized(lock) {
+            if (closed) return
+            val iterator = unpinnedLru.entries.iterator()
+            val removed = mutableListOf<Record>()
+            while (iterator.hasNext()) {
+                val (key, record) = iterator.next()
+                if (key.pageId == pageId && record.references == 0) {
+                    iterator.remove()
+                    unpinnedBytes -= record.reservation.byteCount
+                    record.disposed = true
+                    records.remove(key, record)
+                    removed += record
+                }
+            }
+            removed
+        }
+        evicted.forEach(::disposeRecord)
     }
 
     suspend fun replaceStatic(
@@ -140,6 +179,8 @@ class ComposeTileBridge(
             closed = true
             val allRecords = records.values.toList()
             records.clear()
+            unpinnedLru.clear()
+            unpinnedBytes = 0L
             val allFlights = flights.values.toList()
             flights.clear()
             allRecords to allFlights
@@ -152,13 +193,22 @@ class ComposeTileBridge(
     private fun lookupLocked(key: TileKey): Lookup {
         check(!closed) { CLOSED_MESSAGE }
         records[key]?.let {
-            it.references++
+            pinRecordLocked(it)
             return Lookup.Hit(it)
         }
         flights[key]?.let { return Lookup.Join(it) }
         val flight = kotlinx.coroutines.CompletableDeferred<Record>()
         flights[key] = flight
         return Lookup.Lead(flight)
+    }
+
+    private fun pinRecordLocked(record: Record) {
+        if (record.references == 0) {
+            if (unpinnedLru.remove(record.key) != null) {
+                unpinnedBytes -= record.reservation.byteCount
+            }
+        }
+        record.references++
     }
 
     private suspend fun convertAndPublish(
@@ -195,9 +245,12 @@ class ComposeTileBridge(
     }
 
     private suspend fun reserve(byteCount: Long): MemoryLease {
-        budget.tryReserve(MemoryKind.CACHE_RESIDENT, byteCount)?.let { lease ->
-            updateHighWater()
-            return lease
+        while (true) {
+            budget.tryReserve(MemoryKind.CACHE_RESIDENT, byteCount)?.let { lease ->
+                updateHighWater()
+                return lease
+            }
+            if (!evictOneUnpinned()) break
         }
         synchronized(lock) { waitingCount++ }
         return try {
@@ -205,6 +258,21 @@ class ComposeTileBridge(
         } finally {
             synchronized(lock) { waitingCount-- }
         }
+    }
+
+    private fun evictOneUnpinned(): Boolean {
+        val victim = synchronized(lock) {
+            val iterator = unpinnedLru.entries.iterator()
+            if (!iterator.hasNext()) return false
+            val entry = iterator.next()
+            iterator.remove()
+            unpinnedBytes -= entry.value.reservation.byteCount
+            entry.value.disposed = true
+            records.remove(entry.key, entry.value)
+            entry.value
+        }
+        disposeRecord(victim)
+        return true
     }
 
     private fun updateHighWater() {
@@ -215,19 +283,38 @@ class ComposeTileBridge(
     }
 
     private fun release(record: Record) {
-        val dispose = synchronized(lock) {
+        val evicted = synchronized(lock) {
             if (record.disposed) return
             record.references--
             check(record.references >= 0) { "bridge tile reference count underflow" }
-            if (record.references == 0) {
+            if (record.references > 0) return
+            val recordBytes = record.reservation.byteCount
+            if (unpinnedCapacityBytes <= 0L || recordBytes > unpinnedCapacityBytes || closed) {
                 record.disposed = true
                 records.remove(record.key, record)
-                true
+                listOf(record)
             } else {
-                false
+                unpinnedLru[record.key] = record
+                unpinnedBytes += recordBytes
+                drainExcessUnpinnedLocked()
             }
         }
-        if (dispose) disposeRecord(record)
+        evicted.forEach(::disposeRecord)
+    }
+
+    private fun drainExcessUnpinnedLocked(): List<Record> {
+        if (unpinnedBytes <= unpinnedCapacityBytes) return emptyList()
+        val evicted = mutableListOf<Record>()
+        val iterator = unpinnedLru.entries.iterator()
+        while (unpinnedBytes > unpinnedCapacityBytes && iterator.hasNext()) {
+            val entry = iterator.next()
+            iterator.remove()
+            unpinnedBytes -= entry.value.reservation.byteCount
+            entry.value.disposed = true
+            records.remove(entry.key, entry.value)
+            evicted += entry.value
+        }
+        return evicted
     }
 
     private fun disposeRecord(record: Record) {
@@ -272,31 +359,8 @@ class ComposeTileBridge(
 
     companion object {
         const val CAPACITY_BYTES = 96L * 1024L * 1024L
+        const val DEFAULT_UNPINNED_CAPACITY_BYTES = 48L * 1024L * 1024L
         private const val CLOSED_MESSAGE = "Compose tile bridge is closed"
-    }
-}
-
-private object DefaultComposeImageConverter : ComposeImageConverter {
-    override suspend fun convert(image: BufferedImage): ComposeBridgeImage = withContext(Dispatchers.Default) {
-        val width = image.width
-        val height = image.height
-        val rowBytes = Math.multiplyExact(width, 4)
-        val pixels = ByteArray(Math.multiplyExact(rowBytes, height))
-        val row = IntArray(width)
-        repeat(height) { y ->
-            image.getRGB(0, y, width, 1, row, 0, width)
-            repeat(width) { x ->
-                val argb = row[x]
-                val offset = y * rowBytes + x * 4
-                pixels[offset] = (argb and 0xff).toByte()
-                pixels[offset + 1] = (argb ushr 8 and 0xff).toByte()
-                pixels[offset + 2] = (argb ushr 16 and 0xff).toByte()
-                pixels[offset + 3] = (argb ushr 24 and 0xff).toByte()
-            }
-        }
-        val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL)
-        val skiaImage = Image.makeRaster(info, pixels, rowBytes)
-        ComposeBridgeImage(skiaImage.toComposeImageBitmap()) { skiaImage.close() }
     }
 }
 

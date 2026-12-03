@@ -50,6 +50,7 @@ class DesktopReaderContent internal constructor(
     internal val bridge: ComposeTileBridge,
     val pageSizes: IntrinsicPageSizeCache,
     private val animationCoordinator: AnimationCoordinator,
+    internal val frameCache: BridgeFrameCache = BridgeFrameCache(),
 ) : AnimationVisibilityReporter {
     val selectedAnimationFrame: StateFlow<FrameId?> = animationCoordinator.selectedFrame
 
@@ -81,6 +82,12 @@ class DesktopReaderContent internal constructor(
         return ReaderAnimatedFrame(loaded.tile.tile.key, loaded.tile.tile.image, lease)
     }
 
+    fun tryPeekCachedFrame(pageId: PageId, cropBorders: Boolean = false): DesktopReaderPageFrame? {
+        val cached = frameCache.get(pageId, cropBorders) ?: return null
+        val tile = bridge.tryAcquireSync(cached.key) ?: return null
+        return DesktopReaderPageFrame(tile, cached.metadata)
+    }
+
     suspend fun loadFrame(
         pageId: PageId,
         frameIndex: Int,
@@ -88,29 +95,12 @@ class DesktopReaderContent internal constructor(
     ): DesktopReaderPageFrame = withContext(Dispatchers.IO) {
         val loaded = pipeline.loadTile(pageId, frameIndex)
         try {
-            val imageToBridge = if (cropBorders) {
-                SmartBorderCropper.crop(loaded.tile.tile.image)
-            } else {
-                loaded.tile.tile.image
+            val prepared = prepareDisplayFrame(loaded, cropBorders)
+            pageSizes.record(pageId, prepared.metadata)
+            if (frameIndex == 0) {
+                frameCache.put(pageId, cropBorders, prepared.bridgeKey, prepared.metadata)
             }
-            val wasCropped = imageToBridge.width != loaded.tile.tile.image.width ||
-                imageToBridge.height != loaded.tile.tile.image.height
-            val sourceKey = loaded.tile.tile.key
-            val bridgeKey = if (wasCropped) {
-                sourceKey.copy(bounds = IntRect(1, 1, loaded.metadata.width, loaded.metadata.height))
-            } else {
-                sourceKey
-            }
-            val displayMetadata = if (wasCropped) {
-                loaded.metadata.copy(
-                    width = Math.multiplyExact(imageToBridge.width, sourceKey.sampleSize),
-                    height = Math.multiplyExact(imageToBridge.height, sourceKey.sampleSize),
-                )
-            } else {
-                loaded.metadata
-            }
-            pageSizes.record(pageId, displayMetadata)
-            DesktopReaderPageFrame(bridge.acquire(bridgeKey, imageToBridge), displayMetadata)
+            DesktopReaderPageFrame(bridge.acquire(prepared.bridgeKey, prepared.image), prepared.metadata)
         } finally {
             if (!loaded.tile.resident) loaded.tile.tile.close()
         }
@@ -148,6 +138,71 @@ data class DesktopReaderPageFrame(
     val tile: ComposeTileBridge.BridgeTile,
     val metadata: ImageMetadata,
 )
+
+internal data class CachedFrameEntry(
+    val key: TileKey,
+    val metadata: ImageMetadata,
+)
+
+class BridgeFrameCache(private val maxEntries: Int = 64) {
+    private val lock = Any()
+    private val entries = object : LinkedHashMap<Pair<PageId, Boolean>, CachedFrameEntry>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<PageId, Boolean>, CachedFrameEntry>?,
+        ): Boolean = size > maxEntries
+    }
+
+    internal fun get(pageId: PageId, cropBorders: Boolean): CachedFrameEntry? = synchronized(lock) {
+        entries[pageId to cropBorders]
+    }
+
+    internal fun put(pageId: PageId, cropBorders: Boolean, key: TileKey, metadata: ImageMetadata) {
+        synchronized(lock) {
+            entries[pageId to cropBorders] = CachedFrameEntry(key, metadata)
+        }
+    }
+
+    internal fun invalidatePage(pageId: PageId) {
+        synchronized(lock) {
+            entries.remove(pageId to false)
+            entries.remove(pageId to true)
+        }
+    }
+
+    internal fun clear() {
+        synchronized(lock) { entries.clear() }
+    }
+}
+
+internal data class PreparedDisplayFrame(
+    val image: java.awt.image.BufferedImage,
+    val bridgeKey: TileKey,
+    val metadata: ImageMetadata,
+)
+
+internal fun prepareDisplayFrame(
+    loaded: LoadedDesktopTile,
+    cropBorders: Boolean,
+): PreparedDisplayFrame {
+    val sourceImage = loaded.tile.tile.image
+    val imageToBridge = if (cropBorders) SmartBorderCropper.crop(sourceImage) else sourceImage
+    val wasCropped = imageToBridge.width != sourceImage.width || imageToBridge.height != sourceImage.height
+    val sourceKey = loaded.tile.tile.key
+    val bridgeKey = if (wasCropped) {
+        sourceKey.copy(bounds = IntRect(1, 1, loaded.metadata.width, loaded.metadata.height))
+    } else {
+        sourceKey
+    }
+    val displayMetadata = if (wasCropped) {
+        loaded.metadata.copy(
+            width = Math.multiplyExact(imageToBridge.width, sourceKey.sampleSize),
+            height = Math.multiplyExact(imageToBridge.height, sourceKey.sampleSize),
+        )
+    } else {
+        loaded.metadata
+    }
+    return PreparedDisplayFrame(imageToBridge, bridgeKey, displayMetadata)
+}
 
 data class DesktopReaderTile(
     val bounds: IntRect,

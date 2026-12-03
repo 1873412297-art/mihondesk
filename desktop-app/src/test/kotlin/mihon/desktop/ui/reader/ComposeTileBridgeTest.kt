@@ -135,6 +135,73 @@ class ComposeTileBridgeTest {
         bridge.close()
     }
 
+    @Test
+    fun `unpinned LRU cache retains warmed bitmaps and serves tryAcquireSync without reconversion`() = runTest {
+        var conversions = 0
+        var disposals = 0
+        val bridge = ComposeTileBridge(
+            converter = ComposeImageConverter {
+                conversions++
+                ComposeBridgeImage(ImageBitmap(1, 1)) { disposals++ }
+            },
+            byteCount = { _, _ -> 16L },
+            unpinnedCapacityBytes = 32L,
+        )
+        val k1 = key("page-1.png")
+        val k2 = key("page-2.png")
+        val k3 = key("page-3.png")
+        val img = image(1, 1)
+
+        bridge.warm(k1, img)
+        bridge.warm(k2, img)
+        conversions shouldBe 2
+        bridge.metrics.retainedBytes shouldBe 32L
+
+        // Sync peek hits without reconversion and refreshes LRU order.
+        val synced = bridge.tryAcquireSync(k1)
+        (synced != null) shouldBe true
+        conversions shouldBe 2
+        synced?.close()
+
+        // Warming k3 evicts k2 (least recently used) to stay within unpinnedCapacityBytes.
+        bridge.warm(k3, img)
+        conversions shouldBe 3
+        disposals shouldBe 1
+        bridge.metrics.retainedBytes shouldBe 32L
+        (bridge.tryAcquireSync(k2) == null) shouldBe true
+        bridge.tryAcquireSync(k1)?.close()
+        bridge.tryAcquireSync(k3)?.close()
+        bridge.close()
+    }
+
+    @Test
+    fun `fast converter preserves pixels across common BufferedImage formats`() = runTest {
+        val bridge = ComposeTileBridge()
+        val formats = listOf(
+            BufferedImage.TYPE_INT_ARGB,
+            BufferedImage.TYPE_INT_ARGB_PRE,
+            BufferedImage.TYPE_INT_RGB,
+            BufferedImage.TYPE_3BYTE_BGR,
+            BufferedImage.TYPE_4BYTE_ABGR,
+        )
+        formats.forEachIndexed { index, format ->
+            val src = BufferedImage(2, 2, format).apply {
+                setRGB(0, 0, Color.RED.rgb)
+                setRGB(1, 0, Color.GREEN.rgb)
+                setRGB(0, 1, Color.BLUE.rgb)
+                setRGB(1, 1, Color.WHITE.rgb)
+            }
+            val tile = bridge.acquire(key("fmt-$index.png"), src)
+            val pixels = tile.image.toPixelMap()
+            pixels[0, 0] shouldBe androidx.compose.ui.graphics.Color.Red
+            pixels[1, 0] shouldBe androidx.compose.ui.graphics.Color.Green
+            pixels[0, 1] shouldBe androidx.compose.ui.graphics.Color.Blue
+            pixels[1, 1] shouldBe androidx.compose.ui.graphics.Color.White
+            tile.close()
+        }
+        bridge.close()
+    }
+
     private fun key(name: String, frame: Int? = null, left: Int = 0): TileKey {
         val page = PageId("chapter", name)
         return TileKey(

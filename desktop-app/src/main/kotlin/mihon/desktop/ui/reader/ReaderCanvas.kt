@@ -148,7 +148,16 @@ internal fun ReaderPageFrame(
         val viewport = remember(constraints.maxWidth, constraints.maxHeight) {
             ReaderViewport(constraints.maxWidth.coerceAtLeast(1), constraints.maxHeight.coerceAtLeast(1))
         }
-        val transform = calculatePageTransform(effectivePage, viewport, scaleMode, zoom, requestedPan)
+        val transform = remember(effectivePage, viewport, scaleMode, zoom, requestedPan) {
+            calculatePageTransform(effectivePage, viewport, scaleMode, zoom, requestedPan)
+        }
+        val renderContext = remember(viewportTiling, effectivePage, viewport, transform) {
+            if (viewportTiling) {
+                calculatePageRenderContext(effectivePage, viewport, transform)
+            } else {
+                null
+            }
+        }
         val width = with(density) { transform.widthPixels.toDp() }
         val height = with(density) { transform.heightPixels.toDp() }
         Box(
@@ -166,11 +175,7 @@ internal fun ReaderPageFrame(
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(
-                LocalReaderPageRenderContext provides if (viewportTiling) {
-                    calculatePageRenderContext(effectivePage, viewport, transform)
-                } else {
-                    null
-                },
+                LocalReaderPageRenderContext provides renderContext,
             ) {
                 pageContent(
                     effectivePage,

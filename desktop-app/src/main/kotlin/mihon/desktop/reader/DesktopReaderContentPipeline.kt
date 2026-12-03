@@ -50,8 +50,17 @@ class DesktopReaderContentPipeline(
     private val maxFullPagePixels: Long = DEFAULT_MAX_FULL_PAGE_PIXELS,
     private val preloadPages: () -> Int = { PrefetchPolicy.AHEAD_PAGES },
     private val mangaCache: MangaOnlineCache? = null,
+    bridge: ComposeTileBridge? = null,
+    frameCache: BridgeFrameCache? = null,
+    pageSizes: IntrinsicPageSizeCache? = null,
+    cropBorders: () -> Boolean = { false },
 ) : ReaderContentPipeline {
     private val lock = Any()
+    private val bridgeWarmup: BridgeWarmupScheduler? = if (bridge != null && frameCache != null) {
+        BridgeWarmupScheduler(scope, bridge, frameCache, pageSizes, cropBorders, ::loadTile)
+    } else {
+        null
+    }
     private var coordinator: PageLoadCoordinator? = null
     private var warmupRequest: AdjacentChapterWarmup? = null
     private var warmupJob: Job? = null
@@ -112,9 +121,11 @@ class DesktopReaderContentPipeline(
                 active.cancelPrefetch()
                 scheduleExtendedPrefetch(active, position, requested)
             }
+            bridgeWarmup?.schedule(synchronized(lock) { chapterPages }, position)
         } else {
             active.cancelPrefetch()
             cancelExtendedPrefetch()
+            bridgeWarmup?.cancel()
         }
     }
 
@@ -124,6 +135,7 @@ class DesktopReaderContentPipeline(
     }
 
     override suspend fun retry(pageId: PageId): AutoCloseable? {
+        bridgeWarmup?.invalidatePage(pageId)
         val loaded = activeCoordinator().retry(pageId)
         return if (loaded.resident) null else AutoCloseable { loaded.tile.close() }
     }
@@ -160,6 +172,7 @@ class DesktopReaderContentPipeline(
             oldCoordinator to oldWarmup
         }
         cancelExtendedPrefetch()
+        bridgeWarmup?.cancel()
         warm?.cancel()
         active?.close()
     }

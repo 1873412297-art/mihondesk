@@ -1,6 +1,7 @@
 package mihon.desktop.ui.reader
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ internal class ReaderScreenState(
     var overlayVisibility by mutableStateOf(ReaderOverlayVisibilityState())
     val chromeHideRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     var showSettings by mutableStateOf(false)
+    var showChapterDrawer by mutableStateOf(false)
     var autoScrolling by mutableStateOf(false)
     var autoScrollHudTick by mutableStateOf(0)
     var showShortcuts by mutableStateOf(false)
@@ -94,7 +96,9 @@ internal class ReaderScreenState(
             session.dispatch(ReaderAction.SetPageIntrinsicSize(pageId, size.width, size.height))
         }
     }
-    val effectivePageSizes: Map<PageId, PageSize> get() = knownPageSizes + decodedPageSizes
+    val effectivePageSizes: Map<PageId, PageSize> by derivedStateOf {
+        if (decodedPageSizes.isEmpty()) knownPageSizes else knownPageSizes + decodedPageSizes
+    }
     var sizeChapterId by mutableStateOf<Long?>(null)
     val imageStore = pageImageStore ?: ReaderPageImageStore()
     val effectivePageActionHandler = pageActionHandler
@@ -103,6 +107,12 @@ internal class ReaderScreenState(
     var pageActionsTarget by mutableStateOf<ReaderPageActionTarget?>(null)
     var pageActionMessage by mutableStateOf<String?>(null)
     var chapterTransition by mutableStateOf<ReaderChapterTransition?>(null)
+    val hasInteractiveOverlay: Boolean
+        get() = showSettings ||
+            showShortcuts ||
+            showChapterDrawer ||
+            pageActionsTarget != null ||
+            chapterTransition != null
     var pendingExternalChapterDirection by mutableStateOf<ReaderChapterTransitionDirection?>(null)
     var pendingChapterDirection by mutableStateOf<ReaderChapterTransitionDirection?>(null)
     var skipArrivalTransition by mutableStateOf(false)

@@ -76,7 +76,9 @@ class DesktopReaderFactory(
         packagedCodec = PackagedCodecPageDecoder(memoryBudget, codecExecutable),
         animatedPng = ApngPageDecoder(memoryBudget),
     )
-    val bridge = ComposeTileBridge()
+    val bridge = ComposeTileBridge(
+        unpinnedCapacityBytes = ComposeTileBridge.DEFAULT_UNPINNED_CAPACITY_BYTES,
+    )
 
     /**
      * Intrinsic dimensions probed from each opened image, exposed for reader layout. The backing
@@ -109,6 +111,7 @@ class DesktopReaderFactory(
             library
         }
         val effectiveSettings = settings.loadEffective(readerSettingsOverride)
+        val frameCache = BridgeFrameCache()
         val contentPipeline = DesktopReaderContentPipeline(
             decoder = decoder,
             cache = cache,
@@ -117,6 +120,10 @@ class DesktopReaderFactory(
             maxFullPagePixels = MAX_DISPLAY_PIXELS,
             preloadPages = preloadPages ?: { effectiveSettings.preloadPages },
             mangaCache = mangaOnlineCache,
+            bridge = bridge,
+            frameCache = frameCache,
+            pageSizes = pageSizes,
+            cropBorders = { effectiveSettings.cropBorders },
         )
         val animationCoordinator = AnimationCoordinator(
             scope = sessionScope,
@@ -147,7 +154,7 @@ class DesktopReaderFactory(
         }
         return DesktopReaderHandle(
             session = tracked,
-            content = DesktopReaderContent(contentPipeline, bridge, pageSizes, animationCoordinator),
+            content = DesktopReaderContent(contentPipeline, bridge, pageSizes, animationCoordinator, frameCache),
         )
     }
 

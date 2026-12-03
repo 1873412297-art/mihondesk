@@ -168,6 +168,90 @@ class PagedReaderTransitionTest {
 
         onNodeWithTag("reader-page-0").assertIsDisplayed()
     }
+
+    @Test
+    fun `SLIDE transition starts synchronously on first frame without 1-frame flicker`() = runComposeUiTest {
+        var state by mutableStateOf(testReaderState(pageCount = 3, selectedIndex = 0))
+        mainClock.autoAdvance = false
+
+        setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                    PagedReader(
+                        state = state,
+                        viewportWidth = 800.dp,
+                        onAction = {},
+                        pageContent = { _, index, modifier ->
+                            DefaultTestPage(index, modifier)
+                        },
+                        pageTransition = ReaderPageTransition.SLIDE,
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        onAllNodesWithTag("reader-paged-transition-container").assertCountEquals(0)
+
+        state = state.copy(selectedIndex = 1)
+        mainClock.advanceTimeByFrame()
+
+        // Immediately on the very first frame after spread change, transition container and both spreads exist
+        onNodeWithTag("reader-paged-transition-container").assertIsDisplayed()
+        onNodeWithTag("reader-transition-outgoing").assertIsDisplayed()
+        onNodeWithTag("reader-transition-incoming").assertIsDisplayed()
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        onNodeWithTag("reader-page-1").assertIsDisplayed()
+        onAllNodesWithTag("reader-paged-transition-container").assertCountEquals(0)
+    }
+
+    @Test
+    fun `FADE transition animates in draw phase with zero recompositions per frame`() = runComposeUiTest {
+        var state by mutableStateOf(testReaderState(pageCount = 3, selectedIndex = 0))
+        val compositionCounts = mutableMapOf<Int, Int>()
+        mainClock.autoAdvance = false
+
+        setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                    PagedReader(
+                        state = state,
+                        viewportWidth = 800.dp,
+                        onAction = {},
+                        pageContent = { _, index, modifier ->
+                            compositionCounts[index] = (compositionCounts[index] ?: 0) + 1
+                            DefaultTestPage(index, modifier)
+                        },
+                        pageTransition = ReaderPageTransition.FADE,
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        state = state.copy(selectedIndex = 1)
+        mainClock.advanceTimeByFrame()
+
+        onNodeWithTag("reader-paged-transition-container").assertIsDisplayed()
+        val countAfterStartPage0 = compositionCounts[0] ?: 0
+        val countAfterStartPage1 = compositionCounts[1] ?: 0
+
+        // Step through 10 animation frames (~160ms); pageContent must not recompose per frame
+        repeat(10) {
+            mainClock.advanceTimeByFrame()
+        }
+
+        (compositionCounts[0] ?: 0) shouldBe countAfterStartPage0
+        (compositionCounts[1] ?: 0) shouldBe countAfterStartPage1
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag("reader-page-1").assertIsDisplayed()
+        onAllNodesWithTag("reader-paged-transition-container").assertCountEquals(0)
+    }
 }
 
 @androidx.compose.runtime.Composable
