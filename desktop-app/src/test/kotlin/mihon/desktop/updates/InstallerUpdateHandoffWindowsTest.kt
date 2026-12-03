@@ -3,6 +3,7 @@ package mihon.desktop.updates
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.params.ParameterizedTest
@@ -59,5 +60,30 @@ class InstallerUpdateHandoffWindowsTest {
         check(Files.exists(log)) { "Helper wrote no result. Output:\n$output" }
         Files.readString(log).trim() shouldBe expected
         handoff.lastOutcome()?.succeeded shouldBe (expected == "exit=0")
+    }
+
+    @Test
+    fun `the helper still runs the setup program when the caller exits while waiting`() {
+        val windows = Path.of(System.getenv("WINDIR"))
+        val folder = Files.createDirectories(root.resolve("race"))
+        val setup = Files.copy(windows.resolve("System32/whoami.exe"), folder.resolve("mihondesk-9.9.0.exe"))
+        val app = Files.createDirectories(folder.resolve("app"))
+        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("mihondesk.exe"))
+        val state = Files.createDirectories(folder.resolve("state"))
+        val handoff = InstallerUpdateHandoff(app, state, windowsDirectory = windows)
+        val caller = ProcessBuilder(
+            windows.resolve("System32/WindowsPowerShell/v1.0/powershell.exe").toString(),
+            "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Milliseconds 200",
+        ).start()
+
+        val helper = ProcessBuilder(handoff.helperCommand(setup, caller.pid())).redirectErrorStream(true).start()
+        val output = helper.inputStream.bufferedReader().readText()
+        caller.waitFor(30, TimeUnit.SECONDS) shouldBe true
+        helper.waitFor(120, TimeUnit.SECONDS) shouldBe true
+
+        val log = state.resolve("installer-update.log")
+        check(Files.exists(log)) { "Helper wrote no result. Output:\n$output" }
+        Files.readString(log).trim() shouldBe "exit=0"
+        handoff.lastOutcome()?.succeeded shouldBe true
     }
 }

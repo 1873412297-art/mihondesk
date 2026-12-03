@@ -67,7 +67,7 @@ class InstallerUpdateHandoffTest {
         command.first() shouldBe root.resolve("Windows/System32/WindowsPowerShell/v1.0/powershell.exe").toString()
         command[command.size - 2] shouldBe "-EncodedCommand"
         val script = decode(command)
-        script shouldContain "Wait-Process -Id 4242"
+        script shouldContain "try { Wait-Process -Id 4242 -Timeout 120 -ErrorAction SilentlyContinue } catch {}"
         // Single quotes in a path are doubled inside a PowerShell literal, never left to expand.
         script shouldContain "Start-Process -FilePath '${installer.toString().replace("'", "''")}' -PassThru -Wait"
         script shouldContain "if (\$setup.ExitCode -in 0, 3010) { Start-Process -FilePath '"

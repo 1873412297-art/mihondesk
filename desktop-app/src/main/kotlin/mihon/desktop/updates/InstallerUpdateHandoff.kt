@@ -81,7 +81,7 @@ class InstallerUpdateHandoff(
             ${'$'}ErrorActionPreference = 'Stop'
             ${'$'}log = ${quote(result)}
             try {
-                Wait-Process -Id $callerPid -Timeout 120 -ErrorAction SilentlyContinue
+                try { Wait-Process -Id $callerPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
                 ${'$'}setup = Start-Process -FilePath ${quote(installer)} -PassThru -Wait
                 Set-Content -LiteralPath ${'$'}log -Value "exit=${'$'}(${'$'}setup.ExitCode)" -Encoding ascii
                 if (${'$'}setup.ExitCode -in 0, 3010) { Start-Process -FilePath ${quote(launcher)} }
