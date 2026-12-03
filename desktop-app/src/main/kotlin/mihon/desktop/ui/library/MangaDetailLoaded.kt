@@ -253,7 +253,9 @@ private fun MangaDetailPageDialogs(
 }
 
 private fun nextChapterFabText(next: LibraryChapter, chapters: List<LibraryChapter>, strings: DesktopStrings): String =
-    if (chapters.none { it.read } || chapters.all { it.read }) {
+    if (next.lastPageRead > 0L) {
+        strings.mangaDetailResume(next.name)
+    } else if (chapters.none { it.read } || chapters.all { it.read }) {
         strings.mangaDetailStart(next.name)
     } else {
         strings.mangaDetailResume(next.name)

@@ -26,6 +26,7 @@ import mihon.desktop.ui.library.ChapterReaderAvailability
 import mihon.desktop.ui.library.LibraryPresenter
 import mihon.desktop.ui.library.MangaDetailUiState
 import mihon.desktop.ui.library.chapterDisplayLabel
+import mihon.desktop.ui.library.chaptersInReadingOrder
 import mihon.desktop.ui.reader.LibraryChapterBookmarkStore
 import mihon.desktop.ui.reader.ReaderChapterTransitionChapter
 import mihon.desktop.ui.reader.readerNavigationChapters
@@ -76,7 +77,7 @@ private fun readableChapters(detail: MangaDetailUiState, chapters: List<LibraryC
     return if (detail.readerChapters.isNotEmpty()) {
         available
     } else {
-        available.sortedWith(compareBy<LibraryChapter> { it.chapterNumber }.thenBy { it.sourceOrder })
+        chaptersInReadingOrder(available)
     }
 }
 

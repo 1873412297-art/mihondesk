@@ -144,8 +144,7 @@ internal class MangaDetailMutations(
     }
 
     fun downloadNextChapters(amount: Int?, unreadOnly: Boolean = true) {
-        val all = detailChapters()
-        val sorted = all.sortedBy { it.sourceOrder }
+        val sorted = chaptersInReadingOrder(detailChapters())
         val target = if (unreadOnly) sorted.filter { !it.read } else sorted
         val toDownload = if (amount != null && amount > 0) target.take(amount) else target
         downloadChapters(toDownload)
