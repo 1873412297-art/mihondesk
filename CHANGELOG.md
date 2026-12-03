@@ -2,6 +2,12 @@
 
 这里记录 mihondesk Windows 版的更新。安装包与完整发布说明见 [GitHub Releases](https://github.com/1873412297-art/mihondesk/releases)。继承自 Android 上游的历史日志保留在 [Mihon 更新日志](docs/upstream/MIHON_CHANGELOG.md)。
 
+## [0.5.2](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.2)
+
+- **扩展域名策略与 SSRF 防护**：默认启用「智能兼容」域名策略，自动放行公网镜像站、图床 CDN 与动态域名跳转，修复部分扩展（如拷贝漫画、禁漫天堂等）报“扩展缺少此图片域名的访问权限”及修改自定义域名不生效的问题；同时内置私网/本机地址 SSRF 防护，并可在「设置 → 网络」切换「严格白名单」模式；
+- **阅读器操控与光标修复**：修复打开阅读器设置窗口或交互浮层时鼠标光标自动消失的问题；新增条漫自动滚动、分页自动翻页与翻页按钮，并支持调节滚动速度与翻页间隔；
+- **翻页动画与预解码优化**：重构分页滑动与淡入淡出过渡动画引擎，加入后台预解码与图像预热管线，翻页更顺滑。
+
 ## [0.5.1](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.1)
 
 - **修复 Google Drive 同步**：0.5.0 发行包缺少 Google Drive 客户端密钥，同步页显示“此版本未配置 Google Drive”，无法登录。0.5.1 恢复正常；发布构建现在缺少密钥时会直接失败，不会再发出无法同步的版本；
