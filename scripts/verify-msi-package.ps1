@@ -27,6 +27,8 @@ $version = $properties | Where-Object { $_[0] -eq 'ProductVersion' }
 if ($version[1] -ne $expectedVersion) { throw 'MSI version mismatch' }
 $productName = $properties | Where-Object { $_[0] -eq 'ProductName' }
 if ($productName[1] -ne 'mihondesk') { throw 'MSI product name mismatch' }
+$allUsers = $properties | Where-Object { $_[0] -eq 'ALLUSERS' }
+if (-not $allUsers -or $allUsers[1] -ne '1') { throw 'MSI must be per-machine (ALLUSERS=1) when dirChooser is enabled' }
 $files = @(Read-MsiTable 'File')
 foreach ($required in @('mihondesk.exe','libcef.dll','CHROMIUM-CREDITS.html','remove-background-tasks.ps1')) {
     if (-not ($files | Where-Object { $_[2].EndsWith($required) })) { throw "MSI required resource missing: $required" }

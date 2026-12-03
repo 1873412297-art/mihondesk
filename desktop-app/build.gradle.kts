@@ -303,7 +303,7 @@ compose.desktop {
                 iconFile.set(project.file("src/main/resources/icon.ico"))
                 console = false
                 dirChooser = true
-                perUserInstall = true
+                perUserInstall = false
                 menu = true
                 shortcut = true
                 menuGroup = "mihondesk"
@@ -460,7 +460,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
                 "--icon", project.file("src/main/resources/icon.ico").absolutePath,
                 "--resource-dir", project.file("packaging/windows").absolutePath,
                 "--license-file", rootProject.file("LICENSE").absolutePath,
-                "--win-per-user-install", "--win-dir-chooser", "--win-menu", "--win-shortcut",
+                "--win-dir-chooser", "--win-menu", "--win-shortcut",
                 "--win-menu-group", "mihondesk", "--win-upgrade-uuid", "07E02BEA-9179-4E54-A1AF-CFC185C91398",
             )
             val process = ProcessBuilder(arguments).inheritIO()
