@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +79,7 @@ internal fun ReaderSettingsPanel(
         modifier = modifier
             .width(READER_SETTINGS_PANEL_WIDTH)
             .fillMaxHeight()
+            .pointerHoverIcon(PointerIcon.Default)
             .testTag("reader-settings-panel")
             .semantics { paneTitle = strings.readerSettingsDialogTitle },
         tonalElevation = 3.dp,
@@ -94,23 +97,7 @@ internal fun ReaderSettingsPanel(
                     Icon(Icons.Rounded.Close, contentDescription = strings.dialogClose)
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                SettingsTab(
-                    strings.readerSettingsTabReading,
-                    "reader-settings-tab-reading",
-                    page == ReaderSettingsPage.READING,
-                ) { page = ReaderSettingsPage.READING }
-                SettingsTab(
-                    strings.readerSettingsTabGeneral,
-                    "reader-settings-tab-general",
-                    page == ReaderSettingsPage.GENERAL,
-                ) { page = ReaderSettingsPage.GENERAL }
-                SettingsTab(
-                    strings.readerSettingsTabFilter,
-                    "reader-settings-tab-filter",
-                    page == ReaderSettingsPage.FILTER,
-                ) { page = ReaderSettingsPage.FILTER }
-            }
+            SettingsTabRow(page = page, onSelect = { page = it })
             Column(
                 modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -128,6 +115,28 @@ internal fun ReaderSettingsPanel(
                 ) { Text(strings.libraryFilterReset) }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsTabRow(page: ReaderSettingsPage, onSelect: (ReaderSettingsPage) -> Unit) {
+    val strings = LocalStrings.current
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        SettingsTab(
+            strings.readerSettingsTabReading,
+            "reader-settings-tab-reading",
+            page == ReaderSettingsPage.READING,
+        ) { onSelect(ReaderSettingsPage.READING) }
+        SettingsTab(
+            strings.readerSettingsTabGeneral,
+            "reader-settings-tab-general",
+            page == ReaderSettingsPage.GENERAL,
+        ) { onSelect(ReaderSettingsPage.GENERAL) }
+        SettingsTab(
+            strings.readerSettingsTabFilter,
+            "reader-settings-tab-filter",
+            page == ReaderSettingsPage.FILTER,
+        ) { onSelect(ReaderSettingsPage.FILTER) }
     }
 }
 

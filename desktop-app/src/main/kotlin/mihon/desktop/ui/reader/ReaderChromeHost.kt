@@ -50,14 +50,7 @@ internal fun ReaderChromeHost(
             onMode = { holder.applySettings(holder.settings.copy(mode = it)) },
             onScale = { holder.applySettings(holder.settings.copy(scaleMode = it)) },
             onCoverOffset = { holder.applySettings(holder.settings.copy(coverOffset = it)) },
-            onZoom = {
-                val targetZoom = ReaderGesturePolicy.clampWebtoonZoom(
-                    mode = state.mode,
-                    zoom = it,
-                    preventDownsizing = holder.settings.webtoonPreventDownsizing,
-                )
-                holder.session.dispatch(ReaderAction.SetZoom(targetZoom))
-            },
+            onZoom = holder::applyToolbarZoom,
             onRetry = { holder.retryCurrentPage(onRetryChapter) },
             onFullscreen = holder::toggleImmersive,
             onOpenSettings = { holder.showSettings = true },
@@ -79,6 +72,12 @@ internal fun ReaderChromeHost(
             chapterCatalog = chapterCatalog,
             currentChapterId = currentChapterId,
             onChapterSelected = holder::selectChapterFromChrome,
+            showChapterDrawer = holder.showChapterDrawer,
+            onShowChapterDrawerChange = { holder.showChapterDrawer = it },
+            autoScrolling = holder.autoScrolling,
+            onToggleAutoPlay = holder::toggleAutoPlay,
+            onAutoScrollSpeedChange = holder::setAutoScrollSpeed,
+            onAutoPageIntervalChange = holder::setAutoPageInterval,
         )
     }
 }

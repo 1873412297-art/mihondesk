@@ -69,7 +69,15 @@ internal fun BoxScope.ReaderHudLayer(
     if (zoomHudVisible && !chromeVisible && ready) {
         ReaderZoomHud(state.zoom, strings)
     }
-    ReaderAutoScrollHud(autoScrollHudTick, autoScrolling, settings.autoScrollSpeed, strings, ready)
+    ReaderAutoScrollHud(
+        tick = autoScrollHudTick,
+        autoScrolling = autoScrolling,
+        isContinuous = settings.mode.isContinuousForAutoScroll(),
+        speed = settings.autoScrollSpeed,
+        intervalSeconds = settings.autoPageIntervalSeconds,
+        strings = strings,
+        ready = ready,
+    )
     if (isPageFlashing) ReaderPageFlash()
 }
 
@@ -180,7 +188,9 @@ private fun BoxScope.ReaderZoomHud(zoom: Float, strings: DesktopStrings) {
 private fun BoxScope.ReaderAutoScrollHud(
     tick: Int,
     autoScrolling: Boolean,
+    isContinuous: Boolean,
     speed: Int,
+    intervalSeconds: Int,
     strings: DesktopStrings,
     ready: Boolean,
 ) {
@@ -203,10 +213,11 @@ private fun BoxScope.ReaderAutoScrollHud(
         contentColor = Color.White,
     ) {
         Text(
-            text = if (autoScrolling) {
-                strings.text(UiText.AutoScrollStatus, "$speed dp/s")
-            } else {
-                strings.text(UiText.AutoScrollOff)
+            text = when {
+                autoScrolling && isContinuous -> strings.text(UiText.AutoScrollStatus, "$speed dp/s")
+                autoScrolling -> strings.text(UiText.AutoPageStatus, intervalSeconds)
+                isContinuous -> strings.text(UiText.AutoScrollOff)
+                else -> strings.text(UiText.AutoPageOff)
             },
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

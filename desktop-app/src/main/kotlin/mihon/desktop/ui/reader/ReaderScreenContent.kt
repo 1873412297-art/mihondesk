@@ -105,14 +105,22 @@ private fun Modifier.readerScreenInputs(
         }
     }
     .pointerHoverIcon(
-        rememberReaderPointerIcon(readerCursorVisible(holder.overlayVisibility.cursorVisible, ready)),
+        rememberReaderPointerIcon(
+            readerCursorVisible(
+                cursorVisible = holder.overlayVisibility.cursorVisible,
+                readerReady = ready,
+                interactiveOverlayOpen = holder.hasInteractiveOverlay,
+            ),
+        ),
     )
     .testTag("reader-screen")
     .focusRequester(holder.focusRequester)
     .focusable()
     // Preview first so a focused toolbar button cannot swallow Space or the arrows; the bubbling
     // handler keeps them working for focused text fields and the reader settings sliders.
-    .onPreviewKeyEvent { !holder.showSettings && !textInputFocused() && holder.handleReaderKey(state, it) }
+    .onPreviewKeyEvent {
+        !holder.showSettings && !holder.showChapterDrawer && !textInputFocused() && holder.handleReaderKey(state, it)
+    }
     .onKeyEvent { holder.handleReaderKey(state, it) }
 
 @Composable
@@ -183,7 +191,16 @@ private fun ReaderPageSurface(
         LocalReaderPageSizeSink provides holder.pageSizeSink,
         LocalReaderPageImageStore provides holder.imageStore,
         LocalReaderAutoScrollSpeed provides holder.settings.autoScrollSpeed.takeIf {
-            holder.autoScrolling && holder.settings.mode.isContinuousForAutoScroll() && ready
+            holder.autoScrolling &&
+                holder.settings.mode.isContinuousForAutoScroll() &&
+                ready &&
+                !holder.hasInteractiveOverlay
+        },
+        LocalReaderOnAutoScrollReachedEnd provides {
+            if (holder.autoScrolling) {
+                holder.autoScrolling = false
+                holder.autoScrollHudTick++
+            }
         },
     ) {
         ReaderBody(

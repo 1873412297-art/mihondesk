@@ -14,37 +14,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,26 +40,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.ReaderBackgroundColor
-import mihon.desktop.reader.ReaderClickAction
 import mihon.desktop.reader.ReaderColorFilter
-import mihon.desktop.reader.ReaderWheelBehavior
 import mihon.desktop.reader.input.ReaderShortcutAction
-import mihon.desktop.ui.common.DesktopTooltipBox
-import mihon.desktop.ui.shortcut.DesktopKeyBindings
-import mihon.desktop.ui.shortcut.KeyBindingMap
-import mihon.desktop.ui.shortcut.chordsLabel
 import mihon.desktop.ui.shortcut.shortcutLabel
 import mihon.reader.model.ReadingMode
 import mihon.reader.model.ScaleMode
@@ -118,9 +94,20 @@ internal fun ReaderChrome(
     onChapterSelected: (Long) -> Unit = {},
     onOpenMangaDetails: (() -> Unit)? = null,
     onControlsHovered: (Boolean) -> Unit = {},
+    showChapterDrawer: Boolean? = null,
+    onShowChapterDrawerChange: ((Boolean) -> Unit)? = null,
+    autoScrolling: Boolean = false,
+    onToggleAutoPlay: () -> Unit = {},
+    onAutoScrollSpeedChange: (Int) -> Unit = {},
+    onAutoPageIntervalChange: (Int) -> Unit = {},
 ) {
     val strings = LocalStrings.current
-    var isChapterDrawerOpen by remember { mutableStateOf(false) }
+    var localChapterDrawerOpen by remember { mutableStateOf(false) }
+    val isChapterDrawerOpen = showChapterDrawer ?: localChapterDrawerOpen
+    val setChapterDrawerOpen: (Boolean) -> Unit = { open ->
+        localChapterDrawerOpen = open
+        onShowChapterDrawerChange?.invoke(open)
+    }
     var overflowExpanded by remember { mutableStateOf(false) }
     val controlsHover = Modifier
         .onPointerEvent(PointerEventType.Enter) { onControlsHovered(true) }
@@ -172,7 +159,7 @@ internal fun ReaderChrome(
                             modifier = Modifier
                                 .then(
                                     if (chapterCatalog.isNotEmpty()) {
-                                        Modifier.clickable { isChapterDrawerOpen = true }
+                                        Modifier.clickable { setChapterDrawerOpen(true) }
                                     } else {
                                         Modifier
                                     },
@@ -194,7 +181,7 @@ internal fun ReaderChrome(
                     }
                     if (chapterCatalog.isNotEmpty()) {
                         IconButton(
-                            onClick = { isChapterDrawerOpen = true },
+                            onClick = { setChapterDrawerOpen(true) },
                             modifier = Modifier.testTag("reader-chapter-list-button"),
                         ) {
                             Icon(
@@ -306,6 +293,8 @@ internal fun ReaderChrome(
                         totalPages = state.pages.size,
                         isRtl = state.mode.isRightToLeft,
                         onPageSelected = onPageSelected,
+                        onPreviousPage = onPreviousPage,
+                        onNextPage = onNextPage,
                         onPreviousChapter = onPreviousChapter,
                         onNextChapter = onNextChapter,
                         hasPreviousChapter = hasPreviousChapter,
@@ -318,6 +307,15 @@ internal fun ReaderChrome(
                     ) {
                         ReadingModeMenu(state.mode, onMode)
                         ScaleModeMenu(state.scaleMode, onScale)
+                        ReaderAutoPlayControls(
+                            mode = state.mode,
+                            autoScrolling = autoScrolling,
+                            autoScrollSpeed = settings.autoScrollSpeed,
+                            autoPageIntervalSeconds = settings.autoPageIntervalSeconds,
+                            onToggleAutoPlay = onToggleAutoPlay,
+                            onSpeedChange = onAutoScrollSpeedChange,
+                            onIntervalChange = onAutoPageIntervalChange,
+                        )
                         val isWebtoon = state.mode == ReadingMode.WEBTOON
                         val cropActive = if (isWebtoon) settings.cropBordersWebtoon else settings.cropBorders
                         TextButton(
@@ -332,67 +330,24 @@ internal fun ReaderChrome(
                         ) {
                             Text(strings.readerCropToggle(cropActive))
                         }
-                        ReaderShortcutTooltip(strings.text(UiText.ZoomOut), ReaderShortcutAction.ZOOM_OUT) {
-                            IconButton(
-                                onClick = { onZoom(state.zoom - 0.25f) },
-                                modifier = Modifier.testTag("reader-zoom-out"),
-                            ) {
-                                Icon(Icons.Rounded.Remove, contentDescription = strings.text(UiText.ZoomOut))
-                            }
-                        }
-                        ReaderShortcutTooltip(
-                            label = strings.text(UiText.ReaderZoomResetHint),
-                            action = ReaderShortcutAction.RESET_ZOOM,
-                        ) {
-                            TextButton(
-                                onClick = { onZoom(1f) },
-                                modifier = Modifier.testTag("reader-zoom-reset"),
-                            ) {
-                                val zoomed = kotlin.math.abs(state.zoom - 1f) > 0.01f
-                                Text(
-                                    "${(state.zoom * 100).toInt()}%",
-                                    color = if (zoomed) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                                    fontWeight = if (zoomed) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            }
-                        }
-                        ReaderShortcutTooltip(strings.text(UiText.ZoomIn), ReaderShortcutAction.ZOOM_IN) {
-                            IconButton(
-                                onClick = { onZoom(state.zoom + 0.25f) },
-                                modifier = Modifier.testTag("reader-zoom-in"),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = strings.text(UiText.ZoomIn))
-                            }
-                        }
-                        ReaderShortcutTooltip(
-                            label = strings.shortcutLabel(ReaderShortcutAction.FULLSCREEN),
-                            action = ReaderShortcutAction.FULLSCREEN,
-                        ) {
-                            IconButton(
-                                onClick = onFullscreen,
-                                modifier = Modifier.testTag("reader-fullscreen"),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Fullscreen,
-                                    contentDescription = strings.text(UiText.ReaderImmersive),
-                                )
-                            }
-                        }
-                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("reader-settings")) {
-                            Icon(Icons.Rounded.Settings, contentDescription = strings.settingsTitle)
-                        }
+                        ReaderZoomAndWindowActions(
+                            zoom = state.zoom,
+                            onZoom = onZoom,
+                            onFullscreen = onFullscreen,
+                            onOpenSettings = onOpenSettings,
+                        )
                     }
                 }
             }
         }
         ReaderChapterDrawer(
             isOpen = isChapterDrawerOpen,
-            onDismissRequest = { isChapterDrawerOpen = false },
+            onDismissRequest = { setChapterDrawerOpen(false) },
             title = title,
             chapters = chapterCatalog,
             currentChapterId = currentChapterId,
             onSelectChapter = {
-                isChapterDrawerOpen = false
+                setChapterDrawerOpen(false)
                 onChapterSelected(it)
             },
         )

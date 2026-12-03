@@ -66,4 +66,13 @@ class ReaderOverlayVisibilityTest {
         readerCursorVisible(cursorVisible = false, readerReady = true) shouldBe false
         readerCursorVisible(cursorVisible = true, readerReady = true) shouldBe true
     }
+
+    @Test
+    fun `interactive overlay keeps cursor visible even after idle hide`() {
+        readerCursorVisible(
+            cursorVisible = false,
+            readerReady = true,
+            interactiveOverlayOpen = true,
+        ) shouldBe true
+    }
 }

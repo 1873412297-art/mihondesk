@@ -191,6 +191,9 @@ internal fun ReaderShortcutsDialog(
                     ReaderShortcutAction.NEXT_CHAPTER,
                     ReaderShortcutAction.TOGGLE_BOOKMARK,
                     ReaderShortcutAction.CYCLE_READING_MODE,
+                    ReaderShortcutAction.TOGGLE_AUTO_SCROLL,
+                    ReaderShortcutAction.AUTO_SCROLL_FASTER,
+                    ReaderShortcutAction.AUTO_SCROLL_SLOWER,
                     ReaderShortcutAction.PAGE_ACTIONS,
                 ).forEach { row(it) }
 
@@ -250,6 +253,47 @@ internal fun ShortcutItemRow(keys: String, description: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+internal fun ReaderZoomAndWindowActions(
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+    onFullscreen: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    ReaderShortcutTooltip(strings.text(UiText.ZoomOut), ReaderShortcutAction.ZOOM_OUT) {
+        IconButton(onClick = { onZoom(zoom - 0.25f) }, modifier = Modifier.testTag("reader-zoom-out")) {
+            Icon(Icons.Rounded.Remove, contentDescription = strings.text(UiText.ZoomOut))
+        }
+    }
+    ReaderShortcutTooltip(label = strings.text(UiText.ReaderZoomResetHint), action = ReaderShortcutAction.RESET_ZOOM) {
+        TextButton(onClick = { onZoom(1f) }, modifier = Modifier.testTag("reader-zoom-reset")) {
+            val zoomed = kotlin.math.abs(zoom - 1f) > 0.01f
+            Text(
+                "${(zoom * 100).toInt()}%",
+                color = if (zoomed) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                fontWeight = if (zoomed) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
+    }
+    ReaderShortcutTooltip(strings.text(UiText.ZoomIn), ReaderShortcutAction.ZOOM_IN) {
+        IconButton(onClick = { onZoom(zoom + 0.25f) }, modifier = Modifier.testTag("reader-zoom-in")) {
+            Icon(Icons.Rounded.Add, contentDescription = strings.text(UiText.ZoomIn))
+        }
+    }
+    ReaderShortcutTooltip(
+        label = strings.shortcutLabel(ReaderShortcutAction.FULLSCREEN),
+        action = ReaderShortcutAction.FULLSCREEN,
+    ) {
+        IconButton(onClick = onFullscreen, modifier = Modifier.testTag("reader-fullscreen")) {
+            Icon(Icons.Rounded.Fullscreen, contentDescription = strings.text(UiText.ReaderImmersive))
+        }
+    }
+    IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("reader-settings")) {
+        Icon(Icons.Rounded.Settings, contentDescription = strings.settingsTitle)
     }
 }
 

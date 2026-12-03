@@ -44,5 +44,8 @@ internal fun reduceReaderOverlayVisibility(
  * pages (loading, failed, closed) always need a visible pointer - otherwise a hide triggered before
  * the failure would leave the retry button unreachable without a cursor.
  */
-internal fun readerCursorVisible(cursorVisible: Boolean, readerReady: Boolean): Boolean =
-    cursorVisible || !readerReady
+internal fun readerCursorVisible(
+    cursorVisible: Boolean,
+    readerReady: Boolean,
+    interactiveOverlayOpen: Boolean = false,
+): Boolean = cursorVisible || !readerReady || interactiveOverlayOpen

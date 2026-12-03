@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.reader.input.ReaderShortcutAction
 
 @Composable
 internal fun ReaderChapterNavigator(
@@ -41,6 +45,8 @@ internal fun ReaderChapterNavigator(
     totalPages: Int,
     isRtl: Boolean,
     onPageSelected: (Int) -> Unit,
+    onPreviousPage: () -> Unit = {},
+    onNextPage: () -> Unit = {},
     onPreviousChapter: () -> Unit,
     onNextChapter: () -> Unit,
     hasPreviousChapter: Boolean,
@@ -53,6 +59,8 @@ internal fun ReaderChapterNavigator(
         containerColor = background,
         disabledContainerColor = background.copy(alpha = 0.6f),
     )
+    val canPreviousPage = currentPage > 1 || hasPreviousChapter
+    val canNextPage = (totalPages > 0 && currentPage < totalPages) || hasNextChapter
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier
@@ -62,19 +70,31 @@ internal fun ReaderChapterNavigator(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledIconButton(
-                onClick = if (isRtl) onNextChapter else onPreviousChapter,
-                enabled = if (isRtl) hasNextChapter else hasPreviousChapter,
-                colors = buttonColors,
-                modifier = Modifier.testTag(
-                    if (isRtl) "reader-scrubber-next-chapter" else "reader-scrubber-prev-chapter",
-                ),
+            ReaderShortcutTooltip(
+                label = if (isRtl) strings.readerNextChapter else strings.readerPreviousChapter,
+                action = if (isRtl) ReaderShortcutAction.NEXT_CHAPTER else ReaderShortcutAction.PREVIOUS_CHAPTER,
             ) {
-                Icon(
-                    Icons.Rounded.SkipPrevious,
-                    contentDescription = if (isRtl) strings.readerNextChapter else strings.readerPreviousChapter,
-                )
+                FilledIconButton(
+                    onClick = if (isRtl) onNextChapter else onPreviousChapter,
+                    enabled = if (isRtl) hasNextChapter else hasPreviousChapter,
+                    colors = buttonColors,
+                    modifier = Modifier.testTag(
+                        if (isRtl) "reader-scrubber-next-chapter" else "reader-scrubber-prev-chapter",
+                    ),
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipPrevious,
+                        contentDescription = if (isRtl) strings.readerNextChapter else strings.readerPreviousChapter,
+                    )
+                }
             }
+            NavigatorPageButton(
+                isLeft = true,
+                isRtl = isRtl,
+                enabled = if (isRtl) canNextPage else canPreviousPage,
+                colors = buttonColors,
+                onClick = if (isRtl) onNextPage else onPreviousPage,
+            )
 
             if (totalPages > 1) {
                 Row(
@@ -135,19 +155,66 @@ internal fun ReaderChapterNavigator(
                 Spacer(Modifier.weight(1f))
             }
 
-            FilledIconButton(
-                onClick = if (isRtl) onPreviousChapter else onNextChapter,
-                enabled = if (isRtl) hasPreviousChapter else hasNextChapter,
+            NavigatorPageButton(
+                isLeft = false,
+                isRtl = isRtl,
+                enabled = if (isRtl) canPreviousPage else canNextPage,
                 colors = buttonColors,
-                modifier = Modifier.testTag(
-                    if (isRtl) "reader-scrubber-prev-chapter" else "reader-scrubber-next-chapter",
-                ),
+                onClick = if (isRtl) onPreviousPage else onNextPage,
+            )
+            ReaderShortcutTooltip(
+                label = if (isRtl) strings.readerPreviousChapter else strings.readerNextChapter,
+                action = if (isRtl) ReaderShortcutAction.PREVIOUS_CHAPTER else ReaderShortcutAction.NEXT_CHAPTER,
             ) {
-                Icon(
-                    Icons.Rounded.SkipNext,
-                    contentDescription = if (isRtl) strings.readerPreviousChapter else strings.readerNextChapter,
-                )
+                FilledIconButton(
+                    onClick = if (isRtl) onPreviousChapter else onNextChapter,
+                    enabled = if (isRtl) hasPreviousChapter else hasNextChapter,
+                    colors = buttonColors,
+                    modifier = Modifier.testTag(
+                        if (isRtl) "reader-scrubber-prev-chapter" else "reader-scrubber-next-chapter",
+                    ),
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipNext,
+                        contentDescription = if (isRtl) strings.readerPreviousChapter else strings.readerNextChapter,
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun NavigatorPageButton(
+    isLeft: Boolean,
+    isRtl: Boolean,
+    enabled: Boolean,
+    colors: IconButtonColors,
+    onClick: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    val isNext = if (isLeft) isRtl else !isRtl
+    val label = strings.text(
+        if (isNext) UiText.ReaderShortcutNextPage else UiText.ReaderShortcutPreviousPage,
+    )
+    ReaderShortcutTooltip(
+        label = label,
+        action = if (isLeft) ReaderShortcutAction.PAGE_LEFT else ReaderShortcutAction.PAGE_RIGHT,
+    ) {
+        FilledIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = colors,
+            modifier = Modifier.testTag(if (isNext) "reader-next-page" else "reader-prev-page"),
+        ) {
+            Icon(
+                imageVector = if (isLeft) {
+                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft
+                } else {
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                },
+                contentDescription = label,
+            )
         }
     }
 }

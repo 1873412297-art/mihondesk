@@ -30,5 +30,23 @@ class AutoScrollController(speedDpPerSecond: Int = DEFAULT_DP_PER_SECOND) {
         const val MAX_DP_PER_SECOND = 1_000
         const val STEP_DP_PER_SECOND = 20
         const val MAX_FRAME_NANOS = 100_000_000L
+        val PRESET_SPEEDS = listOf(60, 120, 200, 320)
     }
+}
+
+/** Timing policy for timed auto-page-turn in paged reading modes. */
+object AutoPageTurnPolicy {
+    const val DEFAULT_INTERVAL_SECONDS = 5
+    const val MIN_INTERVAL_SECONDS = 2
+    const val MAX_INTERVAL_SECONDS = 30
+    const val STEP_SECONDS = 1
+    val PRESET_INTERVALS = listOf(3, 5, 8, 12, 20)
+
+    fun clamp(seconds: Int): Int = seconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS)
+
+    fun faster(seconds: Int): Int = (clamp(seconds) - STEP_SECONDS).coerceAtLeast(MIN_INTERVAL_SECONDS)
+
+    fun slower(seconds: Int): Int = (clamp(seconds) + STEP_SECONDS).coerceAtMost(MAX_INTERVAL_SECONDS)
+
+    fun intervalMillis(seconds: Int): Long = clamp(seconds) * 1_000L
 }

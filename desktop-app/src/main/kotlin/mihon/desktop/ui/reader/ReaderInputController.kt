@@ -174,18 +174,55 @@ internal fun ReaderScreenState.handleInput(command: ReaderInputCommand) {
         ReaderInputCommand.ToggleBookmark -> toggleChapterBookmark()
         ReaderInputCommand.CycleReadingMode -> applySettings(settings.copy(mode = settings.mode.nextForShortcut()))
         ReaderInputCommand.ShowHelp -> showShortcuts = true
-        ReaderInputCommand.ToggleAutoScroll -> {
-            autoScrolling = !autoScrolling && settings.mode.isContinuousForAutoScroll()
-            autoScrollHudTick++
-        }
-        is ReaderInputCommand.AdjustAutoScroll -> {
-            val controller = mihon.desktop.reader.AutoScrollController(settings.autoScrollSpeed)
-            val speed = if (command.faster) controller.faster() else controller.slower()
-            settings = settings.copy(autoScrollSpeed = speed)
-            settingsStore?.save(settings)
-            autoScrollHudTick++
-        }
+        ReaderInputCommand.ToggleAutoScroll -> toggleAutoPlay()
+        is ReaderInputCommand.AdjustAutoScroll -> adjustAutoPlaySpeed(command.faster)
     }
+}
+
+internal fun ReaderScreenState.applyToolbarZoom(targetZoom: Float) {
+    val clamped = ReaderGesturePolicy.clampWebtoonZoom(
+        mode = session.state.value.mode,
+        zoom = targetZoom,
+        preventDownsizing = settings.webtoonPreventDownsizing,
+    )
+    session.dispatch(ReaderAction.SetZoom(clamped))
+}
+
+internal fun ReaderScreenState.toggleAutoPlay() {
+    autoScrolling = !autoScrolling
+    autoScrollHudTick++
+    if (autoScrolling) chromeHideRequests.tryEmit(Unit)
+}
+
+internal fun ReaderScreenState.adjustAutoPlaySpeed(faster: Boolean) {
+    if (settings.mode.isContinuousForAutoScroll()) {
+        val controller = mihon.desktop.reader.AutoScrollController(settings.autoScrollSpeed)
+        setAutoScrollSpeed(if (faster) controller.faster() else controller.slower())
+    } else {
+        val next = if (faster) {
+            mihon.desktop.reader.AutoPageTurnPolicy.faster(settings.autoPageIntervalSeconds)
+        } else {
+            mihon.desktop.reader.AutoPageTurnPolicy.slower(settings.autoPageIntervalSeconds)
+        }
+        setAutoPageInterval(next)
+    }
+}
+
+internal fun ReaderScreenState.setAutoScrollSpeed(speed: Int) {
+    val clamped = speed.coerceIn(
+        mihon.desktop.reader.AutoScrollController.MIN_DP_PER_SECOND,
+        mihon.desktop.reader.AutoScrollController.MAX_DP_PER_SECOND,
+    )
+    settings = settings.copy(autoScrollSpeed = clamped)
+    settingsStore?.save(settings)
+    autoScrollHudTick++
+}
+
+internal fun ReaderScreenState.setAutoPageInterval(seconds: Int) {
+    val clamped = mihon.desktop.reader.AutoPageTurnPolicy.clamp(seconds)
+    settings = settings.copy(autoPageIntervalSeconds = clamped)
+    settingsStore?.save(settings)
+    autoScrollHudTick++
 }
 
 internal fun ReaderScreenState.handleWheel(
@@ -252,6 +289,7 @@ internal fun ReaderScreenState.handleReaderKey(state: ReaderState, event: KeyEve
         val dismissedOverlay = when {
             pageActionsTarget != null -> true.also { pageActionsTarget = null }
             showSettings -> true.also { showSettings = false }
+            showChapterDrawer -> true.also { showChapterDrawer = false }
             showShortcuts -> true.also { showShortcuts = false }
             chapterTransition != null -> true.also { chapterTransition = null }
             else -> false

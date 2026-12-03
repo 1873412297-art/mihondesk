@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.reader.AutoPageTurnPolicy
 import mihon.desktop.reader.AutoScrollController
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.ReaderBackgroundColor
@@ -165,6 +166,19 @@ internal fun GeneralSettingsPage(settings: DesktopReaderSettings, onChange: (Des
         },
         valueRange = AutoScrollController.MIN_DP_PER_SECOND.toFloat()..AutoScrollController.MAX_DP_PER_SECOND.toFloat(),
         modifier = Modifier.testTag("reader-setting-auto-scroll-speed"),
+    )
+    Text(
+        "${strings.text(UiText.AutoPageInterval)}: " +
+            strings.text(UiText.SecondsShort, settings.autoPageIntervalSeconds),
+    )
+    Slider(
+        value = settings.autoPageIntervalSeconds.toFloat(),
+        onValueChange = { value ->
+            onChange(settings.copy(autoPageIntervalSeconds = AutoPageTurnPolicy.clamp(value.roundToInt())))
+        },
+        valueRange =
+        AutoPageTurnPolicy.MIN_INTERVAL_SECONDS.toFloat()..AutoPageTurnPolicy.MAX_INTERVAL_SECONDS.toFloat(),
+        modifier = Modifier.testTag("reader-setting-auto-page-interval"),
     )
     Text(strings.text(UiText.ReaderPreloadPages, settings.preloadPages))
     Slider(

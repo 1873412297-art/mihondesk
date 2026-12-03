@@ -64,6 +64,8 @@ data class DesktopReaderSettings(
     val immersiveBorderless: Boolean = false,
     /** Continuous-mode auto-scroll speed in dp per second. */
     val autoScrollSpeed: Int = AutoScrollController.DEFAULT_DP_PER_SECOND,
+    /** Paged-mode auto-page-turn interval in seconds. */
+    val autoPageIntervalSeconds: Int = AutoPageTurnPolicy.DEFAULT_INTERVAL_SECONDS,
 ) {
     fun toCoreSettings(): ReaderSettings = ReaderSettings(
         mode = mode,
@@ -163,6 +165,9 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
         webtoonMaxWidth = preferences.property(WEBTOON_MAX_WIDTH)?.toIntOrNull() ?: defaults.webtoonMaxWidth,
         autoScrollSpeed = (preferences.property(AUTO_SCROLL_SPEED)?.toIntOrNull() ?: defaults.autoScrollSpeed)
             .coerceIn(AutoScrollController.MIN_DP_PER_SECOND, AutoScrollController.MAX_DP_PER_SECOND),
+        autoPageIntervalSeconds = AutoPageTurnPolicy.clamp(
+            preferences.property(AUTO_PAGE_INTERVAL)?.toIntOrNull() ?: defaults.autoPageIntervalSeconds,
+        ),
         webtoonSidePadding = preferences.property(WEBTOON_SIDE_PADDING)?.toIntOrNull()
             ?: defaults.webtoonSidePadding,
         webtoonPreventDownsizing = preferences.property(WEBTOON_PREVENT_DOWNSIZING)?.toBooleanStrictOrNull()
@@ -210,6 +215,7 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
             setProperty(IMMERSIVE_BORDERLESS, settings.immersiveBorderless.toString())
             setProperty(WEBTOON_MAX_WIDTH, settings.webtoonMaxWidth.toString())
             setProperty(AUTO_SCROLL_SPEED, settings.autoScrollSpeed.toString())
+            setProperty(AUTO_PAGE_INTERVAL, settings.autoPageIntervalSeconds.toString())
             setProperty(WEBTOON_SIDE_PADDING, settings.webtoonSidePadding.toString())
             setProperty(ALWAYS_SHOW_CHAPTER_TRANSITION, settings.alwaysShowChapterTransition.toString())
             setProperty(SKIP_READ, settings.skipReadChapters.toString())
@@ -275,6 +281,7 @@ class DesktopReaderSettingsStore(private val preferences: DesktopPreferenceStore
         const val IMMERSIVE_BORDERLESS = "reader.v1.immersive-borderless"
         const val WEBTOON_MAX_WIDTH = "reader.v1.webtoon-max-width"
         const val AUTO_SCROLL_SPEED = "reader.v1.auto-scroll-speed"
+        const val AUTO_PAGE_INTERVAL = "reader.v1.auto-page-interval"
         const val WEBTOON_SIDE_PADDING = "reader.v1.webtoon-side-padding"
         const val ALWAYS_SHOW_CHAPTER_TRANSITION = "reader.v1.always-show-chapter-transition"
         const val SKIP_READ = "reader.v1.skip-read"

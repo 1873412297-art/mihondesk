@@ -37,6 +37,9 @@ import mihon.reader.session.ReaderState
 /** Active auto-scroll speed in dp/s for continuous modes, or null when auto-scroll is off. */
 internal val LocalReaderAutoScrollSpeed = androidx.compose.runtime.compositionLocalOf<Int?> { null }
 
+/** Callback invoked when continuous auto-scroll reaches the bottom of the chapter. */
+internal val LocalReaderOnAutoScrollReachedEnd = androidx.compose.runtime.compositionLocalOf<() -> Unit> { {} }
+
 @Composable
 internal fun ContinuousReader(
     state: ReaderState,
@@ -113,6 +116,7 @@ internal fun ContinuousReader(
     }
 
     val autoScrollSpeed = LocalReaderAutoScrollSpeed.current
+    val onReachedEnd = LocalReaderOnAutoScrollReachedEnd.current
     LaunchedEffect(listState, autoScrollSpeed) {
         val speed = autoScrollSpeed ?: return@LaunchedEffect
         val controller = mihon.desktop.reader.AutoScrollController(speed)
@@ -122,7 +126,16 @@ internal fun ContinuousReader(
             val delta = controller.deltaPixels(now - last, density.density)
             last = now
             // A user drag/fling takes priority and cancels this scroll; the next frame resumes.
-            if (listState.canScrollForward && !listState.isScrollInProgress) listState.scrollBy(delta)
+            if (listState.canScrollForward && !listState.isScrollInProgress) {
+                listState.scrollBy(delta)
+            } else if (
+                listState.layoutInfo.totalItemsCount > 0 &&
+                !listState.canScrollForward &&
+                !listState.isScrollInProgress
+            ) {
+                onReachedEnd()
+                break
+            }
         }
     }
 

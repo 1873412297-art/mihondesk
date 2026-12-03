@@ -4,6 +4,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -26,6 +30,29 @@ internal fun ReaderScreenState.ReaderScreenEffects(
     ReaderChapterEffects(state, initialTransitionDirection, chapterBookmarked)
     ReaderSettingsEffect()
     ReaderHudEffects(state)
+    ReaderAutoPlayEffect(state)
+}
+
+@Composable
+private fun ReaderScreenState.ReaderAutoPlayEffect(state: ReaderState) {
+    val ready = state.loadState is ReaderLoadState.Ready
+    val pagedActive = autoScrolling && ready && !settings.mode.isContinuousForAutoScroll() && !hasInteractiveOverlay
+    LaunchedEffect(
+        pagedActive,
+        settings.mode,
+        settings.autoPageIntervalSeconds,
+        state.chapterId,
+        state.selectedIndex,
+    ) {
+        if (!pagedActive) return@LaunchedEffect
+        delay(mihon.desktop.reader.AutoPageTurnPolicy.intervalMillis(settings.autoPageIntervalSeconds))
+        if (state.selectedIndex >= state.pages.lastIndex && !state.hasNextChapter && !hasNextChapter) {
+            autoScrolling = false
+            autoScrollHudTick++
+        } else {
+            dispatchCore(ReaderAction.Next)
+        }
+    }
 }
 
 /** Reader settings and the chapter bookmark touch the database; read them off the UI thread. */
@@ -44,6 +71,15 @@ private fun ReaderScreenState.ReaderLifecycleEffects(state: ReaderState, foregro
             delay(CHROME_HIDE_DELAY_MILLIS)
             overlayVisibility = reduceReaderOverlayVisibility(overlayVisibility, ReaderOverlayEvent.IdleTimeout)
         }
+    }
+    val overlayOpen = hasInteractiveOverlay
+    var wasOverlayOpen by remember { mutableStateOf(overlayOpen) }
+    LaunchedEffect(overlayOpen) {
+        if (wasOverlayOpen && !overlayOpen) {
+            overlayVisibility = reduceReaderOverlayVisibility(overlayVisibility, ReaderOverlayEvent.PointerMoved)
+            chromeHideRequests.tryEmit(Unit)
+        }
+        wasOverlayOpen = overlayOpen
     }
     LaunchedEffect(session, foreground) {
         session.dispatch(ReaderAction.SetForeground(foreground))

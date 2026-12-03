@@ -72,4 +72,22 @@ class AutoScrollTest {
         store.save(store.load().copy(autoScrollSpeed = 240))
         store.load().autoScrollSpeed shouldBe 240
     }
+
+    @Test
+    fun `auto-page-turn policy clamps and steps intervals and persists with reader settings`() {
+        AutoPageTurnPolicy.clamp(0) shouldBe AutoPageTurnPolicy.MIN_INTERVAL_SECONDS
+        AutoPageTurnPolicy.clamp(999) shouldBe AutoPageTurnPolicy.MAX_INTERVAL_SECONDS
+        AutoPageTurnPolicy.faster(5) shouldBe 4
+        AutoPageTurnPolicy.slower(5) shouldBe 6
+        AutoPageTurnPolicy.faster(AutoPageTurnPolicy.MIN_INTERVAL_SECONDS) shouldBe
+            AutoPageTurnPolicy.MIN_INTERVAL_SECONDS
+        AutoPageTurnPolicy.slower(AutoPageTurnPolicy.MAX_INTERVAL_SECONDS) shouldBe
+            AutoPageTurnPolicy.MAX_INTERVAL_SECONDS
+        AutoPageTurnPolicy.intervalMillis(8) shouldBe 8_000L
+
+        val store = DesktopReaderSettingsStore(DesktopPreferenceStore(tempDir.resolve("prefs-page.properties")))
+        store.load().autoPageIntervalSeconds shouldBe AutoPageTurnPolicy.DEFAULT_INTERVAL_SECONDS
+        store.save(store.load().copy(autoPageIntervalSeconds = 12))
+        store.load().autoPageIntervalSeconds shouldBe 12
+    }
 }
