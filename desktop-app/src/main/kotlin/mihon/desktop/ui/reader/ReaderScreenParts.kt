@@ -16,6 +16,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -118,15 +121,25 @@ private fun ReaderActiveBody(
 ) {
     val strings = LocalStrings.current
     val reducedMotion = LocalReducedMotion.current
-    Box(Modifier.fillMaxSize()) {
+    val chapterSnapshots = remember { mutableStateMapOf<Long?, ReaderState>() }
+    chapterSnapshots[displayState.chapterId] = displayState
+    LaunchedEffect(displayState.chapterId) {
+        kotlinx.coroutines.delay(CHAPTER_SWITCH_DURATION_MILLIS + 150L)
+        chapterSnapshots.keys.filter { it != displayState.chapterId }.forEach { chapterSnapshots.remove(it) }
+    }
+    Box(Modifier.fillMaxSize().background(backgroundColor.toComposeColor())) {
         AnimatedContent(
-            targetState = displayState,
-            contentKey = { it.chapterId },
+            targetState = displayState.chapterId,
             transitionSpec = {
-                chapterSwitchTransition(targetState.mode, transitionDirection, reducedMotion, transitionZIndex)
+                chapterSwitchTransition(displayState.mode, transitionDirection, reducedMotion, transitionZIndex)
             },
             label = "reader-chapter-switch",
-        ) { chapterState ->
+        ) { animatedChapterId ->
+            val chapterState = if (animatedChapterId == displayState.chapterId) {
+                displayState
+            } else {
+                chapterSnapshots[animatedChapterId] ?: return@AnimatedContent
+            }
             ReaderCanvas(
                 state = chapterState,
                 onAction = { action ->

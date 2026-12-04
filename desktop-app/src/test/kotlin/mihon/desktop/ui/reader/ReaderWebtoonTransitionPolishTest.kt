@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import mihon.desktop.preferences.DesktopPreferenceStore
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.DesktopReaderSettingsStore
+import mihon.desktop.ui.motion.LocalReducedMotion
 import mihon.reader.model.PageDescriptor
 import mihon.reader.model.PageId
 import mihon.reader.model.ReaderPosition
@@ -199,6 +201,45 @@ class ReaderWebtoonTransitionPolishTest {
         }
 
     @Test
+    fun `same-chapter SetVisiblePages and SetViewportAnchor during transition keep outgoing chapter alive`() =
+        runComposeUiTest(testTimeout = UI_TEST_TIMEOUT) {
+            mainClock.autoAdvance = false
+            val session = TestReaderSession(
+                testReaderState(chapterId = 1L, pageCount = 6, selectedIndex = 0, mode = ReadingMode.WEBTOON),
+            )
+            setReader(
+                session = session,
+                predecodePageFrame = { _, _ ->
+                    PredecodedPageFrame(AutoCloseable { }, PageSize(800, 1400))
+                },
+            )
+            mainClock.advanceTimeBy(50)
+            waitForIdle()
+            onNodeWithTag("page-chapter-page-0.png").assertIsDisplayed()
+
+            val ch2Pages = List(6) { index -> PageDescriptor(PageId("2", "page-$index.png"), 600, 900) }
+            session.mutable.value = ReaderState.ready(2L, ch2Pages, 0)
+                .copy(mode = ReadingMode.WEBTOON, viewport = ReaderViewport(1024, 700))
+            // Advance into the 220ms transition, then emit same-chapter state updates on Chapter 2.
+            mainClock.advanceTimeBy(50)
+            waitForIdle()
+            session.dispatch(ReaderAction.SetVisiblePages(listOf(PageId("2", "page-0.png"), PageId("2", "page-1.png"))))
+            session.dispatch(ReaderAction.SetViewportAnchor(ReaderPosition(0, 12)))
+            mainClock.advanceTimeBy(30)
+            waitForIdle()
+
+            // Both outgoing Chapter 1 and incoming Chapter 2 must still be composed mid-transition.
+            onNodeWithTag("page-chapter-page-0.png").assertExists()
+            onNodeWithTag("page-2-page-0.png").assertExists()
+
+            // After the 220ms transition completes, only Chapter 2 remains.
+            mainClock.advanceTimeBy(300)
+            waitForIdle()
+            onNodeWithTag("page-chapter-page-0.png").assertDoesNotExist()
+            onNodeWithTag("page-2-page-0.png").assertIsDisplayed()
+        }
+
+    @Test
     fun `resolveContinuousInitialAnchor bottom-aligns last page when landing at end`() {
         val pages = List(3) { index -> PageDescriptor(PageId("1", "page-$index.png"), 800, 400) }
         val state = ReaderState.ready(1L, pages, selectedIndex = 2).copy(
@@ -252,23 +293,25 @@ class ReaderWebtoonTransitionPolishTest {
             DesktopPreferenceStore(tempDir.resolve("settings-${System.nanoTime()}.properties")),
         ).also { it.save(DesktopReaderSettings(mode = ReadingMode.WEBTOON)) }
         setContent {
-            MaterialTheme {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                    Box(Modifier.requiredSize(1024.dp, 700.dp)) {
-                        ReaderScreen(
-                            session = session,
-                            title = "Manga title",
-                            chapterTitle = "Chapter",
-                            settingsStore = store,
-                            onBack = {},
-                            predecodePageFrame = predecodePageFrame,
-                            pageContent = { page, _, modifier ->
-                                Text(
-                                    "${page.id.chapterId}-${page.id.entryName}",
-                                    modifier.testTag("page-${page.id.chapterId}-${page.id.entryName}"),
-                                )
-                            },
-                        )
+            CompositionLocalProvider(LocalReducedMotion provides false) {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                        Box(Modifier.requiredSize(1024.dp, 700.dp)) {
+                            ReaderScreen(
+                                session = session,
+                                title = "Manga title",
+                                chapterTitle = "Chapter",
+                                settingsStore = store,
+                                onBack = {},
+                                predecodePageFrame = predecodePageFrame,
+                                pageContent = { page, _, modifier ->
+                                    Text(
+                                        "${page.id.chapterId}-${page.id.entryName}",
+                                        modifier.testTag("page-${page.id.chapterId}-${page.id.entryName}"),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }

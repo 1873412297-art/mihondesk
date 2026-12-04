@@ -37,6 +37,8 @@ import mihon.desktop.ui.reader.PredecodedPageFrame
 import mihon.desktop.ui.reader.ReaderChapterTransitionChapter
 import mihon.desktop.ui.reader.ReaderScreen
 import mihon.desktop.ui.shortcut.DesktopKeyBindingStore
+import mihon.desktop.ui.shortcut.DesktopKeyBindings
+import mihon.reader.model.PageId
 import mihon.reader.session.ReaderLoadState
 
 @Composable
@@ -102,6 +104,15 @@ internal fun ReaderDestination(
             }
         }
     }
+    val predecodePageFrame: suspend (PageId, Boolean) -> PredecodedPageFrame? = remember(activeHandle) {
+        { pageId, cropBorders ->
+            val frame = activeHandle.content.loadFrame(pageId, frameIndex = 0, cropBorders = cropBorders)
+            PredecodedPageFrame(
+                lease = frame.tile,
+                size = PageSize(frame.metadata.width, frame.metadata.height),
+            )
+        }
+    }
     ReaderScreen(
         session = activeSession,
         title = mangaTitle,
@@ -132,13 +143,7 @@ internal fun ReaderDestination(
         pageContent = { page, _, modifier ->
             DecodedReaderPage(content = activeHandle.content, page = page, modifier = modifier)
         },
-        predecodePageFrame = { pageId, cropBorders ->
-            val frame = activeHandle.content.loadFrame(pageId, frameIndex = 0, cropBorders = cropBorders)
-            PredecodedPageFrame(
-                lease = frame.tile,
-                size = PageSize(frame.metadata.width, frame.metadata.height),
-            )
-        },
+        predecodePageFrame = predecodePageFrame,
     )
 }
 
