@@ -123,6 +123,7 @@ internal class ReaderScreenState(
     var lastTransitionDirection by mutableStateOf(ReaderChapterTransitionDirection.NEXT)
     var lastReadyState by mutableStateOf<ReaderState?>(null)
     var showDelayedLoading by mutableStateOf(false)
+    var chapterTransitionZIndex by mutableStateOf(0f)
     var observedChapterId by mutableStateOf(session.state.value.chapterId)
     var bookmarked by mutableStateOf(chapterBookmarked)
     var acknowledgedIndicator by mutableStateOf(-1 to 0L)

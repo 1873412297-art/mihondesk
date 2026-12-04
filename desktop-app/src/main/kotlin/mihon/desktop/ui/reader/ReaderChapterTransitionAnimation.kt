@@ -4,13 +4,12 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import mihon.reader.model.ReadingMode
 
@@ -21,6 +20,7 @@ internal fun chapterSwitchTransition(
     mode: ReadingMode,
     direction: ReaderChapterTransitionDirection,
     reduced: Boolean,
+    targetZIndex: Float = 1f,
 ): ContentTransform {
     if (reduced) return EnterTransition.None togetherWith ExitTransition.None
     val spec = tween<androidx.compose.ui.unit.IntOffset>(
@@ -31,14 +31,33 @@ internal fun chapterSwitchTransition(
         durationMillis = CHAPTER_SWITCH_DURATION_MILLIS,
         easing = FastOutSlowInEasing,
     )
-    val forward = direction == ReaderChapterTransitionDirection.NEXT
-    val continuous = mode == ReadingMode.WEBTOON || mode == ReadingMode.VERTICAL
-    if (continuous) {
-        val enterSign = if (forward) 1 else -1
-        return (fadeIn(fadeSpec) + slideInVertically(spec) { enterSign * (it / 8) }) togetherWith
-            (fadeOut(fadeSpec) + slideOutVertically(spec) { -enterSign * (it / 8) })
+    val enterSign = chapterSlideDirectionSign(mode, direction)
+    val enter = if (mode == ReadingMode.WEBTOON || mode == ReadingMode.VERTICAL) {
+        fadeIn(fadeSpec) + slideInVertically(spec) { enterSign * (it / 8) }
+    } else {
+        fadeIn(fadeSpec) + slideInHorizontally(spec) { enterSign * (it / 6) }
     }
-    val enterSign = if (forward) (if (mode.isRightToLeft) -1 else 1) else (if (mode.isRightToLeft) 1 else -1)
-    return (fadeIn(fadeSpec) + slideInHorizontally(spec) { enterSign * (it / 6) }) togetherWith
-        (fadeOut(fadeSpec) + slideOutHorizontally(spec) { -enterSign * (it / 6) })
+    // Hold the outgoing chapter at full opacity underneath for the entire enter duration so
+    // the empty reader background is never exposed mid-transition.
+    val holdExit = fadeOut(
+        tween(
+            durationMillis = 1,
+            delayMillis = CHAPTER_SWITCH_DURATION_MILLIS,
+            easing = LinearEasing,
+        ),
+    )
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = holdExit,
+        targetContentZIndex = targetZIndex,
+    )
+}
+
+private fun chapterSlideDirectionSign(
+    mode: ReadingMode,
+    direction: ReaderChapterTransitionDirection,
+): Int {
+    val forward = direction == ReaderChapterTransitionDirection.NEXT
+    val flipForRtl = mode != ReadingMode.WEBTOON && mode != ReadingMode.VERTICAL && mode.isRightToLeft
+    return if (forward != flipForRtl) 1 else -1
 }

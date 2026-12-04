@@ -220,6 +220,7 @@ private fun ReaderPageSurface(
             lastReadyState = holder.lastReadyState,
             showDelayedLoading = holder.showDelayedLoading,
             transitionDirection = holder.lastTransitionDirection,
+            transitionZIndex = holder.chapterTransitionZIndex,
         )
     }
 }

@@ -61,14 +61,15 @@ internal fun ReaderBody(
     lastReadyState: ReaderState? = null,
     showDelayedLoading: Boolean = false,
     transitionDirection: ReaderChapterTransitionDirection = ReaderChapterTransitionDirection.NEXT,
+    transitionZIndex: Float = 1f,
 ) {
     val displayState = resolveDisplayReaderState(state, lastReadyState)
     if (displayState != null) {
         ReaderActiveBody(
             displayState = displayState,
-            liveLoadState = state.loadState,
             showDelayedLoading = showDelayedLoading,
             transitionDirection = transitionDirection,
+            transitionZIndex = transitionZIndex,
             onAction = onAction,
             backgroundColor = backgroundColor,
             webtoonMaxWidth = webtoonMaxWidth,
@@ -90,18 +91,19 @@ internal fun ReaderBody(
 }
 
 private fun resolveDisplayReaderState(state: ReaderState, lastReadyState: ReaderState?): ReaderState? = when {
-    state.loadState is ReaderLoadState.Ready && state.pages.isNotEmpty() -> state
-    (state.loadState is ReaderLoadState.Loading || state.loadState is ReaderLoadState.Idle) &&
-        lastReadyState != null -> lastReadyState
+    state.loadState is ReaderLoadState.Failed || state.loadState is ReaderLoadState.Closed -> null
+    state.loadState is ReaderLoadState.Ready && state.pages.isNotEmpty() &&
+        (lastReadyState == null || lastReadyState.chapterId == state.chapterId) -> state
+    lastReadyState != null -> lastReadyState
     else -> null
 }
 
 @Composable
 private fun ReaderActiveBody(
     displayState: ReaderState,
-    liveLoadState: ReaderLoadState,
     showDelayedLoading: Boolean,
     transitionDirection: ReaderChapterTransitionDirection,
+    transitionZIndex: Float,
     onAction: (ReaderAction) -> Unit,
     backgroundColor: ReaderBackgroundColor,
     webtoonMaxWidth: Int,
@@ -114,12 +116,13 @@ private fun ReaderActiveBody(
 ) {
     val strings = LocalStrings.current
     val reducedMotion = LocalReducedMotion.current
-    val stillLoading = liveLoadState is ReaderLoadState.Loading || liveLoadState is ReaderLoadState.Idle
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = displayState,
             contentKey = { it.chapterId },
-            transitionSpec = { chapterSwitchTransition(targetState.mode, transitionDirection, reducedMotion) },
+            transitionSpec = {
+                chapterSwitchTransition(targetState.mode, transitionDirection, reducedMotion, transitionZIndex)
+            },
             label = "reader-chapter-switch",
         ) { chapterState ->
             ReaderCanvas(
@@ -135,7 +138,7 @@ private fun ReaderActiveBody(
                 pageContent = pageContent,
             )
         }
-        if (showDelayedLoading && stillLoading) {
+        if (showDelayedLoading) {
             ReaderLoadingPanel(
                 message = strings.readerLoadingChapter,
                 cancelText = strings.dialogCancel,

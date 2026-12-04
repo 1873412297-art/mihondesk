@@ -8,12 +8,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
+import mihon.desktop.logging.DesktopLogger
+import mihon.reader.model.PageId
 import mihon.reader.model.ReaderPan
+import mihon.reader.model.ReadingMode
 import mihon.reader.session.ReaderAction
 import mihon.reader.session.ReaderLoadState
 import mihon.reader.session.ReaderState
@@ -25,9 +30,10 @@ internal fun ReaderScreenState.ReaderScreenEffects(
     initialTransitionDirection: ReaderChapterTransitionDirection?,
     foreground: Boolean,
     chapterBookmarked: Boolean,
+    predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)? = null,
 ) {
     ReaderLifecycleEffects(state, foreground)
-    ReaderChapterEffects(state, initialTransitionDirection, chapterBookmarked)
+    ReaderChapterEffects(state, initialTransitionDirection, chapterBookmarked, predecodePageFrame)
     ReaderSettingsEffect()
     ReaderHudEffects(state)
     ReaderAutoPlayEffect(state)
@@ -111,6 +117,7 @@ private fun ReaderScreenState.ReaderChapterEffects(
     state: ReaderState,
     initialTransitionDirection: ReaderChapterTransitionDirection?,
     chapterBookmarked: Boolean,
+    predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)?,
 ) {
     LaunchedEffect(session, state.chapterId) {
         val chapterId = state.chapterId ?: return@LaunchedEffect
@@ -138,29 +145,28 @@ private fun ReaderScreenState.ReaderChapterEffects(
             state.chapterId?.let { effectiveBookmarkStore?.isBookmarked(it) } ?: chapterBookmarked
         }
     }
-    LaunchedEffect(session, state.chapterId, state.loadState, state.pages, state.selectedIndex, state.viewportAnchor) {
-        when (state.loadState) {
-            ReaderLoadState.Ready -> {
-                if (state.pages.isNotEmpty()) {
-                    lastReadyState = state
-                    showDelayedLoading = false
-                }
-            }
-            is ReaderLoadState.Failed,
-            ReaderLoadState.Closed,
-            -> {
-                lastReadyState = null
-                showDelayedLoading = false
-            }
-            ReaderLoadState.Idle,
-            is ReaderLoadState.Loading,
-            -> Unit
-        }
+    LaunchedEffect(
+        session,
+        state.chapterId,
+        state.loadState,
+        state.pages,
+        state.selectedIndex,
+        state.viewportAnchor,
+        predecodePageFrame,
+    ) {
+        syncReadyChapterState(state, predecodePageFrame)
     }
-    LaunchedEffect(session, state.loadState) {
-        if ((state.loadState is ReaderLoadState.Loading || state.loadState is ReaderLoadState.Idle) &&
-            lastReadyState != null
-        ) {
+    val waitingForChapterSwap = lastReadyState != null && (
+        state.loadState is ReaderLoadState.Loading ||
+            state.loadState is ReaderLoadState.Idle ||
+            (
+                state.loadState is ReaderLoadState.Ready &&
+                    lastReadyState?.chapterId != state.chapterId &&
+                    predecodePageFrame != null
+                )
+        )
+    LaunchedEffect(session, waitingForChapterSwap) {
+        if (waitingForChapterSwap) {
             showDelayedLoading = false
             delay(CHAPTER_LOADING_SPINNER_DELAY_MILLIS)
             showDelayedLoading = true
@@ -240,3 +246,73 @@ private fun ReaderScreenState.ReaderHudEffects(state: ReaderState) {
 
 /** Pan is committed to the session once the gesture has been still for this long. */
 private const val PAN_COMMIT_DELAY_MILLIS = 120L
+
+private suspend fun ReaderScreenState.syncReadyChapterState(
+    state: ReaderState,
+    predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)?,
+) {
+    when (state.loadState) {
+        ReaderLoadState.Ready -> {
+            if (state.pages.isEmpty()) return
+            val previousChapter = lastReadyState?.chapterId
+            val switchingChapter = previousChapter != null && previousChapter != state.chapterId
+            if (!switchingChapter || predecodePageFrame == null) {
+                if (switchingChapter) chapterTransitionZIndex += 1f
+                lastReadyState = state
+                showDelayedLoading = false
+                return
+            }
+            predecodeAndSwapChapter(state, predecodePageFrame)
+        }
+        is ReaderLoadState.Failed,
+        ReaderLoadState.Closed,
+        -> {
+            lastReadyState = null
+            showDelayedLoading = false
+        }
+        ReaderLoadState.Idle,
+        is ReaderLoadState.Loading,
+        -> Unit
+    }
+}
+
+private suspend fun ReaderScreenState.predecodeAndSwapChapter(
+    state: ReaderState,
+    predecodePageFrame: suspend (PageId, Boolean) -> AutoCloseable?,
+) {
+    val pagesToWarm = initialVisiblePagesForChapter(state)
+    val cropBorders = if (state.mode == ReadingMode.WEBTOON) settings.cropBordersWebtoon else settings.cropBorders
+    val leases = mutableListOf<AutoCloseable>()
+    try {
+        for (pageId in pagesToWarm) {
+            val lease = try {
+                predecodePageFrame(pageId, cropBorders)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                DesktopLogger.debug("Reader", "Initial page predecode failed for $pageId", failure)
+                null
+            }
+            if (lease != null) leases += lease
+        }
+        chapterTransitionZIndex += 1f
+        lastReadyState = state
+        showDelayedLoading = false
+        // Hold temporary leases across composition so DecodedReaderPage hits tryPeekCachedFrame first.
+        withFrameNanos { }
+        withFrameNanos { }
+    } finally {
+        leases.forEach { lease ->
+            runCatching { lease.close() }
+                .onFailure { DesktopLogger.debug("Reader", "Failed to close predecode lease", it) }
+        }
+    }
+}
+
+private fun ReaderScreenState.initialVisiblePagesForChapter(state: ReaderState): List<PageId> {
+    if (state.mode.isDualPage) {
+        val spreadPages = state.visibleSpread(effectivePageSizes).pages.map { it.id }.distinct()
+        if (spreadPages.isNotEmpty()) return spreadPages
+    }
+    return listOfNotNull(state.pages.getOrNull(state.selectedIndex)?.id)
+}

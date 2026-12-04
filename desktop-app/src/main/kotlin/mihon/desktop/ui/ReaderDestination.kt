@@ -10,7 +10,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -69,8 +68,17 @@ internal fun ReaderDestination(
         Text(strings.readerUnavailable)
         return
     }
-    val openContext by produceState(ReaderOpenContext(), mangaId ?: destination.chapterId) {
-        value = withContext(Dispatchers.IO) { resolveReaderOpenContext(runtime, destination.chapterId, mangaId) }
+    var openContext by remember(mangaId) { mutableStateOf(ReaderOpenContext()) }
+    LaunchedEffect(destination.chapterId, mangaId) {
+        val resolved = withContext(Dispatchers.IO) {
+            resolveReaderOpenContext(runtime, destination.chapterId, mangaId)
+        }
+        if (!openContext.ready ||
+            openContext.mangaId != resolved.mangaId ||
+            openContext.override != resolved.override
+        ) {
+            openContext = resolved
+        }
     }
     val effectiveMangaId = openContext.mangaId
     val override = openContext.override
@@ -121,6 +129,9 @@ internal fun ReaderDestination(
         foreground = foreground,
         pageContent = { page, _, modifier ->
             DecodedReaderPage(content = activeHandle.content, page = page, modifier = modifier)
+        },
+        predecodePageFrame = { pageId, cropBorders ->
+            activeHandle.content.loadFrame(pageId, frameIndex = 0, cropBorders = cropBorders).tile
         },
     )
 }

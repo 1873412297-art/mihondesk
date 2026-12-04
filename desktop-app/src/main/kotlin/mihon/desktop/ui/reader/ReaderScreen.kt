@@ -149,6 +149,7 @@ fun ReaderScreen(
         )
     },
     pageImageStore: ReaderPageImageStore? = null,
+    predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)? = null,
     pageContent: ReaderPageContent = { _, pageIndex, contentModifier ->
         ReaderPagePlaceholder(pageIndex, contentModifier)
     },
@@ -222,7 +223,7 @@ fun ReaderScreen(
         holder.onChapterBookmarkChanged = onChapterBookmarkChanged
         holder.onSaveMangaOverride = onSaveMangaOverride
     }
-    holder.ReaderScreenEffects(state, initialTransitionDirection, foreground, chapterBookmarked)
+    holder.ReaderScreenEffects(state, initialTransitionDirection, foreground, chapterBookmarked, predecodePageFrame)
     ReaderScreenContent(
         holder = holder,
         state = state,

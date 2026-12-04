@@ -1,15 +1,19 @@
 package mihon.desktop.ui.reader
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -22,9 +26,12 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.CompletableDeferred
 import mihon.desktop.preferences.DesktopPreferenceStore
 import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.DesktopReaderSettingsStore
+import mihon.reader.model.PageId
 import mihon.reader.model.ReaderErrorCode
 import mihon.reader.model.ReadingMode
 import mihon.reader.session.ReaderAction
@@ -207,11 +214,119 @@ class ReaderChromeAndTransitionPolishTest {
         onNodeWithTag("reader-error").assertIsDisplayed()
     }
 
+    @Test
+    fun `chapter switch waits for initial page predecode and releases lease after swap`() = runComposeUiTest(
+        testTimeout = UI_TEST_TIMEOUT,
+    ) {
+        mainClock.autoAdvance = false
+        val session = TestReaderSession(
+            testReaderState(chapterId = 1L, pageCount = 4, selectedIndex = 0),
+        )
+        val predecodeGate = CompletableDeferred<AutoCloseable?>()
+        var predecodedPage: PageId? = null
+        var leaseClosed = false
+        setReader(
+            session = session,
+            chapterTitle = "Chapter 1",
+            predecodePageFrame = { pageId, _ ->
+                predecodedPage = pageId
+                predecodeGate.await()
+            },
+            pageContent = { page, _, modifier ->
+                Text(
+                    "${page.id.chapterId}-${page.id.entryName}",
+                    modifier.testTag("page-${page.id.chapterId}-${page.id.entryName}"),
+                )
+            },
+        )
+        waitForIdle()
+        onNodeWithTag("page-chapter-page-0.png").assertIsDisplayed()
+
+        session.mutable.value = testReaderState(chapterId = 2L, pageCount = 4, selectedIndex = 0).let { ch2 ->
+            ch2.copy(
+                pages = ch2.pages.map { it.copy(id = PageId("2", it.id.entryName)) },
+                visiblePages = listOf(PageId("2", "page-0.png")),
+            )
+        }
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+
+        predecodedPage shouldBe PageId("2", "page-0.png")
+        onNodeWithTag("page-chapter-page-0.png").assertIsDisplayed()
+        onNodeWithTag("page-2-page-0.png").assertDoesNotExist()
+        onNodeWithTag("reader-loading").assertDoesNotExist()
+
+        predecodeGate.complete(AutoCloseable { leaseClosed = true })
+        mainClock.advanceTimeBy(300)
+        waitForIdle()
+
+        onNodeWithTag("page-2-page-0.png").assertIsDisplayed()
+        leaseClosed shouldBe true
+    }
+
+    @Test
+    fun `chapter switch falls through when initial page predecode fails`() = runComposeUiTest(
+        testTimeout = UI_TEST_TIMEOUT,
+    ) {
+        mainClock.autoAdvance = false
+        val session = TestReaderSession(
+            testReaderState(chapterId = 1L, pageCount = 4, selectedIndex = 0),
+        )
+        setReader(
+            session = session,
+            chapterTitle = "Chapter 1",
+            predecodePageFrame = { _, _ -> throw IllegalStateException("decode failed") },
+            pageContent = { page, _, modifier ->
+                Text(
+                    "${page.id.chapterId}-${page.id.entryName}",
+                    modifier.testTag("page-${page.id.chapterId}-${page.id.entryName}"),
+                )
+            },
+        )
+        waitForIdle()
+
+        session.mutable.value = testReaderState(chapterId = 2L, pageCount = 4, selectedIndex = 0).let { ch2 ->
+            ch2.copy(
+                pages = ch2.pages.map { it.copy(id = PageId("2", it.id.entryName)) },
+                visiblePages = listOf(PageId("2", "page-0.png")),
+            )
+        }
+        mainClock.advanceTimeBy(300)
+        waitForIdle()
+
+        onNodeWithTag("page-2-page-0.png").assertIsDisplayed()
+    }
+
+    @Test
+    fun `chapter switch transition uses opaque overlay with increasing zIndex and respects reduced motion`() {
+        val opaque = chapterSwitchTransition(
+            mode = ReadingMode.SINGLE_LTR,
+            direction = ReaderChapterTransitionDirection.NEXT,
+            reduced = false,
+            targetZIndex = 3f,
+        )
+        opaque.targetContentZIndex shouldBe 3f
+        opaque.initialContentExit shouldNotBe ExitTransition.None
+
+        val reduced = chapterSwitchTransition(
+            mode = ReadingMode.WEBTOON,
+            direction = ReaderChapterTransitionDirection.NEXT,
+            reduced = true,
+            targetZIndex = 4f,
+        )
+        reduced.targetContentEnter shouldBe EnterTransition.None
+        reduced.initialContentExit shouldBe ExitTransition.None
+    }
+
     private fun androidx.compose.ui.test.ComposeUiTest.setReader(
         session: TestReaderSession,
         chapterTitle: String,
         hasNextChapter: Boolean = false,
         onNextChapter: () -> Unit = {},
+        predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)? = null,
+        pageContent: ReaderPageContent = { _, pageIndex, contentModifier ->
+            ReaderPagePlaceholder(pageIndex, contentModifier)
+        },
     ) {
         val store = DesktopReaderSettingsStore(
             DesktopPreferenceStore(tempDir.resolve("settings-${System.nanoTime()}.properties")),
@@ -228,6 +343,8 @@ class ReaderChromeAndTransitionPolishTest {
                             onBack = {},
                             onNextChapter = onNextChapter,
                             hasNextChapter = hasNextChapter,
+                            predecodePageFrame = predecodePageFrame,
+                            pageContent = pageContent,
                         )
                     }
                 }
