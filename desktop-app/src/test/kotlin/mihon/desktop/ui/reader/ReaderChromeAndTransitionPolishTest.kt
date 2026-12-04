@@ -257,7 +257,7 @@ class ReaderChromeAndTransitionPolishTest {
         onNodeWithTag("reader-loading").assertDoesNotExist()
 
         predecodeGate.complete(PredecodedPageFrame(AutoCloseable { leaseClosed = true }, PageSize(600, 900)))
-        mainClock.advanceTimeBy(300)
+        mainClock.advanceTimeBy(400)
         waitForIdle()
 
         onNodeWithTag("page-2-page-0.png").assertIsDisplayed()
@@ -307,6 +307,16 @@ class ReaderChromeAndTransitionPolishTest {
         )
         opaque.targetContentZIndex shouldBe 3f
         opaque.initialContentExit shouldNotBe ExitTransition.None
+
+        val webtoonPush = chapterSwitchTransition(
+            mode = ReadingMode.WEBTOON,
+            direction = ReaderChapterTransitionDirection.NEXT,
+            reduced = false,
+            targetZIndex = 2f,
+        )
+        webtoonPush.targetContentZIndex shouldBe 2f
+        webtoonPush.targetContentEnter shouldNotBe EnterTransition.None
+        webtoonPush.initialContentExit shouldNotBe ExitTransition.None
 
         val reduced = chapterSwitchTransition(
             mode = ReadingMode.WEBTOON,

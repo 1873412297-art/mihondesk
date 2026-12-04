@@ -63,7 +63,8 @@ class ReaderWebtoonTransitionPolishTest {
             onNodeWithTag("page-chapter-page-0.png").assertIsDisplayed()
 
             val ch2Pages = List(6) { index -> PageDescriptor(PageId("2", "page-$index.png"), 600, 900) }
-            session.mutable.value = ReaderState.ready(2L, ch2Pages, 0).copy(mode = ReadingMode.WEBTOON)
+            session.mutable.value = ReaderState.ready(2L, ch2Pages, 0)
+                .copy(mode = ReadingMode.WEBTOON, viewport = ReaderViewport(1024, 700))
             mainClock.advanceTimeBy(50)
             waitForIdle()
 
@@ -108,7 +109,8 @@ class ReaderWebtoonTransitionPolishTest {
             waitForIdle()
 
             val ch2Pages = List(6) { index -> PageDescriptor(PageId("2", "page-$index.png"), 600, 900) }
-            session.mutable.value = ReaderState.ready(2L, ch2Pages, 5).copy(mode = ReadingMode.WEBTOON)
+            session.mutable.value = ReaderState.ready(2L, ch2Pages, 5)
+                .copy(mode = ReadingMode.WEBTOON, viewport = ReaderViewport(1024, 700))
             mainClock.advanceTimeBy(100)
             waitForIdle()
 
@@ -119,6 +121,81 @@ class ReaderWebtoonTransitionPolishTest {
                 PageId("2", "page-2.png"),
             )
             onNodeWithTag("page-2-page-5.png").assertIsDisplayed()
+        }
+
+    @Test
+    fun `webtoon predecodes additional pages when short strips do not cover viewport`() =
+        runComposeUiTest(testTimeout = UI_TEST_TIMEOUT) {
+            mainClock.autoAdvance = false
+            val session = TestReaderSession(
+                testReaderState(chapterId = 1L, pageCount = 6, selectedIndex = 0, mode = ReadingMode.WEBTOON),
+            )
+            val predecodedPages = Collections.synchronizedList(mutableListOf<PageId>())
+            var leasesClosed = 0
+            setReader(
+                session = session,
+                predecodePageFrame = { pageId, _ ->
+                    predecodedPages += pageId
+                    PredecodedPageFrame(
+                        lease = AutoCloseable { leasesClosed++ },
+                        size = PageSize(1024, 150),
+                    )
+                },
+            )
+            mainClock.advanceTimeBy(50)
+            waitForIdle()
+
+            val ch2Pages = List(10) { index -> PageDescriptor(PageId("2", "page-$index.png"), 1024, 150) }
+            session.mutable.value = ReaderState.ready(2L, ch2Pages, 0)
+                .copy(mode = ReadingMode.WEBTOON, viewport = ReaderViewport(1024, 700))
+            mainClock.advanceTimeBy(450)
+            waitForIdle()
+
+            // Viewport is 700px -> coverage target 875px; 4 * 150 = 600 < 875, so a second batch runs.
+            predecodedPages.toSet() shouldBe (0 until 8).map { PageId("2", "page-$it.png") }.toSet()
+            leasesClosed shouldBe 8
+        }
+
+    @Test
+    fun `slow predecode holds leases and delays outgoing cleanup until after swap`() =
+        runComposeUiTest(testTimeout = UI_TEST_TIMEOUT) {
+            mainClock.autoAdvance = false
+            val session = TestReaderSession(
+                testReaderState(chapterId = 1L, pageCount = 6, selectedIndex = 0, mode = ReadingMode.WEBTOON),
+            )
+            val predecodeGate = CompletableDeferred<Unit>()
+            var leasesClosed = 0
+            setReader(
+                session = session,
+                predecodePageFrame = { _, _ ->
+                    predecodeGate.await()
+                    PredecodedPageFrame(AutoCloseable { leasesClosed++ }, PageSize(800, 1400))
+                },
+            )
+            mainClock.advanceTimeBy(50)
+            waitForIdle()
+
+            val ch2Pages = List(6) { index -> PageDescriptor(PageId("2", "page-$index.png"), 600, 900) }
+            session.mutable.value = ReaderState.ready(2L, ch2Pages, 0)
+                .copy(mode = ReadingMode.WEBTOON, viewport = ReaderViewport(1024, 700))
+            mainClock.advanceTimeBy(400)
+            waitForIdle()
+
+            // Even after 400ms (> 370ms), chapter 1 is still displayed while predecode is suspended.
+            onNodeWithTag("page-chapter-page-0.png").assertIsDisplayed()
+            leasesClosed shouldBe 0
+
+            predecodeGate.complete(Unit)
+            mainClock.advanceTimeBy(100)
+            waitForIdle()
+
+            // Chapter 2 is now displayed, and leases are still held during the 220ms transition.
+            onNodeWithTag("page-2-page-0.png").assertIsDisplayed()
+            leasesClosed shouldBe 0
+
+            mainClock.advanceTimeBy(300)
+            waitForIdle()
+            leasesClosed shouldBe 4
         }
 
     @Test

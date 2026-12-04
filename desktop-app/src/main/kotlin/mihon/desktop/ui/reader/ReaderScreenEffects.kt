@@ -8,20 +8,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
-import mihon.desktop.logging.DesktopLogger
 import mihon.reader.model.PageId
 import mihon.reader.model.ReaderPan
-import mihon.reader.model.ReadingMode
 import mihon.reader.session.ReaderAction
 import mihon.reader.session.ReaderLoadState
 import mihon.reader.session.ReaderState
@@ -129,15 +122,15 @@ private fun ReaderScreenState.ReaderChapterEffects(
     chapterBookmarked: Boolean,
     predecodePageFrame: (suspend (PageId, Boolean) -> PredecodedPageFrame?)?,
 ) {
-    LaunchedEffect(session, state.chapterId) {
-        val chapterId = state.chapterId ?: return@LaunchedEffect
+    LaunchedEffect(session, lastReadyState?.chapterId) {
+        val chapterId = lastReadyState?.chapterId ?: return@LaunchedEffect
         val previous = sizeChapterId
         sizeChapterId = chapterId
         if (previous != null && previous != chapterId) {
             // Keep both the outgoing and incoming chapters' sizes while AnimatedContent transitions.
             val keepIds = setOf(chapterId.toString(), previous.toString())
             decodedPageSizes.keys.filter { it.chapterId !in keepIds }.forEach { decodedPageSizes.remove(it) }
-            delay(CHAPTER_SWITCH_DURATION_MILLIS + 100L)
+            delay(CHAPTER_SWITCH_DURATION_MILLIS + 150L)
             val currentChapterKey = chapterId.toString()
             decodedPageSizes.keys.filter { it.chapterId != currentChapterKey }.forEach { decodedPageSizes.remove(it) }
         }
@@ -292,75 +285,3 @@ private fun ReaderScreenState.syncSameChapterOrTerminalState(
         -> Unit
     }
 }
-
-private suspend fun ReaderScreenState.predecodeAndSwapChapterIfNeeded(
-    state: ReaderState,
-    predecodePageFrame: (suspend (PageId, Boolean) -> PredecodedPageFrame?)?,
-) {
-    if (predecodePageFrame == null || state.loadState !is ReaderLoadState.Ready || state.pages.isEmpty()) return
-    val previousChapter = lastReadyState?.chapterId ?: return
-    if (previousChapter == state.chapterId) return
-
-    val pagesToWarm = initialVisiblePagesForChapter(state)
-    val cropBorders = if (state.mode == ReadingMode.WEBTOON) settings.cropBordersWebtoon else settings.cropBorders
-    val decoded = mutableListOf<Pair<PageId, PredecodedPageFrame>>()
-    try {
-        val results = coroutineScope {
-            pagesToWarm.map { pageId ->
-                async { decodeSinglePredecodeFrame(pageId, cropBorders, predecodePageFrame) }
-            }.awaitAll()
-        }
-        results.filterNotNull().forEach { (pageId, frame) ->
-            decoded += pageId to frame
-            frame.size?.let { decodedPageSizes[pageId] = it }
-        }
-        val latestState = session.state.value.takeIf {
-            it.loadState is ReaderLoadState.Ready && it.chapterId == state.chapterId && it.pages.isNotEmpty()
-        } ?: state
-        chapterTransitionZIndex += 1f
-        lastReadyState = latestState
-        showDelayedLoading = false
-        // Hold temporary leases across composition so DecodedReaderPage hits tryPeekCachedFrame first.
-        withFrameNanos { }
-        withFrameNanos { }
-    } finally {
-        decoded.forEach { (_, frame) ->
-            runCatching { frame.close() }
-                .onFailure { DesktopLogger.debug("Reader", "Failed to close predecode lease", it) }
-        }
-    }
-}
-
-private suspend fun decodeSinglePredecodeFrame(
-    pageId: PageId,
-    cropBorders: Boolean,
-    predecodePageFrame: suspend (PageId, Boolean) -> PredecodedPageFrame?,
-): Pair<PageId, PredecodedPageFrame>? {
-    val frame = try {
-        predecodePageFrame(pageId, cropBorders)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (failure: Throwable) {
-        DesktopLogger.debug("Reader", "Initial page predecode failed for $pageId", failure)
-        null
-    }
-    return if (frame != null) pageId to frame else null
-}
-
-private fun ReaderScreenState.initialVisiblePagesForChapter(state: ReaderState): List<PageId> {
-    if (state.mode.isDualPage) {
-        val spreadPages = state.visibleSpread(effectivePageSizes).pages.map { it.id }.distinct()
-        if (spreadPages.isNotEmpty()) return spreadPages
-    }
-    if (state.mode == ReadingMode.WEBTOON || state.mode == ReadingMode.VERTICAL) {
-        if (state.selectedIndex == state.pages.lastIndex && state.pages.size > 1) {
-            val start = (state.pages.lastIndex - WEBTOON_PREDECODE_WINDOW + 1).coerceAtLeast(0)
-            return (state.pages.lastIndex downTo start).map { state.pages[it].id }
-        }
-        val end = (state.selectedIndex + WEBTOON_PREDECODE_WINDOW - 1).coerceAtMost(state.pages.lastIndex)
-        return (state.selectedIndex..end).map { state.pages[it].id }
-    }
-    return listOfNotNull(state.pages.getOrNull(state.selectedIndex)?.id)
-}
-
-private const val WEBTOON_PREDECODE_WINDOW = 4
