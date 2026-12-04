@@ -28,32 +28,7 @@ import mihon.reader.session.ReaderState
 
 internal fun ReaderScreenState.dispatchCore(action: ReaderAction) {
     val current = session.state.value
-    val boundaryDirection = when {
-        action == ReaderAction.Next && current.selectedIndex == current.pages.lastIndex -> {
-            ReaderChapterTransitionDirection.NEXT
-        }
-        action == ReaderAction.Previous && current.selectedIndex == 0 -> {
-            ReaderChapterTransitionDirection.PREVIOUS
-        }
-        else -> null
-    }
-    if (boundaryDirection != null) {
-        val hasAdjacentChapter = when (boundaryDirection) {
-            ReaderChapterTransitionDirection.PREVIOUS -> current.hasPreviousChapter || hasPreviousChapter
-            ReaderChapterTransitionDirection.NEXT -> current.hasNextChapter || hasNextChapter
-        }
-        if (settings.alwaysShowChapterTransition) {
-            if (hasAdjacentChapter) pendingExternalChapterDirection = boundaryDirection
-            chapterTransition = buildChapterTransition(boundaryDirection)
-            if (!hasAdjacentChapter) session.dispatch(action)
-        } else if (hasAdjacentChapter) {
-            navigateExternalChapter(boundaryDirection)
-        } else {
-            // Preserve the core no-op boundary action for input/progress observers.
-            session.dispatch(action)
-        }
-        return
-    }
+    if (handleChapterBoundaryAction(current, action)) return
     session.dispatch(action)
 }
 

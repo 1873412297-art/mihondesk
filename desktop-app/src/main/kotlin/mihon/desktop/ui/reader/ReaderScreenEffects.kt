@@ -140,22 +140,15 @@ private fun ReaderScreenState.ReaderChapterEffects(
     }
     LaunchedEffect(session, state.chapterId) {
         val chapterId = state.chapterId
-        val previous = observedChapterId
-        if (chapterId != null && previous != null && chapterId != previous) {
-            if (skipArrivalTransition) {
-                skipArrivalTransition = false
-            } else if (settings.alwaysShowChapterTransition) {
-                val direction = pendingChapterDirection ?: ReaderChapterTransitionDirection.NEXT
-                chapterTransition = buildChapterTransition(direction, chapterId)
-            }
+        if (chapterId != observedChapterId) {
+            navigatingFromChapterId = null
         }
         observedChapterId = chapterId
         pendingChapterDirection = null
+        skipArrivalTransition = false
     }
     LaunchedEffect(session, state.chapterId, initialTransitionDirection) {
-        if (initialTransitionDirection != null && settings.alwaysShowChapterTransition && chapterTransition == null) {
-            chapterTransition = buildChapterTransition(initialTransitionDirection, state.chapterId)
-        }
+        // Chapter transitions are seamless; never show a blocking arrival prompt.
     }
 }
 

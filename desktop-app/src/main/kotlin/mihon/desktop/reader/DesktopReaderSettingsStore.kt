@@ -44,7 +44,7 @@ data class DesktopReaderSettings(
     val cropBordersWebtoon: Boolean = false,
     val webtoonMaxWidth: Int = 800,
     val webtoonSidePadding: Int = 0,
-    val alwaysShowChapterTransition: Boolean = true,
+    val alwaysShowChapterTransition: Boolean = false,
     val skipReadChapters: Boolean = false,
     val skipFilteredChapters: Boolean = true,
     val skipDuplicateChapters: Boolean = false,

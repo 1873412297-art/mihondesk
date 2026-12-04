@@ -198,11 +198,6 @@ internal fun GeneralSettingsPage(settings: DesktopReaderSettings, onChange: (Des
         modifier = Modifier.testTag("reader-setting-preload-pages"),
     )
     Text(strings.readerChapterTransitions, style = MaterialTheme.typography.titleSmall)
-    SettingCheckBox(
-        "reader-setting-always-show-transition",
-        settings.alwaysShowChapterTransition,
-        strings.readerAlwaysShowChapterTransition,
-    ) { onChange(settings.copy(alwaysShowChapterTransition = it)) }
     SettingCheckBox("reader-setting-skip-read", settings.skipReadChapters, strings.readerSkipReadChapters) {
         onChange(settings.copy(skipReadChapters = it))
     }

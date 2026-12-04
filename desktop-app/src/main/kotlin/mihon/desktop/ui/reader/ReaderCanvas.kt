@@ -79,6 +79,7 @@ fun ReaderCanvas(
     webtoonSidePadding: Int = 0,
     pageSizes: Map<PageId, PageSize> = emptyMap(),
     panProvider: () -> ReaderPan = { state.pan },
+    onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit = {},
     pageContent: ReaderPageContent = { _, pageIndex, contentModifier ->
         DefaultReaderPage(pageIndex, contentModifier)
     },
@@ -106,6 +107,7 @@ fun ReaderCanvas(
                     webtoonSidePadding = webtoonSidePadding,
                     pageSizes = pageSizes,
                     panProvider = panProvider,
+                    onBoundaryScroll = onBoundaryScroll,
                     modifier = Modifier.fillMaxSize().testTag("reader-continuous"),
                 )
             } else {

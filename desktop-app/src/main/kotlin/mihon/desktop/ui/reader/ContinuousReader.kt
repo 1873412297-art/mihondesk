@@ -19,7 +19,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +60,7 @@ internal fun ContinuousReader(
     webtoonSidePadding: Int = 0,
     pageSizes: Map<PageId, PageSize> = emptyMap(),
     panProvider: () -> ReaderPan = { state.pan },
+    onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit = {},
 ) {
     val initialAnchor = state.viewportAnchor
     val listState = key(state.chapterId) {
@@ -139,8 +148,16 @@ internal fun ContinuousReader(
         }
     }
 
+    val boundaryModifier = rememberContinuousBoundaryModifier(
+        listState = listState,
+        chapterId = state.chapterId,
+        onBoundaryScroll = onBoundaryScroll,
+    )
+
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .then(boundaryModifier),
         contentAlignment = Alignment.Center,
     ) {
         LazyColumn(
@@ -183,5 +200,91 @@ internal fun ContinuousReader(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun rememberContinuousBoundaryModifier(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    chapterId: Long?,
+    onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit,
+): Modifier {
+    val currentOnBoundaryScroll by androidx.compose.runtime.rememberUpdatedState(onBoundaryScroll)
+    var boundaryTriggered by remember(chapterId) { mutableStateOf(false) }
+    var lastWheelDown by remember(chapterId) { mutableStateOf(false) }
+
+    fun trigger(direction: ReaderChapterTransitionDirection) {
+        if (boundaryTriggered) return
+        boundaryTriggered = true
+        currentOnBoundaryScroll(direction)
+    }
+
+    LaunchedEffect(listState, chapterId) {
+        snapshotFlow { listState.canScrollForward }.distinctUntilChanged().collect { canForward ->
+            if (!canForward && lastWheelDown && listState.layoutInfo.totalItemsCount > 0) {
+                trigger(ReaderChapterTransitionDirection.NEXT)
+            }
+        }
+    }
+
+    val nestedScroll = remember(listState, chapterId) {
+        continuousBoundaryNestedScroll(
+            listState = listState,
+            isTriggered = { boundaryTriggered },
+            onTrigger = ::trigger,
+        )
+    }
+
+    return Modifier
+        .nestedScroll(nestedScroll)
+        .then(
+            continuousBoundaryWheelModifier(
+                listState = listState,
+                isTriggered = { boundaryTriggered },
+                onWheelDirection = { lastWheelDown = it },
+                onTrigger = ::trigger,
+            ),
+        )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun continuousBoundaryWheelModifier(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    isTriggered: () -> Boolean,
+    onWheelDirection: (Boolean) -> Unit,
+    onTrigger: (ReaderChapterTransitionDirection) -> Unit,
+): Modifier = Modifier.onPointerEvent(PointerEventType.Scroll, PointerEventPass.Final) { event ->
+    val deltaY = event.changes.firstOrNull()?.scrollDelta?.y ?: return@onPointerEvent
+    if (deltaY == 0f || isTriggered() || listState.layoutInfo.totalItemsCount <= 0) return@onPointerEvent
+    onWheelDirection(deltaY > 0f)
+    if (deltaY > 0f && !listState.canScrollForward) {
+        onTrigger(ReaderChapterTransitionDirection.NEXT)
+    } else if (deltaY < 0f && !listState.canScrollBackward) {
+        onTrigger(ReaderChapterTransitionDirection.PREVIOUS)
+    }
+}
+
+private fun continuousBoundaryNestedScroll(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    isTriggered: () -> Boolean,
+    onTrigger: (ReaderChapterTransitionDirection) -> Unit,
+): NestedScrollConnection = object : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (isTriggered() || listState.layoutInfo.totalItemsCount <= 0) return Offset.Zero
+        val reachedEnd = !listState.canScrollForward && (available.y < 0f || consumed.y < 0f)
+        val overscrolledStart = !listState.canScrollBackward &&
+            source == NestedScrollSource.UserInput &&
+            consumed.y == 0f &&
+            available.y > 0f
+        when {
+            reachedEnd -> onTrigger(ReaderChapterTransitionDirection.NEXT)
+            overscrolledStart -> onTrigger(ReaderChapterTransitionDirection.PREVIOUS)
+        }
+        return Offset.Zero
     }
 }

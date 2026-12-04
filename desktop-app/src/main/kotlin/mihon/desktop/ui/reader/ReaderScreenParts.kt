@@ -54,6 +54,7 @@ internal fun ReaderBody(
     pageContent: ReaderPageContent,
     onCancelLoading: () -> Unit,
     panProvider: () -> ReaderPan = { state.pan },
+    onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -81,6 +82,7 @@ internal fun ReaderBody(
             webtoonSidePadding = webtoonSidePadding,
             pageSizes = pageSizes,
             modifier = Modifier.fillMaxSize(),
+            onBoundaryScroll = onBoundaryScroll,
             pageContent = pageContent,
         )
         is ReaderLoadState.Failed -> ReaderErrorPanel(

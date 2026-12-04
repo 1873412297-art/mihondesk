@@ -118,6 +118,7 @@ internal class ReaderScreenState(
     var pendingExternalChapterDirection by mutableStateOf<ReaderChapterTransitionDirection?>(null)
     var pendingChapterDirection by mutableStateOf<ReaderChapterTransitionDirection?>(null)
     var skipArrivalTransition by mutableStateOf(false)
+    var navigatingFromChapterId by mutableStateOf<Long?>(null)
     var observedChapterId by mutableStateOf(session.state.value.chapterId)
     var bookmarked by mutableStateOf(chapterBookmarked)
     var acknowledgedIndicator by mutableStateOf(-1 to 0L)
@@ -239,14 +240,27 @@ internal class ReaderScreenState(
     fun navigateExternalChapter(direction: ReaderChapterTransitionDirection, targetChapterId: Long? = null) {
         // Opening the next chapter on this session flushes progress. Closing first would
         // destroy the viewer and cancel the pages already warming for the boundary.
+        val currentChapterId = session.state.value.chapterId
+        if (targetChapterId == null && currentChapterId != null && navigatingFromChapterId == currentChapterId) {
+            return
+        }
+        navigatingFromChapterId = currentChapterId
+        val resolvedTargetId = targetChapterId ?: if (chapterCatalog.isNotEmpty() && onChapterSelected != null) {
+            buildChapterTransition(direction).target?.id
+        } else {
+            null
+        }
+        val useChapterSelected = resolvedTargetId != null &&
+            onChapterSelected != null &&
+            (direction == ReaderChapterTransitionDirection.NEXT || resolvedTargetId != previousChapter?.id)
         skipArrivalTransition = true
         scope.launch {
             runCatching { withContext(Dispatchers.Default) { session.flushProgress() } }
                 .onFailure {
                     mihon.desktop.logging.DesktopLogger.debug("Reader", "Session flush failed", it)
                 }
-            if (targetChapterId != null && onChapterSelected != null) {
-                onChapterSelected(targetChapterId)
+            if (useChapterSelected) {
+                onChapterSelected(resolvedTargetId)
             } else {
                 when (direction) {
                     ReaderChapterTransitionDirection.PREVIOUS -> onPreviousChapter()
@@ -282,12 +296,7 @@ internal class ReaderScreenState(
     }
 
     fun openChapter(direction: ReaderChapterTransitionDirection) {
-        if (settings.alwaysShowChapterTransition) {
-            pendingExternalChapterDirection = direction
-            chapterTransition = buildChapterTransition(direction)
-        } else {
-            navigateExternalChapter(direction)
-        }
+        navigateExternalChapter(direction)
     }
 
     /** Keyboard chapter jumps are silently ignored at the first/last chapter, like the disabled chrome buttons. */

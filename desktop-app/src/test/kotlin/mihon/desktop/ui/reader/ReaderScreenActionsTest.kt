@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -259,19 +260,14 @@ class ReaderScreenActionsTest {
         )
 
         onNodeWithTag("reader-scrubber-next-chapter").performClick()
-        onNodeWithTag("reader-chapter-transition").assertIsDisplayed()
-        onNodeWithTag("reader-transition-current-title").assertTextContains("Chapter 2")
-        onNodeWithTag("reader-transition-next-title").assertTextContains("Chapter 3")
-        onNodeWithTag("reader-transition-next-status").assertTextContains("Missing")
-
-        onNodeWithTag("reader-transition-continue").performClick()
         waitUntil(timeoutMillis = 30_000) { nextRequests == 1 }
         session.closeRequests shouldBe 0
+        previousRequests shouldBe 0
         onNodeWithTag("reader-chapter-transition").assertDoesNotExist()
     }
 
     @Test
-    fun `boundary next without an adjacent chapter shows no-next transition`() = runComposeUiTest(
+    fun `boundary next without an adjacent chapter shows non-blocking toast`() = runComposeUiTest(
         testTimeout = UI_TEST_TIMEOUT,
     ) {
         mainClock.autoAdvance = false
@@ -288,9 +284,9 @@ class ReaderScreenActionsTest {
         waitForIdle()
 
         session.actions shouldContain mihon.reader.session.ReaderAction.Next
-        onNodeWithTag("reader-chapter-transition").assertIsDisplayed()
-        onNodeWithTag("reader-transition-next-missing").assertTextContains("No next chapter")
-        onNodeWithTag("reader-transition-target").assertTextContains("No next chapter available")
+        onNodeWithTag("reader-chapter-transition").assertDoesNotExist()
+        onNodeWithTag("reader-toast").assertIsDisplayed()
+        onNodeWithText("No next chapter").assertIsDisplayed()
     }
 
     @Test
@@ -336,10 +332,9 @@ class ReaderScreenActionsTest {
     }
 
     @Test
-    fun `page boundary transition waits for confirmation before desktop navigation`() = runComposeUiTest(
+    fun `page boundary transition jumps immediately even when legacy transition setting is true`() = runComposeUiTest(
         testTimeout = UI_TEST_TIMEOUT,
     ) {
-        mainClock.autoAdvance = false
         val session = TestReaderSession(
             testReaderState(chapterId = 2, selectedIndex = 3, hasNextChapter = true),
         )
@@ -356,20 +351,16 @@ class ReaderScreenActionsTest {
         )
 
         onNodeWithTag("reader-next-region").performClick()
-        mainClock.advanceTimeBy(1_000)
-        waitForIdle()
-        onNodeWithTag("reader-chapter-transition").assertIsDisplayed()
-        session.closeRequests shouldBe 0
-        nextRequests shouldBe 0
-        session.actions.contains(mihon.reader.session.ReaderAction.Next) shouldBe false
-
-        onNodeWithTag("reader-transition-continue").performClick()
         waitUntil(timeoutMillis = 30_000) { nextRequests == 1 }
         session.closeRequests shouldBe 0
+        onNodeWithTag("reader-chapter-transition").assertDoesNotExist()
+        session.actions.contains(mihon.reader.session.ReaderAction.Next) shouldBe false
     }
 
     @Test
-    fun `chapter transition navigates to the selected skip target`() = runComposeUiTest(testTimeout = UI_TEST_TIMEOUT) {
+    fun `chapter transition navigates directly to the selected skip target`() = runComposeUiTest(
+        testTimeout = UI_TEST_TIMEOUT,
+    ) {
         val session = TestReaderSession(testReaderState(chapterId = 2, hasNextChapter = true))
         var adjacentRequests = 0
         var selectedChapterId: Long? = null
@@ -394,9 +385,9 @@ class ReaderScreenActionsTest {
         )
 
         onNodeWithTag("reader-scrubber-next-chapter").performClick()
-        onNodeWithTag("reader-transition-continue").performClick()
         waitUntil(timeoutMillis = 30_000) { selectedChapterId == 4L }
         session.closeRequests shouldBe 0
+        onNodeWithTag("reader-chapter-transition").assertDoesNotExist()
 
         adjacentRequests shouldBe 0
     }

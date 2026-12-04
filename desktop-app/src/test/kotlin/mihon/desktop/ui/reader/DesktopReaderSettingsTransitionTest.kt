@@ -20,7 +20,7 @@ class DesktopReaderSettingsTransitionTest {
 
         val settings = store.load()
 
-        settings.alwaysShowChapterTransition shouldBe true
+        settings.alwaysShowChapterTransition shouldBe false
         settings.skipReadChapters shouldBe false
         settings.skipFilteredChapters shouldBe true
         settings.skipDuplicateChapters shouldBe false
@@ -62,7 +62,7 @@ class DesktopReaderSettingsTransitionTest {
 
         val settings = DesktopReaderSettingsStore(DesktopPreferenceStore(file)).load()
 
-        settings.alwaysShowChapterTransition shouldBe true
+        settings.alwaysShowChapterTransition shouldBe false
         settings.skipReadChapters shouldBe true
         settings.skipFilteredChapters shouldBe true
         settings.skipDuplicateChapters shouldBe true
