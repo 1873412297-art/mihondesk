@@ -275,4 +275,16 @@ internal val UI_TEXT_ENGLISH_B: Map<UiText, String> = mapOf(
     UiText.AppUpdateDownloadedDetail to "Version {0} is downloaded and ready to install (installed: {1})",
     UiText.AppUpdateWizardHint to
         "MihonDesk closes, then the setup wizard opens. Finish it and MihonDesk reopens on the new version.",
+    UiText.AppUpdateNow to "Update now",
+    UiText.AppUpdateInstallWizard to "Install update",
+    UiText.AppUpdateRetry to "Retry",
+    UiText.AppUpdateVersionTransition to "v{0} → v{1}",
+    UiText.AppUpdateDismiss to "Dismiss",
+    UiText.AppUpdateBannerAvailable to "MihonDesk v{0} is available",
+    UiText.AppUpdateBannerDownloading to "Downloading update v{0} · {1}%",
+    UiText.AppUpdateBannerPreparing to "Preparing update v{0}…",
+    UiText.AppUpdateBannerReady to "Update v{0} is ready",
+    UiText.AppUpdateBannerFailed to "Update v{0} failed",
+    UiText.AppUpdateBannerDetails to "Details",
+    UiText.AppUpdateBannerLater to "Later",
 )

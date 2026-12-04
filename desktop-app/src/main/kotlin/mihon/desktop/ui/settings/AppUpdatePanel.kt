@@ -8,9 +8,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import mihon.desktop.i18n.LocalStrings
-import mihon.desktop.i18n.UiText
-import mihon.desktop.i18n.text
 import mihon.desktop.updates.AppUpdatePresenter
 import mihon.desktop.updates.DesktopAppUpdateService
 import java.awt.Desktop
@@ -29,7 +26,6 @@ fun AppUpdatePanel(
     // only ever report "no matching package".
     if (!mihon.desktop.platform.DesktopPlatform.isWindows) return
     val state by presenter.state.collectAsState()
-    val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     fun open(action: () -> Unit) {
         scope.launch {
@@ -49,6 +45,7 @@ fun AppUpdatePanel(
         canInstall = presenter.canInstall,
         onInstall = presenter::install,
         onOpenLog = { state.previousOutcome?.logFile?.let { log -> open { Desktop.getDesktop().open(log.toFile()) } } },
+        onDismissOutcome = presenter::dismissOutcome,
         onCheck = presenter::check,
         autoCheck = autoCheck,
         onAutoCheckChange = onAutoCheckChange,
@@ -57,13 +54,7 @@ fun AppUpdatePanel(
         installsWithWizard = presenter.installsWithWizard,
         onCancel = presenter::cancel,
         onDownload = {
-            try {
-                state.release?.matchedAsset?.let { asset ->
-                    chooseAppUpdateDestination(asset.name, strings.text(UiText.AppUpdateSave))?.let(presenter::download)
-                }
-            } catch (_: Exception) {
-                presenter.reportOpenFailure()
-            }
+            if (presenter.canInstall) presenter.downloadAndInstall() else presenter.download()
         },
         onOpenFolder = {
             state.savedFile?.toAbsolutePath()?.parent?.let { folder ->

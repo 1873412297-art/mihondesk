@@ -103,6 +103,7 @@ internal data class DesktopShellActions(
     val library: LibraryActions = LibraryActions(),
     val onDestinationSelected: (DesktopDestination) -> Unit = {},
     val appUpdateContent: (@Composable () -> Unit)? = null,
+    val appUpdateBannerContent: (@Composable () -> Unit)? = null,
     val upcomingContent: (@Composable () -> Unit)? = null,
     val browseContent: (@Composable () -> Unit)? = null,
     val onLibraryQueryChange: (String) -> Unit = {},

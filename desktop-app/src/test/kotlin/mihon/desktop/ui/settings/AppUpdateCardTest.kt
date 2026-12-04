@@ -35,12 +35,12 @@ import java.nio.file.Path
 class AppUpdateCardTest {
     @ParameterizedTest
     @CsvSource(
-        "1024,English,false,Download update…",
-        "480,English,true,Download update…",
-        "1024,SimplifiedChinese,true,下载更新…",
-        "480,SimplifiedChinese,false,下载更新…",
-        "1024,TraditionalChinese,false,下載更新…",
-        "480,TraditionalChinese,true,下載更新…",
+        "1024,English,false,Download update",
+        "480,English,true,Download update",
+        "1024,SimplifiedChinese,true,下载更新",
+        "480,SimplifiedChinese,false,下载更新",
+        "1024,TraditionalChinese,false,下載更新",
+        "480,TraditionalChinese,true,下載更新",
     )
     fun `update flow has usable localized actions across desktop widths`(
         width: Int,
@@ -92,6 +92,7 @@ class AppUpdateCardTest {
                 }
             }
         }
+        onNodeWithTag("app-update-version-transition").assertIsDisplayed()
         onNodeWithText(downloadLabel).assertIsDisplayed().performClick()
         downloads shouldBe 1
         onNodeWithTag("app-update-check").performClick()

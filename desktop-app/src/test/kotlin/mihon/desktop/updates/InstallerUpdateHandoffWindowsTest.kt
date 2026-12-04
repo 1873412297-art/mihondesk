@@ -73,7 +73,10 @@ class InstallerUpdateHandoffWindowsTest {
         val handoff = InstallerUpdateHandoff(app, state, windowsDirectory = windows)
         val caller = ProcessBuilder(
             windows.resolve("System32/WindowsPowerShell/v1.0/powershell.exe").toString(),
-            "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Milliseconds 200",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Start-Sleep -Milliseconds 200",
         ).start()
 
         val helper = ProcessBuilder(handoff.helperCommand(setup, caller.pid())).redirectErrorStream(true).start()

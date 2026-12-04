@@ -125,6 +125,7 @@ internal fun DesktopShell(
                 if (state.trackSyncService != null && state.trackerManager != null) {
                     mihon.desktop.ui.track.TrackingRecoveryNotice(state.trackSyncService, state.trackerManager)
                 }
+                actions.appUpdateBannerContent?.invoke()
                 if (state.incognitoMode) {
                     Surface(
                         color = androidx.compose.material3.MaterialTheme.colorScheme.tertiaryContainer,

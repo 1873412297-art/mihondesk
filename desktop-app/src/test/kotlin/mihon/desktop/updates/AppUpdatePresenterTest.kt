@@ -199,4 +199,124 @@ class AppUpdatePresenterTest {
         Files.list(root).use { it.count() } shouldBe 1L
         presenter.shutdown()
     }
+
+    @Test
+    fun `check reuses verified cached package in managed directory and skips download`(): Unit = runBlocking {
+        val staging = root.resolve("staging")
+        Files.createDirectories(staging)
+        Files.write(staging.resolve(name), data)
+        val downloads = AtomicInteger()
+        val service = DesktopAppUpdateService(
+            fetchText = { if (it.endsWith("latest")) json else "$hash  $name" },
+            downloadStream = {
+                downloads.incrementAndGet()
+                ByteArrayInputStream(data)
+            },
+        )
+        val presenter = AppUpdatePresenter(service, this, downloadDirectory = { staging })
+        presenter.check()
+        val ready = presenter.await(AppUpdatePhase.Ready)
+        ready.savedFile shouldBe staging.resolve(name)
+        ready.verifiedSha256 shouldBe hash
+        downloads.get() shouldBe 0
+        presenter.shutdown()
+    }
+
+    @Test
+    fun `download without destination uses managed directory and prunes stale packages`(): Unit = runBlocking {
+        val staging = root.resolve("staging")
+        Files.createDirectories(staging)
+        val stale = Files.writeString(staging.resolve("mihondesk-9.8.0.exe"), "old")
+        val service = DesktopAppUpdateService(
+            fetchText = { if (it.endsWith("latest")) json else "$hash  $name" },
+            downloadStream = { ByteArrayInputStream(data) },
+        )
+        val presenter = AppUpdatePresenter(service, this, downloadDirectory = { staging })
+        presenter.check()
+        presenter.await(AppUpdatePhase.Available)
+        presenter.download()
+        val ready = presenter.await(AppUpdatePhase.Ready)
+        ready.savedFile shouldBe staging.resolve(name)
+        Files.exists(stale) shouldBe false
+        Files.readAllBytes(staging.resolve(name)) shouldBe data
+        presenter.shutdown()
+    }
+
+    @Test
+    fun `downloadAndInstall completes in one step and preserves release on failure for retry`(): Unit = runBlocking {
+        val staging = root.resolve("staging")
+        var failDownload = true
+        val events = mutableListOf<String>()
+        val installer = object : AppUpdateInstaller {
+            override val available = true
+            override fun lastOutcome() = AppUpdateOutcome(true, root.resolve("update.log"))
+            override suspend fun prepare(archive: Path, expectedSha256: String): PreparedAppUpdate {
+                archive shouldBe staging.resolve(name)
+                expectedSha256 shouldBe hash
+                events.add("prepare")
+                return object : PreparedAppUpdate {
+                    override fun commit() {
+                        events.add("commit")
+                    }
+                    override fun abort() {
+                        events.add("abort")
+                    }
+                }
+            }
+        }
+        val service = DesktopAppUpdateService(
+            fetchText = { if (it.endsWith("latest")) json else "$hash  $name" },
+            downloadStream = {
+                if (failDownload) throw java.io.IOException("network dropped")
+                ByteArrayInputStream(data)
+            },
+        )
+        val presenter = AppUpdatePresenter(
+            service = service,
+            scope = this,
+            installer = installer,
+            onExit = { events.add("exit") },
+            downloadDirectory = { staging },
+        )
+        presenter.check()
+        presenter.await(AppUpdatePhase.Available)
+        presenter.downloadAndInstall()
+        val failed = presenter.await(AppUpdatePhase.Failed)
+        failed.release?.release?.tagName shouldBe "v9.9.0"
+        failed.showBanner shouldBe true
+
+        failDownload = false
+        presenter.downloadAndInstall()
+        presenter.await(AppUpdatePhase.Exiting)
+        events shouldBe listOf("prepare", "commit", "exit")
+        presenter.dismissOutcome()
+        presenter.state.value.previousOutcome shouldBe null
+        presenter.shutdown()
+    }
+
+    @Test
+    fun `dismissing banner hides current version until a newer version arrives`(): Unit = runBlocking {
+        val service = DesktopAppUpdateService()
+        val presenter = AppUpdatePresenter(service, this)
+        val asset99 = AppReleaseAsset(name, "${base}$name", data.size.toLong())
+        val release99 = UpdateCheckResult.UpdateAvailable(
+            AppReleaseInfo("9.9.0", "v9.9.0", assets = listOf(asset99)),
+            "0.2.0",
+            asset99,
+        )
+        presenter.offer(AppUpdateDiscovery(release99))
+        presenter.state.value.showBanner shouldBe true
+        presenter.dismissBanner()
+        presenter.state.value.showBanner shouldBe false
+
+        val asset100 = AppReleaseAsset("mihondesk-10.0.0.exe", "${base}mihondesk-10.0.0.exe", data.size.toLong())
+        val release100 = UpdateCheckResult.UpdateAvailable(
+            AppReleaseInfo("10.0.0", "v10.0.0", assets = listOf(asset100)),
+            "0.2.0",
+            asset100,
+        )
+        presenter.offer(AppUpdateDiscovery(release100))
+        presenter.state.value.showBanner shouldBe true
+        presenter.shutdown()
+    }
 }

@@ -23,6 +23,7 @@ internal fun TestDesktopShell(
     onOpenUpcoming: () -> Unit = {},
     onCloseUpcoming: () -> Unit = {},
     upcomingContent: (@Composable () -> Unit)? = null,
+    appUpdateBannerContent: (@Composable () -> Unit)? = null,
     homeToday: List<mihon.desktop.ui.home.TodayMangaUpdates> = emptyList(),
 ) {
     val layoutPrefs = remember { LayoutPrefsModel(null) }
@@ -49,6 +50,7 @@ internal fun TestDesktopShell(
             onOpenUpcoming = onOpenUpcoming,
             onCloseUpcoming = onCloseUpcoming,
             upcomingContent = upcomingContent,
+            appUpdateBannerContent = appUpdateBannerContent,
             onContentDensityChange = layoutPrefs::updateContentDensity,
             onRailCollapsedChange = layoutPrefs::updateRailCollapsed,
         ),

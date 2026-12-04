@@ -39,6 +39,12 @@ internal fun shellActions(
             },
         )
     },
+    appUpdateBannerContent = {
+        mihon.desktop.ui.settings.AppUpdateBannerHost(
+            presenter = appUpdates,
+            onOpenDetails = { ctx.navigator.navigate(DesktopDestination.About) },
+        )
+    },
     upcomingContent = upcomingContent(ctx, upcoming),
     browseContent = browseContent(ctx, live),
     mangaDetailActions = mangaDetailActions(
