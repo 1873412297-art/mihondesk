@@ -69,7 +69,7 @@ internal fun ReaderDestination(
         Text(strings.readerUnavailable)
         return
     }
-    val openContext by produceState(ReaderOpenContext(), destination.chapterId, mangaId) {
+    val openContext by produceState(ReaderOpenContext(), mangaId ?: destination.chapterId) {
         value = withContext(Dispatchers.IO) { resolveReaderOpenContext(runtime, destination.chapterId, mangaId) }
     }
     val effectiveMangaId = openContext.mangaId

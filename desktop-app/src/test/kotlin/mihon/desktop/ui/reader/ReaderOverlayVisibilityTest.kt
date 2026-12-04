@@ -29,6 +29,15 @@ class ReaderOverlayVisibilityTest {
     }
 
     @Test
+    fun `reading input keeps hidden chrome hidden`() {
+        val hidden = ReaderOverlayVisibilityState(chromeVisible = false, cursorVisible = false)
+
+        val afterInput = reduceReaderOverlayVisibility(hidden, ReaderOverlayEvent.ReadingInput)
+        afterInput.chromeVisible shouldBe false
+        afterInput.cursorVisible shouldBe false
+    }
+
+    @Test
     fun `controls retain chrome and cursor across idle timeout`() {
         val activeControl = ReaderOverlayVisibilityState(
             chromeVisible = true,

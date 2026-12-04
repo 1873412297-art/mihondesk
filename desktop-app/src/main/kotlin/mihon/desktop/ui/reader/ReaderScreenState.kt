@@ -32,6 +32,7 @@ import mihon.reader.model.ReaderPan
 import mihon.reader.session.ReaderAction
 import mihon.reader.session.ReaderLoadState
 import mihon.reader.session.ReaderSession
+import mihon.reader.session.ReaderState
 
 /** Observable state and non-input actions for one open reader screen. */
 internal class ReaderScreenState(
@@ -42,31 +43,31 @@ internal class ReaderScreenState(
     val scope: CoroutineScope,
     val density: Density,
     val keyBindingStore: DesktopKeyBindingStore?,
-    val chapterTitle: String,
-    val chapterBookmarked: Boolean,
+    var chapterTitle: String,
+    var chapterBookmarked: Boolean,
     val bookmarkStore: ReaderChapterBookmarkStore?,
-    val pageActionTargetProvider: (PageDescriptor, Int) -> ReaderPageActionTarget,
+    var pageActionTargetProvider: (PageDescriptor, Int) -> ReaderPageActionTarget,
     val pageActionHandler: ReaderPageActionHandler?,
     val pageImageStore: ReaderPageImageStore?,
     val customCoverManager: CustomCoverManager?,
     knownPageSizes: Map<PageId, PageSize>,
-    val chapterCatalog: List<ReaderChapterTransitionChapter>,
-    val previousChapter: ReaderChapterTransitionChapter?,
-    val nextChapter: ReaderChapterTransitionChapter?,
-    val currentChapter: ReaderChapterTransitionChapter?,
-    val currentChapterDownloaded: Boolean,
+    var chapterCatalog: List<ReaderChapterTransitionChapter>,
+    var previousChapter: ReaderChapterTransitionChapter?,
+    var nextChapter: ReaderChapterTransitionChapter?,
+    var currentChapter: ReaderChapterTransitionChapter?,
+    var currentChapterDownloaded: Boolean,
     val doubleTapZoom: Float,
-    val hasPreviousChapter: Boolean,
-    val hasNextChapter: Boolean,
-    val onBack: () -> Unit,
-    val onFullscreen: () -> Unit,
-    val onBorderless: () -> Unit,
-    val onEscape: () -> Boolean,
-    val onPreviousChapter: () -> Unit,
-    val onNextChapter: () -> Unit,
-    val onChapterSelected: ((Long) -> Unit)?,
-    val onChapterBookmarkChanged: (Boolean) -> Unit,
-    val onSaveMangaOverride: ((MangaReaderSettingsOverride?) -> Unit)? = null,
+    var hasPreviousChapter: Boolean,
+    var hasNextChapter: Boolean,
+    var onBack: () -> Unit,
+    var onFullscreen: () -> Unit,
+    var onBorderless: () -> Unit,
+    var onEscape: () -> Boolean,
+    var onPreviousChapter: () -> Unit,
+    var onNextChapter: () -> Unit,
+    var onChapterSelected: ((Long) -> Unit)?,
+    var onChapterBookmarkChanged: (Boolean) -> Unit,
+    var onSaveMangaOverride: ((MangaReaderSettingsOverride?) -> Unit)? = null,
 ) {
     var knownPageSizes by mutableStateOf(knownPageSizes)
     var mangaOverride by mutableStateOf(readerSettingsOverride)
@@ -119,6 +120,9 @@ internal class ReaderScreenState(
     var pendingChapterDirection by mutableStateOf<ReaderChapterTransitionDirection?>(null)
     var skipArrivalTransition by mutableStateOf(false)
     var navigatingFromChapterId by mutableStateOf<Long?>(null)
+    var lastTransitionDirection by mutableStateOf(ReaderChapterTransitionDirection.NEXT)
+    var lastReadyState by mutableStateOf<ReaderState?>(null)
+    var showDelayedLoading by mutableStateOf(false)
     var observedChapterId by mutableStateOf(session.state.value.chapterId)
     var bookmarked by mutableStateOf(chapterBookmarked)
     var acknowledgedIndicator by mutableStateOf(-1 to 0L)
@@ -144,9 +148,10 @@ internal class ReaderScreenState(
         updated: DesktopReaderSettings,
         saveAsGlobal: Boolean = onSaveMangaOverride == null,
     ) {
-        if (saveAsGlobal || onSaveMangaOverride == null) {
+        val saveOverride = onSaveMangaOverride
+        if (saveAsGlobal || saveOverride == null) {
             settingsStore?.save(updated)
-            settings = if (onSaveMangaOverride != null) updated.withOverride(mangaOverride) else updated
+            settings = if (saveOverride != null) updated.withOverride(mangaOverride) else updated
             dispatchLiveSettings(settings)
             return
         }
@@ -154,7 +159,7 @@ internal class ReaderScreenState(
         val newOverride = updated.toMangaOverride(globalBase, mangaOverride)
         mangaOverride = newOverride
         settings = updated
-        onSaveMangaOverride.invoke(newOverride)
+        saveOverride.invoke(newOverride)
         dispatchLiveSettings(updated)
     }
 
@@ -245,13 +250,15 @@ internal class ReaderScreenState(
             return
         }
         navigatingFromChapterId = currentChapterId
-        val resolvedTargetId = targetChapterId ?: if (chapterCatalog.isNotEmpty() && onChapterSelected != null) {
+        lastTransitionDirection = direction
+        val chapterSelected = onChapterSelected
+        val resolvedTargetId = targetChapterId ?: if (chapterCatalog.isNotEmpty() && chapterSelected != null) {
             buildChapterTransition(direction).target?.id
         } else {
             null
         }
         val useChapterSelected = resolvedTargetId != null &&
-            onChapterSelected != null &&
+            chapterSelected != null &&
             (direction == ReaderChapterTransitionDirection.NEXT || resolvedTargetId != previousChapter?.id)
         skipArrivalTransition = true
         scope.launch {
@@ -259,8 +266,8 @@ internal class ReaderScreenState(
                 .onFailure {
                     mihon.desktop.logging.DesktopLogger.debug("Reader", "Session flush failed", it)
                 }
-            if (useChapterSelected) {
-                onChapterSelected(resolvedTargetId)
+            if (useChapterSelected && chapterSelected != null) {
+                chapterSelected(resolvedTargetId)
             } else {
                 when (direction) {
                     ReaderChapterTransitionDirection.PREVIOUS -> onPreviousChapter()

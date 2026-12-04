@@ -138,6 +138,36 @@ private fun ReaderScreenState.ReaderChapterEffects(
             state.chapterId?.let { effectiveBookmarkStore?.isBookmarked(it) } ?: chapterBookmarked
         }
     }
+    LaunchedEffect(session, state.chapterId, state.loadState, state.pages, state.selectedIndex, state.viewportAnchor) {
+        when (state.loadState) {
+            ReaderLoadState.Ready -> {
+                if (state.pages.isNotEmpty()) {
+                    lastReadyState = state
+                    showDelayedLoading = false
+                }
+            }
+            is ReaderLoadState.Failed,
+            ReaderLoadState.Closed,
+            -> {
+                lastReadyState = null
+                showDelayedLoading = false
+            }
+            ReaderLoadState.Idle,
+            is ReaderLoadState.Loading,
+            -> Unit
+        }
+    }
+    LaunchedEffect(session, state.loadState) {
+        if ((state.loadState is ReaderLoadState.Loading || state.loadState is ReaderLoadState.Idle) &&
+            lastReadyState != null
+        ) {
+            showDelayedLoading = false
+            delay(CHAPTER_LOADING_SPINNER_DELAY_MILLIS)
+            showDelayedLoading = true
+        } else {
+            showDelayedLoading = false
+        }
+    }
     LaunchedEffect(session, state.chapterId) {
         val chapterId = state.chapterId
         if (chapterId != observedChapterId) {

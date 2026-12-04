@@ -217,6 +217,9 @@ private fun ReaderPageSurface(
             onCancelLoading = { holder.closeAndThen(onBack) },
             panProvider = { holder.effectivePan() },
             onBoundaryScroll = { holder.handleContinuousBoundary(it) },
+            lastReadyState = holder.lastReadyState,
+            showDelayedLoading = holder.showDelayedLoading,
+            transitionDirection = holder.lastTransitionDirection,
         )
     }
 }

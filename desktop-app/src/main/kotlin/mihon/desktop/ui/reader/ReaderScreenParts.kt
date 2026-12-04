@@ -1,5 +1,7 @@
 package mihon.desktop.ui.reader
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.ReaderBackgroundColor
 import mihon.desktop.reader.ReaderClickAction
 import mihon.desktop.reader.input.ClickRegionPolicy
+import mihon.desktop.ui.motion.LocalReducedMotion
 import mihon.reader.model.PageId
 import mihon.reader.model.ReaderErrorCode
 import mihon.reader.model.ReaderPan
@@ -55,36 +58,113 @@ internal fun ReaderBody(
     onCancelLoading: () -> Unit,
     panProvider: () -> ReaderPan = { state.pan },
     onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit = {},
+    lastReadyState: ReaderState? = null,
+    showDelayedLoading: Boolean = false,
+    transitionDirection: ReaderChapterTransitionDirection = ReaderChapterTransitionDirection.NEXT,
+) {
+    val displayState = resolveDisplayReaderState(state, lastReadyState)
+    if (displayState != null) {
+        ReaderActiveBody(
+            displayState = displayState,
+            liveLoadState = state.loadState,
+            showDelayedLoading = showDelayedLoading,
+            transitionDirection = transitionDirection,
+            onAction = onAction,
+            backgroundColor = backgroundColor,
+            webtoonMaxWidth = webtoonMaxWidth,
+            webtoonSidePadding = webtoonSidePadding,
+            pageSizes = pageSizes,
+            pageContent = pageContent,
+            onCancelLoading = onCancelLoading,
+            panProvider = panProvider,
+            onBoundaryScroll = onBoundaryScroll,
+        )
+    } else {
+        ReaderSteadyBody(
+            state = state,
+            session = session,
+            onRetryChapter = onRetryChapter,
+            onCancelLoading = onCancelLoading,
+        )
+    }
+}
+
+private fun resolveDisplayReaderState(state: ReaderState, lastReadyState: ReaderState?): ReaderState? = when {
+    state.loadState is ReaderLoadState.Ready && state.pages.isNotEmpty() -> state
+    (state.loadState is ReaderLoadState.Loading || state.loadState is ReaderLoadState.Idle) &&
+        lastReadyState != null -> lastReadyState
+    else -> null
+}
+
+@Composable
+private fun ReaderActiveBody(
+    displayState: ReaderState,
+    liveLoadState: ReaderLoadState,
+    showDelayedLoading: Boolean,
+    transitionDirection: ReaderChapterTransitionDirection,
+    onAction: (ReaderAction) -> Unit,
+    backgroundColor: ReaderBackgroundColor,
+    webtoonMaxWidth: Int,
+    webtoonSidePadding: Int,
+    pageSizes: Map<PageId, PageSize>,
+    pageContent: ReaderPageContent,
+    onCancelLoading: () -> Unit,
+    panProvider: () -> ReaderPan,
+    onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit,
+) {
+    val strings = LocalStrings.current
+    val reducedMotion = LocalReducedMotion.current
+    val stillLoading = liveLoadState is ReaderLoadState.Loading || liveLoadState is ReaderLoadState.Idle
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = displayState,
+            contentKey = { it.chapterId },
+            transitionSpec = { chapterSwitchTransition(targetState.mode, transitionDirection, reducedMotion) },
+            label = "reader-chapter-switch",
+        ) { chapterState ->
+            ReaderCanvas(
+                state = chapterState,
+                onAction = onAction,
+                panProvider = panProvider,
+                backgroundColor = backgroundColor,
+                webtoonMaxWidth = webtoonMaxWidth,
+                webtoonSidePadding = webtoonSidePadding,
+                pageSizes = pageSizes,
+                modifier = Modifier.fillMaxSize(),
+                onBoundaryScroll = onBoundaryScroll,
+                pageContent = pageContent,
+            )
+        }
+        if (showDelayedLoading && stillLoading) {
+            ReaderLoadingPanel(
+                message = strings.readerLoadingChapter,
+                cancelText = strings.dialogCancel,
+                onCancel = onCancelLoading,
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderSteadyBody(
+    state: ReaderState,
+    session: ReaderSession,
+    onRetryChapter: suspend () -> Unit,
+    onCancelLoading: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     when (val load = state.loadState) {
         ReaderLoadState.Idle,
         is ReaderLoadState.Loading,
-        -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
-                Text(strings.readerLoadingChapter, modifier = Modifier.padding(top = 12.dp).testTag("reader-loading"))
-                FilledTonalButton(
-                    onClick = onCancelLoading,
-                    modifier = Modifier.padding(top = 16.dp).testTag("reader-loading-cancel"),
-                ) {
-                    Text(strings.dialogCancel)
-                }
-            }
-        }
-        ReaderLoadState.Ready -> ReaderCanvas(
-            state = state,
-            onAction = onAction,
-            panProvider = panProvider,
-            backgroundColor = backgroundColor,
-            webtoonMaxWidth = webtoonMaxWidth,
-            webtoonSidePadding = webtoonSidePadding,
-            pageSizes = pageSizes,
+        -> ReaderLoadingPanel(
+            message = strings.readerLoadingChapter,
+            cancelText = strings.dialogCancel,
+            onCancel = onCancelLoading,
             modifier = Modifier.fillMaxSize(),
-            onBoundaryScroll = onBoundaryScroll,
-            pageContent = pageContent,
         )
+        ReaderLoadState.Ready -> Unit
         is ReaderLoadState.Failed -> ReaderErrorPanel(
             message = strings.readerErrorMessage(load.error),
             error = load.error,
@@ -97,6 +177,27 @@ internal fun ReaderBody(
         )
         ReaderLoadState.Closed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(strings.readerClosed, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ReaderLoadingPanel(
+    message: String,
+    cancelText: String,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Text(message, modifier = Modifier.padding(top = 12.dp).testTag("reader-loading"))
+            FilledTonalButton(
+                onClick = onCancel,
+                modifier = Modifier.padding(top = 16.dp).testTag("reader-loading-cancel"),
+            ) {
+                Text(cancelText)
+            }
         }
     }
 }

@@ -160,10 +160,8 @@ fun ReaderScreen(
     val (textTracker, textInputFocused) = rememberScopedTextInputTracker()
     val customCoverManager = LocalCustomCoverManager.current
     val holder = remember(
-        session, settingsStore, readerSettingsOverride, onSaveMangaOverride, bookmarkStore, pageImageStore,
-        pageActionHandler, customCoverManager, strings, scope, keyBindingStore, doubleTapZoom, hasPreviousChapter,
-        hasNextChapter, chapterCatalog, previousChapter, nextChapter, currentChapter, currentChapterDownloaded,
-        chapterTitle,
+        session, settingsStore, readerSettingsOverride, bookmarkStore, pageImageStore,
+        pageActionHandler, customCoverManager, strings, scope, keyBindingStore, doubleTapZoom,
     ) {
         ReaderScreenState(
             session = session,
@@ -202,6 +200,27 @@ fun ReaderScreen(
     }
     LaunchedEffect(knownPageSizes) {
         holder.knownPageSizes = knownPageSizes
+    }
+    androidx.compose.runtime.SideEffect {
+        holder.chapterTitle = chapterTitle
+        holder.chapterBookmarked = chapterBookmarked
+        holder.pageActionTargetProvider = pageActionTargetProvider
+        holder.chapterCatalog = chapterCatalog
+        holder.previousChapter = previousChapter
+        holder.nextChapter = nextChapter
+        holder.currentChapter = currentChapter
+        holder.currentChapterDownloaded = currentChapterDownloaded
+        holder.hasPreviousChapter = hasPreviousChapter
+        holder.hasNextChapter = hasNextChapter
+        holder.onBack = onBack
+        holder.onFullscreen = onFullscreen
+        holder.onBorderless = onBorderless
+        holder.onEscape = onEscape
+        holder.onPreviousChapter = onPreviousChapter
+        holder.onNextChapter = onNextChapter
+        holder.onChapterSelected = onChapterSelected
+        holder.onChapterBookmarkChanged = onChapterBookmarkChanged
+        holder.onSaveMangaOverride = onSaveMangaOverride
     }
     holder.ReaderScreenEffects(state, initialTransitionDirection, foreground, chapterBookmarked)
     ReaderScreenContent(

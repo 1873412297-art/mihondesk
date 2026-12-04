@@ -19,9 +19,11 @@ internal fun reduceReaderOverlayVisibility(
     state: ReaderOverlayVisibilityState,
     event: ReaderOverlayEvent,
 ): ReaderOverlayVisibilityState = when (event) {
-    ReaderOverlayEvent.PointerAtEdge,
-    ReaderOverlayEvent.ReadingInput,
-    -> state.copy(chromeVisible = true, cursorVisible = true)
+    ReaderOverlayEvent.PointerAtEdge -> state.copy(chromeVisible = true, cursorVisible = true)
+
+    // Keyboard/page-turn input must not reveal hidden chrome; when chrome is already visible
+    // it keeps the pointer visible and resets the idle timer via chromeHideRequests.
+    ReaderOverlayEvent.ReadingInput -> if (state.chromeVisible) state.copy(cursorVisible = true) else state
 
     ReaderOverlayEvent.PointerMoved -> state.copy(cursorVisible = true)
 

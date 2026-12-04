@@ -214,7 +214,7 @@ class ReaderScreenTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
 
         onNodeWithTag("reader-center-region").performClick()
-        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeBy(400)
         waitForIdle()
         onNodeWithTag("reader-chrome")
             .assert(SemanticsMatcher.expectValue(ReaderChromeVisibleKey, true))
