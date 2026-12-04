@@ -90,6 +90,7 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val gdriveTitle = "Google Drive Sync"
     override val gdriveDescription = "Syncs library and progress via a private app-only folder in Google Drive."
     override val gdriveSignIn = "Sign in with Google"
+    override val gdriveDownloadCompanion = "Download phone companion app"
     override val gdriveSigningIn = "Waiting for browser sign-in…"
     override val gdriveSignOut = "Sign out"
     override val gdriveStatusSignedIn = "Connected to Google Drive"

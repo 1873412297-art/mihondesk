@@ -88,6 +88,7 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
     override val gdriveTitle = "Google Drive 同步"
     override val gdriveDescription = "通过 Google Drive 中的私有应用文件夹同步书架、分类和阅读进度，该文件夹仅本应用可见。"
     override val gdriveSignIn = "使用 Google 登录"
+    override val gdriveDownloadCompanion = "下载手机端伴侣应用"
     override val gdriveSigningIn = "正在等待浏览器登录…"
     override val gdriveSignOut = "退出登录"
     override val gdriveStatusSignedIn = "已连接 Google Drive"

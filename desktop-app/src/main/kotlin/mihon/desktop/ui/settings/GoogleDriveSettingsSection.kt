@@ -2,6 +2,8 @@ package mihon.desktop.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,13 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.locale
 import mihon.desktop.sync.gdrive.GoogleDriveBusy
 import mihon.desktop.sync.gdrive.GoogleDriveError
 import mihon.desktop.sync.gdrive.GoogleDriveSyncService
+import java.awt.Desktop
+import java.net.URI
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -97,47 +104,15 @@ internal fun GoogleDriveSyncCard(service: GoogleDriveSyncService) {
                     modifier = Modifier.testTag("gdrive-last-sync"),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.signedIn) {
-                    Button(
-                        onClick = { scope.launch { runGoogleDriveAction("syncNow") { service.syncNow() } } },
-                        enabled = !busy,
-                        modifier = Modifier.testTag("gdrive-sync-now"),
-                    ) {
-                        Text(
-                            if (state.busy ==
-                                GoogleDriveBusy.SYNCING
-                            ) {
-                                strings.gdriveSyncing
-                            } else {
-                                strings.gdriveSyncNow
-                            },
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { scope.launch { runGoogleDriveAction("signOut") { service.signOut() } } },
-                        enabled = !busy,
-                        modifier = Modifier.testTag("gdrive-sign-out"),
-                    ) { Text(strings.gdriveSignOut) }
-                } else {
-                    Button(
-                        onClick = { scope.launch { runGoogleDriveAction("signIn") { service.signIn() } } },
-                        enabled = !busy && state.configured,
-                        modifier = Modifier.testTag("gdrive-sign-in"),
-                    ) {
-                        Text(
-                            if (state.busy ==
-                                GoogleDriveBusy.SIGNING_IN
-                            ) {
-                                strings.gdriveSigningIn
-                            } else {
-                                strings.gdriveSignIn
-                            },
-                        )
-                    }
-                }
-                if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            }
+            GoogleDriveActionsRow(
+                service = service,
+                signedIn = state.signedIn,
+                configured = state.configured,
+                busy = busy,
+                busyKind = state.busy,
+                strings = strings,
+                onAction = { name, action -> scope.launch { runGoogleDriveAction(name, action) } },
+            )
             state.error?.let { err ->
                 Text(
                     gdriveErrorText(strings, err),
@@ -155,3 +130,57 @@ private suspend fun runGoogleDriveAction(name: String, action: suspend () -> Uni
     mihon.desktop.logging.runSuspendCatching { action() }
         .onFailure { mihon.desktop.logging.DesktopLogger.warn("GoogleDrive", "Google Drive $name failed", it) }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GoogleDriveActionsRow(
+    service: GoogleDriveSyncService,
+    signedIn: Boolean,
+    configured: Boolean,
+    busy: Boolean,
+    busyKind: GoogleDriveBusy,
+    strings: DesktopStrings,
+    onAction: (String, suspend () -> Unit) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (signedIn) {
+            val syncLabel = if (busyKind == GoogleDriveBusy.SYNCING) strings.gdriveSyncing else strings.gdriveSyncNow
+            Button(
+                onClick = { onAction("syncNow") { service.syncNow() } },
+                enabled = !busy,
+                modifier = Modifier.testTag("gdrive-sync-now"),
+            ) { Text(syncLabel) }
+            OutlinedButton(
+                onClick = { onAction("signOut") { service.signOut() } },
+                enabled = !busy,
+                modifier = Modifier.testTag("gdrive-sign-out"),
+            ) { Text(strings.gdriveSignOut) }
+        } else {
+            val signInLabel = if (busyKind == GoogleDriveBusy.SIGNING_IN) {
+                strings.gdriveSigningIn
+            } else {
+                strings.gdriveSignIn
+            }
+            Button(
+                onClick = { onAction("signIn") { service.signIn() } },
+                enabled = !busy && configured,
+                modifier = Modifier.testTag("gdrive-sign-in"),
+            ) { Text(signInLabel) }
+        }
+        TextButton(
+            onClick = {
+                onAction("openCompanionDownload") {
+                    withContext(Dispatchers.IO) { Desktop.getDesktop().browse(URI(COMPANION_DOWNLOAD_URL)) }
+                }
+            },
+            modifier = Modifier.testTag("gdrive-download-companion"),
+        ) { Text(strings.gdriveDownloadCompanion) }
+        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+    }
+}
+
+internal const val COMPANION_DOWNLOAD_URL =
+    "https://github.com/1873412297-art/mihondesk/releases/latest"

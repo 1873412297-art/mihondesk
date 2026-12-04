@@ -83,6 +83,7 @@ interface SettingsStrings {
     val gdriveTitle: String
     val gdriveDescription: String
     val gdriveSignIn: String
+    val gdriveDownloadCompanion: String
     val gdriveSigningIn: String
     val gdriveSignOut: String
     val gdriveStatusSignedIn: String
