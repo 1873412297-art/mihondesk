@@ -149,7 +149,7 @@ fun ReaderScreen(
         )
     },
     pageImageStore: ReaderPageImageStore? = null,
-    predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)? = null,
+    predecodePageFrame: (suspend (PageId, Boolean) -> PredecodedPageFrame?)? = null,
     pageContent: ReaderPageContent = { _, pageIndex, contentModifier ->
         ReaderPagePlaceholder(pageIndex, contentModifier)
     },

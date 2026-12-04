@@ -32,6 +32,8 @@ import mihon.desktop.reader.DesktopReaderSettingsStore
 import mihon.desktop.reader.ReaderChapterBookmarkStore
 import mihon.desktop.ui.library.toMangaRecord
 import mihon.desktop.ui.reader.DecodedReaderPage
+import mihon.desktop.ui.reader.PageSize
+import mihon.desktop.ui.reader.PredecodedPageFrame
 import mihon.desktop.ui.reader.ReaderChapterTransitionChapter
 import mihon.desktop.ui.reader.ReaderScreen
 import mihon.desktop.ui.shortcut.DesktopKeyBindingStore
@@ -131,7 +133,11 @@ internal fun ReaderDestination(
             DecodedReaderPage(content = activeHandle.content, page = page, modifier = modifier)
         },
         predecodePageFrame = { pageId, cropBorders ->
-            activeHandle.content.loadFrame(pageId, frameIndex = 0, cropBorders = cropBorders).tile
+            val frame = activeHandle.content.loadFrame(pageId, frameIndex = 0, cropBorders = cropBorders)
+            PredecodedPageFrame(
+                lease = frame.tile,
+                size = PageSize(frame.metadata.width, frame.metadata.height),
+            )
         },
     )
 }

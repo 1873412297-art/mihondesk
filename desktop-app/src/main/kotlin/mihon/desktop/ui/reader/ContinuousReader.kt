@@ -62,28 +62,6 @@ internal fun ContinuousReader(
     panProvider: () -> ReaderPan = { state.pan },
     onBoundaryScroll: (ReaderChapterTransitionDirection) -> Unit = {},
 ) {
-    val initialAnchor = state.viewportAnchor
-    val listState = key(state.chapterId) {
-        rememberLazyListState(
-            initialFirstVisibleItemIndex = initialAnchor.pageIndex.coerceIn(state.pages.indices),
-            initialFirstVisibleItemScrollOffset = initialAnchor.offsetPixels,
-        )
-    }
-    // Initial composition already restores the current anchor. Only subsequent explicit navigation
-    // requests move the list; delayed viewport echoes must never cancel a user's scroll or fling.
-    var handledRequest by remember(listState) { mutableStateOf(state.navigationRequest) }
-    LaunchedEffect(listState, state.navigationRequest) {
-        val request = state.navigationRequest
-        if (request != handledRequest) {
-            handledRequest = request
-            if (request != null) {
-                listState.scrollToItem(
-                    request.position.pageIndex.coerceIn(state.pages.indices),
-                    request.position.offsetPixels,
-                )
-            }
-        }
-    }
     val gap = if (state.mode == ReadingMode.WEBTOON) 0.dp else ReaderLayout.DEFAULT_CONTINUOUS_GAP_PIXELS.dp
     val scaleMode = if (state.mode == ReadingMode.WEBTOON) ScaleMode.FIT_WIDTH else state.scaleMode
 
@@ -106,6 +84,35 @@ internal fun ContinuousReader(
             contentWidth.roundToPx().coerceAtLeast(1),
             viewportHeight.roundToPx().coerceAtLeast(1),
         )
+    }
+    val gapPixels = with(density) { gap.roundToPx() }
+    val initialAnchor = resolveContinuousInitialAnchor(
+        state = state,
+        viewport = viewport,
+        scaleMode = scaleMode,
+        gapPixels = gapPixels,
+        pageSizes = pageSizes,
+    )
+    val listState = key(state.chapterId) {
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = initialAnchor.pageIndex.coerceIn(state.pages.indices),
+            initialFirstVisibleItemScrollOffset = initialAnchor.offsetPixels,
+        )
+    }
+    // Initial composition already restores the current anchor. Only subsequent explicit navigation
+    // requests move the list; delayed viewport echoes must never cancel a user's scroll or fling.
+    var handledRequest by remember(listState) { mutableStateOf(state.navigationRequest) }
+    LaunchedEffect(listState, state.navigationRequest) {
+        val request = state.navigationRequest
+        if (request != handledRequest) {
+            handledRequest = request
+            if (request != null) {
+                listState.scrollToItem(
+                    request.position.pageIndex.coerceIn(state.pages.indices),
+                    request.position.offsetPixels,
+                )
+            }
+        }
     }
 
     LaunchedEffect(listState, state.chapterId, state.pages.size) {
@@ -287,4 +294,36 @@ private fun continuousBoundaryNestedScroll(
         }
         return Offset.Zero
     }
+}
+
+internal fun resolveContinuousInitialAnchor(
+    state: ReaderState,
+    viewport: ReaderViewport,
+    scaleMode: ScaleMode,
+    gapPixels: Int,
+    pageSizes: Map<PageId, PageSize>,
+): ReaderPosition {
+    val anchor = state.viewportAnchor
+    if (anchor.pageIndex != state.pages.lastIndex || anchor.offsetPixels != 0 || state.pages.size <= 1) {
+        return anchor
+    }
+    var accumulated = 0
+    for (index in state.pages.lastIndex downTo 0) {
+        val page = state.pages[index].withIntrinsicSize(pageSizes[state.pages[index].id])
+        val itemHeight = calculatePageTransform(
+            page = page,
+            viewport = viewport,
+            scaleMode = scaleMode,
+            zoom = state.zoom,
+            requestedPan = state.pan,
+        ).heightPixels
+        accumulated += itemHeight + if (index < state.pages.lastIndex) gapPixels else 0
+        if (accumulated >= viewport.height) {
+            return ReaderPosition(
+                pageIndex = index,
+                offsetPixels = (accumulated - viewport.height).coerceAtLeast(0),
+            )
+        }
+    }
+    return ReaderPosition(0, 0)
 }

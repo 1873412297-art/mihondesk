@@ -67,6 +67,7 @@ internal fun ReaderBody(
     if (displayState != null) {
         ReaderActiveBody(
             displayState = displayState,
+            currentSessionChapterId = { session.state.value.chapterId },
             showDelayedLoading = showDelayedLoading,
             transitionDirection = transitionDirection,
             transitionZIndex = transitionZIndex,
@@ -101,6 +102,7 @@ private fun resolveDisplayReaderState(state: ReaderState, lastReadyState: Reader
 @Composable
 private fun ReaderActiveBody(
     displayState: ReaderState,
+    currentSessionChapterId: () -> Long?,
     showDelayedLoading: Boolean,
     transitionDirection: ReaderChapterTransitionDirection,
     transitionZIndex: Float,
@@ -127,7 +129,9 @@ private fun ReaderActiveBody(
         ) { chapterState ->
             ReaderCanvas(
                 state = chapterState,
-                onAction = onAction,
+                onAction = { action ->
+                    if (chapterState.chapterId == currentSessionChapterId()) onAction(action)
+                },
                 panProvider = panProvider,
                 backgroundColor = backgroundColor,
                 webtoonMaxWidth = webtoonMaxWidth,

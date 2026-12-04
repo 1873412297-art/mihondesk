@@ -222,7 +222,7 @@ class ReaderChromeAndTransitionPolishTest {
         val session = TestReaderSession(
             testReaderState(chapterId = 1L, pageCount = 4, selectedIndex = 0),
         )
-        val predecodeGate = CompletableDeferred<AutoCloseable?>()
+        val predecodeGate = CompletableDeferred<PredecodedPageFrame?>()
         var predecodedPage: PageId? = null
         var leaseClosed = false
         setReader(
@@ -256,7 +256,7 @@ class ReaderChromeAndTransitionPolishTest {
         onNodeWithTag("page-2-page-0.png").assertDoesNotExist()
         onNodeWithTag("reader-loading").assertDoesNotExist()
 
-        predecodeGate.complete(AutoCloseable { leaseClosed = true })
+        predecodeGate.complete(PredecodedPageFrame(AutoCloseable { leaseClosed = true }, PageSize(600, 900)))
         mainClock.advanceTimeBy(300)
         waitForIdle()
 
@@ -323,7 +323,7 @@ class ReaderChromeAndTransitionPolishTest {
         chapterTitle: String,
         hasNextChapter: Boolean = false,
         onNextChapter: () -> Unit = {},
-        predecodePageFrame: (suspend (PageId, Boolean) -> AutoCloseable?)? = null,
+        predecodePageFrame: (suspend (PageId, Boolean) -> PredecodedPageFrame?)? = null,
         pageContent: ReaderPageContent = { _, pageIndex, contentModifier ->
             ReaderPagePlaceholder(pageIndex, contentModifier)
         },

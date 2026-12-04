@@ -33,7 +33,7 @@ internal fun chapterSwitchTransition(
     )
     val enterSign = chapterSlideDirectionSign(mode, direction)
     val enter = if (mode == ReadingMode.WEBTOON || mode == ReadingMode.VERTICAL) {
-        fadeIn(fadeSpec) + slideInVertically(spec) { enterSign * (it / 8) }
+        fadeIn(fadeSpec) + slideInVertically(spec) { enterSign * (it / 16) }
     } else {
         fadeIn(fadeSpec) + slideInHorizontally(spec) { enterSign * (it / 6) }
     }
