@@ -13,11 +13,17 @@ class BrokeredHttpClient(
     private val sessionProvider: () -> IpcSession?,
 ) {
     companion object {
-        internal fun materialize(
+        internal const val BROKER_HTTP_TIMEOUT_MILLIS = 120_000L
+
+        internal fun readBodyBytes(
             response: BrokerHttpResponse,
             directory: java.io.File = java.io.File("broker-responses"),
-        ): BrokerHttpResponse {
-            val name = response.bodyFileName ?: return response
+        ): ByteArray {
+            val name = response.bodyFileName
+            if (name == null) {
+                return response.bodyBase64?.let { java.util.Base64.getDecoder().decode(it) }
+                    ?: response.body.orEmpty().toByteArray()
+            }
             if (!Regex(
                     "broker-[0-9a-fA-F-]{36}\\.bin",
                 ).matches(name)
@@ -41,13 +47,22 @@ class BrokeredHttpClient(
                     it.readNBytes(64 * 1024 * 1024 + 1)
                 }
                 if (bytes.size > 64 * 1024 * 1024) throw IpcException("Broker response exceeds limit")
-                return response.copy(
-                    bodyBase64 = java.util.Base64.getEncoder().encodeToString(bytes),
-                    bodyFileName = null,
-                )
+                return bytes
             } finally {
                 java.nio.file.Files.deleteIfExists(path)
             }
+        }
+
+        internal fun materialize(
+            response: BrokerHttpResponse,
+            directory: java.io.File = java.io.File("broker-responses"),
+        ): BrokerHttpResponse {
+            if (response.bodyFileName == null) return response
+            val bytes = readBodyBytes(response, directory)
+            return response.copy(
+                bodyBase64 = java.util.Base64.getEncoder().encodeToString(bytes),
+                bodyFileName = null,
+            )
         }
     }
     private val json = Json { ignoreUnknownKeys = true }
@@ -61,6 +76,10 @@ class BrokeredHttpClient(
     }
 
     suspend fun execute(request: BrokerHttpRequest): BrokerHttpResponse {
+        return materialize(executeRaw(request))
+    }
+
+    internal suspend fun executeRaw(request: BrokerHttpRequest): BrokerHttpResponse {
         val session = sessionProvider() ?: throw IpcException("IPC session is not active")
         val payload = json.encodeToString(
             request.copy(
@@ -77,12 +96,20 @@ class BrokeredHttpClient(
                 },
             ),
         )
-        val resJson = session.sendCallback(IpcCallbacks.BROKER_HTTP, payload)
+        val resJson = session.sendCallback(
+            IpcCallbacks.BROKER_HTTP,
+            payload,
+            timeoutMillis = BROKER_HTTP_TIMEOUT_MILLIS,
+        )
         val response = json.decodeFromString<BrokerHttpResponse>(resJson)
         if (response.error != null) {
-            throw IpcException("Brokered HTTP request failed: ${response.error}")
+            val host = runCatching { java.net.URI(request.url).host.orEmpty() }.getOrDefault("")
+            val failure = response.failureKind?.let { kind ->
+                mihon.extension.ipc.NetworkFailure(kind, response.statusCode, host)
+            }
+            throw IpcException("Brokered HTTP request failed: ${response.error}", networkFailure = failure)
         }
-        return materialize(response)
+        return response
     }
 
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String {

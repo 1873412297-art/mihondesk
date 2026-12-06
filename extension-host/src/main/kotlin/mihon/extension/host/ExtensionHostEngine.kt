@@ -64,6 +64,7 @@ class ExtensionHostEngine(
 
     internal val activeSourceJobs = mutableMapOf<String, MutableSet<kotlinx.coroutines.Job>>()
     internal val sourceContexts = ConcurrentHashMap<Long, ExtensionExecutionContext.Identity>()
+    internal val imagePipelineSemaphore = kotlinx.coroutines.sync.Semaphore(permits = 3)
     internal val closed = java.util.concurrent.atomic.AtomicBoolean()
     internal val preferenceContext: android.content.Context
         get() = ExtensionExecutionContext.currentApplication()

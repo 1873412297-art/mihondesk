@@ -201,7 +201,7 @@ class BrokerTransport(
                     result.headers.forEach { (name, value) -> add(name, value) }
                 }
             }.build()
-            val bytes = result.bodyBase64?.let { Base64.getDecoder().decode(it) } ?: result.body.orEmpty().toByteArray()
+            val bytes = BrokeredHttpClient.readBodyBytes(result)
             val responseRequest = request.newBuilder().apply {
                 result.finalUrl?.let(::url)
                 tag(

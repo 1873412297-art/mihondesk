@@ -59,6 +59,7 @@ open class WindowsExtensionProcessManager(
     internal val customCommand: List<String>? = null,
     internal val memoryLimitBytes: Long = 1024L * 1024L * 1024L,
     internal val onBrokerHttp: (suspend (BrokerHttpRequest) -> BrokerHttpResponse)? = null,
+    internal val onBrokerHttpSpilled: (suspend (BrokerHttpRequest, File) -> BrokerHttpResponse)? = null,
     internal val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + Job()),
     internal val sourceSessionFile: File? = null,
     internal val networkHelper: DesktopNetworkHelper? = null,
@@ -168,14 +169,25 @@ open class WindowsExtensionProcessManager(
                 packageHosts.entries.map { (pkg, child) -> Triple(pkg, child, packageFiles[pkg]) }
             }
             return hostsSnapshot.flatMap { (pkg, child, file) ->
-                val current = child.getSources()
-                val sources = if (current.isNotEmpty()) {
-                    current
-                } else {
-                    file?.let { child.loadExtension(it) }.orEmpty()
+                val sources = try {
+                    val current = child.getSources()
+                    if (current.isNotEmpty()) {
+                        current
+                    } else {
+                        file?.let { child.loadExtension(it) }.orEmpty()
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    mihon.desktop.logging.DesktopLogger.warn(
+                        "ExtensionHost",
+                        "Failed to query sources from isolated host for $pkg: ${error.message}",
+                        error,
+                    )
+                    emptyList()
                 }
                 routingMutex.withLock {
-                    if (packageHosts[pkg] === child) {
+                    if (packageHosts[pkg] === child && sources.isNotEmpty()) {
                         registerRoutes(child, sources)
                     }
                 }

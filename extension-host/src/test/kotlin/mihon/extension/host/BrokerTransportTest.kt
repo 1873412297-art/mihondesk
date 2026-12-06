@@ -110,6 +110,24 @@ class BrokerTransportTest {
         }
     }
 
+    @Test fun `readBodyBytes reads spilled binary directly without base64 and deletes file`() {
+        val directory = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val name = "broker-${java.util.UUID.randomUUID()}.bin"
+            val file = java.io.File(directory, name)
+            val payload = byteArrayOf(10, 20, -5, 42)
+            file.writeBytes(payload)
+            val bytes = BrokeredHttpClient.readBodyBytes(BrokerHttpResponse(200, bodyFileName = name), directory)
+            assertArrayEquals(payload, bytes)
+            assertFalse(file.exists())
+            assertThrows(mihon.extension.ipc.IpcException::class.java) {
+                BrokeredHttpClient.readBodyBytes(BrokerHttpResponse(200, bodyFileName = "../secret"), directory)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun `image transforming interceptor sees binary and close reaches body`() {
         var closed = false
         val bridge =

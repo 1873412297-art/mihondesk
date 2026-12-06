@@ -40,6 +40,7 @@ class IpcSession(
     private val sessionJob = SupervisorJob(scope.coroutineContext[Job])
     private val sessionScope = CoroutineScope(scope.coroutineContext + sessionJob)
     private val closed = AtomicBoolean()
+    val isClosed: Boolean get() = closed.get()
     private val nextRequestId = AtomicLong(1L)
     private val writeMutex = Mutex()
     private val pendingResponses = ConcurrentHashMap<Long, CompletableDeferred<IpcResponse>>()
@@ -109,8 +110,12 @@ class IpcSession(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // Broken pipes and invalid frames terminate this session and its work.
+            if (!closed.get()) {
+                val detail = error.message ?: error::class.java.simpleName
+                System.err.println("IPC reader loop terminated unexpectedly: $detail")
+            }
         } finally {
             terminate()
         }

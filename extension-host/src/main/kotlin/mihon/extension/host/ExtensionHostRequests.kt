@@ -3,6 +3,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -144,7 +145,7 @@ internal suspend fun ExtensionHostEngine.handleBoundRequest(
                 IpcResponse(request.requestId, success = true, payloadJson = json.encodeToString(pages))
             }
 
-            IpcCommands.GET_IMAGE -> {
+            IpcCommands.GET_IMAGE -> imagePipelineSemaphore.withPermit {
                 val payload = decodePayload<ImagePayload>(request, payloadElement)
                 val source = getCatalogueSource(payload.sourceId)
                 val image = if (source is WindowsImageSource) {

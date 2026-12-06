@@ -56,6 +56,7 @@ open class OnlineChapterSource(
     )
 
     internal var cachedPages: List<Page>? = null
+    private val pagesMutex = Mutex()
     suspend fun invalidate(pageId: PageId) = withContext(Dispatchers.IO) {
         require(pageId.chapterId == asset.chapterId.toString())
         val index = pageIndex(pageId) ?: throw ReaderFailure.PageNotFound(pageId.entryName)
@@ -68,17 +69,23 @@ open class OnlineChapterSource(
         checkOpenAndCancellation()
         // Warmup and the chapter that actually opens are different source instances, and the
         // page list is the call that waits on the site. Keep it so the handoff does not fetch again.
-        val key = OnlinePageListCache.pageListKey(asset.mangaId, sourceId, chapter.url)
-        val list = (
-            cachedPages ?: pageListCache.get(key) ?: sourceManager.getPageList(sourceId, chapter).also { fetched ->
-                pageListCache.remember(key, fetched)
+        pagesMutex.withLock {
+            if (cachedPages == null || entries.isEmpty()) {
+                val list = cachedPages ?: run {
+                    val key = OnlinePageListCache.pageListKey(asset.mangaId, sourceId, chapter.url)
+                    (
+                        pageListCache.get(key) ?: sourceManager.getPageList(sourceId, chapter).also { fetched ->
+                            pageListCache.remember(key, fetched)
+                        }
+                        ).mapIndexed { index, page -> page.copy(index = index) }
+                }.also { cachedPages = it }
+                entries = list.map { page ->
+                    val extension = page.imageUrl.orEmpty().substringBefore('?').substringAfterLast('.', "img")
+                        .lowercase().takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "img"
+                    val name = "page_%04d.%s".format(page.index, extension)
+                    SourceEntry(name, name, 0L)
+                }
             }
-            ).mapIndexed { index, page -> page.copy(index = index) }.also { cachedPages = it }
-        entries = list.map { page ->
-            val extension = page.imageUrl.orEmpty().substringBefore('?').substringAfterLast('.', "img")
-                .lowercase().takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "img"
-            val name = "page_%04d.%s".format(page.index, extension)
-            SourceEntry(name, name, 0L)
         }
 
         entries.map { entry ->
@@ -130,16 +137,24 @@ open class OnlineChapterSource(
             }
             validateImageResponse(bytes)
             try {
-                cachedFile.parentFile?.mkdirs()
-                val temporary = java.nio.file.Files.createTempFile(cacheDir.toPath(), "page-", ".tmp")
+                val parent = cachedFile.parentFile?.apply { mkdirs() } ?: cacheDir
+                val temporary = java.nio.file.Files.createTempFile(parent.toPath(), "page-", ".tmp")
                 try {
                     java.nio.file.Files.write(temporary, bytes)
-                    java.nio.file.Files.move(
-                        temporary,
-                        cachedFile.toPath(),
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
+                    try {
+                        java.nio.file.Files.move(
+                            temporary,
+                            cachedFile.toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    } catch (_: Exception) {
+                        java.nio.file.Files.move(
+                            temporary,
+                            cachedFile.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }
                 } finally {
                     java.nio.file.Files.deleteIfExists(temporary)
                 }
@@ -152,8 +167,6 @@ open class OnlineChapterSource(
             }
             bytes
         }
-
-        validateImageResponse(imageBytes)
 
         boundedInput(ByteArrayInputStream(imageBytes), imageBytes.size.toLong())
     }

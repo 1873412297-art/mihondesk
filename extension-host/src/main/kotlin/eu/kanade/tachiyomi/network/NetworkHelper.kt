@@ -32,7 +32,7 @@ open class NetworkHelper(
                         cookieJar(CookieJar.NO_COOKIES)
                         interceptors().add(
                             0,
-                            mihon.extension.host.BrokerTransport(identity.first, identity.second, broker::execute),
+                            mihon.extension.host.BrokerTransport(identity.first, identity.second, broker::executeRaw),
                         )
                     }.build()
                 }

@@ -68,7 +68,7 @@ fun WindowsExtensionProcessManager.readStderrTail(file: File, maxBytes: Int = 16
 }
 
 suspend fun WindowsExtensionProcessManager.ensureRunningSession(): IpcSession {
-    if (state != HostProcessState.RUNNING) {
+    if (state != HostProcessState.RUNNING || process?.isAlive != true || session?.isClosed != false) {
         start()
     }
     return ensureRunning()
@@ -80,7 +80,12 @@ fun WindowsExtensionProcessManager.ensureRunning(): IpcSession {
         state = HostProcessState.CRASHED
         throw IpcException("Extension host process is dead (exitCode=${proc.exitValue()})")
     }
-    return session ?: throw IpcException("Extension host is not running (state=$state)")
+    val activeSession = session
+    if (activeSession?.isClosed == true) {
+        state = HostProcessState.CRASHED
+        throw IpcException("IPC connection terminated")
+    }
+    return activeSession ?: throw IpcException("Extension host is not running (state=$state)")
 }
 
 suspend fun WindowsExtensionProcessManager.ping(): Boolean {
@@ -102,8 +107,15 @@ suspend fun WindowsExtensionProcessManager.loadExtensionInternal(
             ?: mihon.extension.validator.ExtensionPackageValidator.validatePackage(packageFile)
         return routingMutex.withLock {
             packageHosts[manifest.id]?.let { existing ->
-                val current = existing.getSources()
-                val sources = if (current.isNotEmpty()) current else existing.loadExtension(packageFile, manifest)
+                val alive = existing.state == HostProcessState.RUNNING &&
+                    existing.process?.isAlive == true &&
+                    existing.session?.isClosed == false
+                val sources = if (alive) {
+                    val current = existing.getSources()
+                    if (current.isNotEmpty()) current else existing.loadExtension(packageFile, manifest)
+                } else {
+                    existing.loadExtension(packageFile, manifest)
+                }
                 registerRoutes(existing, sources)
                 return@withLock sources
             }
@@ -114,6 +126,7 @@ suspend fun WindowsExtensionProcessManager.loadExtensionInternal(
                 customCommand = customCommand,
                 memoryLimitBytes = memoryLimitBytes,
                 onBrokerHttp = onBrokerHttp,
+                onBrokerHttpSpilled = onBrokerHttpSpilled,
                 sourceSessionFile = sourceSessionFile,
                 networkHelper = networkHelper,
                 onWebView = onWebView,
@@ -317,7 +330,7 @@ fun WindowsExtensionProcessManager.buildDefaultCommand(): List<String> {
     return listOf(
         javaBin,
         "-Xms16m",
-        "-Xmx128m",
+        "-Xmx512m",
         "-XX:ReservedCodeCacheSize=32m",
         "-XX:MaxMetaspaceSize=64m",
         "-XX:+UseSerialGC",

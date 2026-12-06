@@ -115,6 +115,9 @@ object DesktopRuntimeFactory {
                 sourceSessionFile = directories.root.resolve("cookies.json").toFile(),
                 networkHelper = networkHelper,
                 onBrokerHttp = { request -> networkHelper.executeBrokeredRequest(request) },
+                onBrokerHttpSpilled = { request, spillDir ->
+                    networkHelper.executeBrokeredRequestToSpill(request, spillDir)
+                },
                 onWebView = webViews::handleExtensionRequest,
                 scope = appScope,
             )

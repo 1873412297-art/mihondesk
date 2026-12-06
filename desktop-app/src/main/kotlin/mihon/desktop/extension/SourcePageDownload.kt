@@ -4,6 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import mihon.extension.ipc.BrokerHttpRequest
+import mihon.extension.ipc.IpcException
+import mihon.extension.ipc.NetworkFailureKind
 import mihon.extension.ipc.RequestPriority
 import mihon.extension.source.model.Page
 import mihon.reader.image.ImageFormatDetector
@@ -53,16 +55,56 @@ suspend fun downloadSourcePage(
         } catch (error: Exception) {
             failure = error
             // Parsing and compatibility errors are deterministic; only retry network failures.
-            val message = error.message.orEmpty()
-            val retryable = if (error is SourceHttpException) {
-                error.code == 408 || error.code == 429 || error.code in 500..599
-            } else {
-                (error is IOException && error !is mihon.reader.source.ReaderFailure) ||
-                    Regex("HTTP(?: error)? (408|429|5[0-9]{2})").containsMatchIn(message)
-            }
-            if (!retryable || attempt == 3) throw error
+            if (!isRetryablePageError(error) || attempt == 3) throw error
             delay((error as? SourceHttpException)?.retryAfterMillis ?: (2_000L shl attempt))
         }
     }
     throw requireNotNull(failure)
+}
+
+private val RETRYABLE_IPC_KINDS = setOf(
+    NetworkFailureKind.TIMEOUT,
+    NetworkFailureKind.CONNECTION,
+    NetworkFailureKind.TLS,
+    NetworkFailureKind.RATE_LIMITED,
+)
+
+private val NON_RETRYABLE_IPC_KINDS = setOf(
+    NetworkFailureKind.DOMAIN_DENIED,
+    NetworkFailureKind.INVALID_REQUEST,
+    NetworkFailureKind.AUTHENTICATION_REQUIRED,
+    NetworkFailureKind.WEB_VERIFICATION,
+    NetworkFailureKind.SITE_BLOCKED,
+)
+
+private val TRANSIENT_HTTP_REGEX = Regex("HTTP(?: error)? (408|429|5[0-9]{2})", RegexOption.IGNORE_CASE)
+
+private val TRANSIENT_IPC_MESSAGES = listOf(
+    "timed out",
+    "Brokered HTTP request failed: TLS",
+    "Brokered HTTP request failed: TIMEOUT",
+    "Brokered HTTP request failed: CONNECTION",
+    "IPC connection terminated",
+    "SocketTimeoutException",
+    "EOFException",
+    "Connection reset",
+)
+
+internal fun isRetryablePageError(error: Exception): Boolean = when (error) {
+    is SourceHttpException -> error.code == 408 || error.code == 429 || error.code in 500..599
+    is IpcException -> {
+        val kind = error.networkFailure?.kind
+        when {
+            kind in NON_RETRYABLE_IPC_KINDS -> false
+            kind in RETRYABLE_IPC_KINDS -> true
+            error.isTimeout || error.errorKind == "Timeout" -> true
+            else -> {
+                val msg = error.message.orEmpty()
+                TRANSIENT_HTTP_REGEX.containsMatchIn(msg) ||
+                    TRANSIENT_IPC_MESSAGES.any { msg.contains(it, ignoreCase = true) }
+            }
+        }
+    }
+    is IOException -> error !is mihon.reader.source.ReaderFailure
+    else -> TRANSIENT_HTTP_REGEX.containsMatchIn(error.message.orEmpty())
 }

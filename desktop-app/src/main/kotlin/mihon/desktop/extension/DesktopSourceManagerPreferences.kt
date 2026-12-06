@@ -210,7 +210,7 @@ internal suspend fun <T> DesktopSourceManager.withLoadedExtensionSource(
     return try {
         operation(proc)
     } catch (error: IpcException) {
-        if (!error.isMissingSource(sourceId)) throw error
+        if (!error.isMissingSource(sourceId) && !error.isHostTerminated()) throw error
         val targetExt = installer?.getInstalledExtensions()
             ?.firstOrNull { extension -> extension.manifest.sources.any { it.id == sourceId } }
         if (targetExt == null && installer != null) throw SourceExtensionNotInstalledException(sourceId)
@@ -246,6 +246,13 @@ internal suspend fun <T> DesktopSourceManager.withLoadedExtensionSource(
 internal fun IpcException.isMissingSource(sourceId: Long): Boolean =
     message?.contains("Source with ID $sourceId not found", ignoreCase = true) == true ||
         message == "No isolated host registered for source $sourceId"
+
+internal fun IpcException.isHostTerminated(): Boolean {
+    val msg = message ?: return false
+    return msg.contains("IPC connection terminated", ignoreCase = true) ||
+        msg.contains("Extension host process is dead", ignoreCase = true) ||
+        msg.contains("Extension host is not running", ignoreCase = true)
+}
 
 internal fun DesktopSourceManager.fallbackSourcePreferenceDefinitions(
     sourceId: Long,

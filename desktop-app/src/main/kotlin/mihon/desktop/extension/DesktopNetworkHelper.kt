@@ -32,6 +32,13 @@ class SourceHttpException(
 
 class DesktopNetworkHelper(
     client: OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(
+            okhttp3.Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 8
+            },
+        )
+        .connectionPool(okhttp3.ConnectionPool(12, 5, TimeUnit.MINUTES))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -139,17 +146,73 @@ class DesktopNetworkHelper(
     suspend fun executeBrokeredRequest(
         request: BrokerHttpRequest,
         browsing: Boolean = false,
-    ): BrokerHttpResponse = try {
-        val response = execute(request, browsing)
+    ): BrokerHttpResponse = runBrokered(request, browsing) { response ->
+        val inlineBody = if (isBinaryContentType(response.headers)) {
+            null
+        } else {
+            response.bytes.takeIf { it.size <= MAX_INLINE_BYTES }?.toString(Charsets.UTF_8)
+        }
         BrokerHttpResponse(
             statusCode = response.code,
             headers = response.headers.mapValues { it.value.joinToString(", ") },
-            body = response.bytes.takeIf { it.size <= MAX_INLINE_BYTES }?.toString(Charsets.UTF_8),
+            body = inlineBody,
             bodyBase64 = Base64.getEncoder().encodeToString(response.bytes),
             headerValues = response.headers,
             finalUrl = response.url,
             failureKind = response.failureKind(),
         )
+    }
+
+    internal suspend fun executeBrokeredRequestToSpill(
+        request: BrokerHttpRequest,
+        spillDirectory: java.io.File,
+        browsing: Boolean = false,
+    ): BrokerHttpResponse = runBrokered(request, browsing) { response ->
+        val headerMap = response.headers.mapValues { it.value.joinToString(", ") }
+        val failureKind = response.failureKind()
+        if (response.bytes.size > SPILL_THRESHOLD_BYTES) {
+            spillDirectory.mkdirs()
+            val file = java.io.File(spillDirectory, "broker-${java.util.UUID.randomUUID()}.bin")
+            try {
+                file.writeBytes(response.bytes)
+            } catch (error: Exception) {
+                file.delete()
+                throw error
+            }
+            BrokerHttpResponse(
+                statusCode = response.code,
+                headers = headerMap,
+                body = null,
+                bodyBase64 = null,
+                bodyFileName = file.name,
+                headerValues = response.headers,
+                finalUrl = response.url,
+                failureKind = failureKind,
+            )
+        } else {
+            val inlineBody = if (isBinaryContentType(response.headers)) {
+                null
+            } else {
+                response.bytes.takeIf { it.size <= MAX_INLINE_BYTES }?.toString(Charsets.UTF_8)
+            }
+            BrokerHttpResponse(
+                statusCode = response.code,
+                headers = headerMap,
+                body = inlineBody,
+                bodyBase64 = Base64.getEncoder().encodeToString(response.bytes),
+                headerValues = response.headers,
+                finalUrl = response.url,
+                failureKind = failureKind,
+            )
+        }
+    }
+
+    private suspend inline fun runBrokered(
+        request: BrokerHttpRequest,
+        browsing: Boolean,
+        transform: (DesktopNetworkResponse) -> BrokerHttpResponse,
+    ): BrokerHttpResponse = try {
+        transform(execute(request, browsing))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (denied: SecurityException) {
@@ -370,7 +433,20 @@ class DesktopNetworkHelper(
         private const val LEGACY_OWNER = "__desktop__"
         private const val MAX_RESPONSE_BYTES = 64 * 1024 * 1024
         private const val MAX_INLINE_BYTES = 4 * 1024 * 1024
+        private const val SPILL_THRESHOLD_BYTES = 256 * 1024
         private const val MAX_REDIRECTS = 8
+        private val BINARY_CONTENT_PREFIXES = listOf("image/", "video/", "audio/", "application/octet-stream", "font/")
+
+        internal fun isBinaryContentType(headers: Map<String, List<String>>): Boolean {
+            val contentType = headers.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                ?.value
+                ?.firstOrNull()
+                ?.trim()
+                ?.lowercase()
+                ?: return false
+            return BINARY_CONTENT_PREFIXES.any { contentType.startsWith(it) }
+        }
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
         internal fun retryAfter(raw: String?): Long? {

@@ -48,7 +48,7 @@ import java.io.File
 
 internal suspend fun WindowsExtensionProcessManager.startInternal() = mutex.withLock {
     if (closed) throw IpcException("Extension host has been closed")
-    if (state == HostProcessState.RUNNING && process?.isAlive == true && session != null) return@withLock
+    if (state == HostProcessState.RUNNING && process?.isAlive == true && session?.isClosed == false) return@withLock
     if (state == HostProcessState.RUNNING) {
         closeInternal()
         state = HostProcessState.CRASHED
@@ -121,10 +121,13 @@ internal suspend fun WindowsExtensionProcessManager.startInternal() = mutex.with
                 val response = if (!permitted) {
                     BrokerHttpResponse(403, error = "Unregistered extension network identity")
                 } else {
-                    onBrokerHttp?.invoke(request) ?: BrokerHttpResponse(
-                        statusCode = 503,
-                        error = "Brokered HTTP handler not configured in process manager",
-                    )
+                    val spillDir = File(hostWorkingDirectory, "broker-responses")
+                    onBrokerHttpSpilled?.invoke(request, spillDir)
+                        ?: onBrokerHttp?.invoke(request)
+                        ?: BrokerHttpResponse(
+                            statusCode = 503,
+                            error = "Brokered HTTP handler not configured in process manager",
+                        )
                 }
                 IpcCallbackResponse(
                     requestId = callback.requestId,
