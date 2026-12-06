@@ -1,5 +1,6 @@
 package mihon.desktop.ui.updates
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -183,15 +185,34 @@ fun UpdatesScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         if (isUpdating && progress != null) {
-            Text(
-                listOfNotNull(
-                    "${progress.currentIndex}/${progress.totalManga}",
-                    progress.currentSourceId?.let(resolveSourceName),
-                    progress.currentMangaTitle,
-                ).joinToString(" · "),
-                modifier = Modifier.padding(bottom = 12.dp).testTag("library-update-progress"),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        listOfNotNull(
+                            "${progress.currentIndex}/${progress.totalManga}",
+                            progress.currentSourceId?.let(resolveSourceName),
+                            progress.currentMangaTitle,
+                        ).joinToString(" · "),
+                        modifier = Modifier.testTag("library-update-progress"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        progress = {
+                            (progress.currentIndex.toFloat() / progress.totalManga.coerceAtLeast(1).toFloat())
+                                .coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                    )
+                }
+            }
         }
         if (!isUpdating && runState != null) {
             val notice = when (runState.status) {

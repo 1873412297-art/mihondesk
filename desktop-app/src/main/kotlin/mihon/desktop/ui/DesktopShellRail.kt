@@ -1,6 +1,12 @@
 package mihon.desktop.ui
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Lock
@@ -21,6 +28,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
@@ -34,9 +42,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
@@ -52,6 +64,9 @@ import mihon.desktop.ui.library.LibraryScreen
 import mihon.desktop.ui.library.LibraryUiState
 import mihon.desktop.ui.library.MangaDetailActions
 import mihon.desktop.ui.library.MangaDetailUiState
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionSpring
+import mihon.desktop.ui.motion.motionTween
 import mihon.desktop.ui.tasks.DownloadsNavBadge
 
 @Composable
@@ -97,70 +112,85 @@ internal fun DesktopRail(
     val strings = LocalStrings.current
     val toggleLabel = strings.text(if (expanded) UiText.CollapseNavigation else UiText.ExpandNavigation)
     val selected = railSelected
+    val railWidth by animateDpAsState(
+        targetValue = if (expanded) RAIL_EXPANDED_WIDTH else RAIL_COLLAPSED_WIDTH,
+        animationSpec = motionSpring(MotionTokens.SPRING_FLUID_DAMPING, MotionTokens.SPRING_FLUID_STIFFNESS),
+        label = "rail-width",
+    )
     Surface(
         modifier = Modifier.fillMaxHeight()
-            .width(
-                androidx.compose.animation.core.animateDpAsState(
-                    targetValue = if (expanded) RAIL_EXPANDED_WIDTH else RAIL_COLLAPSED_WIDTH,
-                    animationSpec = androidx.compose.animation.core.tween(
-                        if (mihon.desktop.platform.WindowsReducedMotion.prefersReducedMotion) 0 else 200,
-                    ),
-                    label = "rail-width",
-                ).value,
-            )
+            .width(railWidth)
             .testTag(DESKTOP_NAVIGATION_RAIL_TEST_TAG),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = tonalElevation,
     ) {
-        Column(
-            modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
-            horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
-        ) {
-            DesktopTooltipBox(text = "$toggleLabel (${mihon.desktop.platform.DesktopPlatform.primaryModifierLabel}B)") {
-                IconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_RAIL_TOGGLE_TEST_TAG),
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 10.dp),
+                horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                DesktopTooltipBox(
+                    text = "$toggleLabel (${mihon.desktop.platform.DesktopPlatform.primaryModifierLabel}B)",
                 ) {
-                    Icon(
-                        imageVector = if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
-                        contentDescription = toggleLabel,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            RAIL_PRIMARY_DESTINATIONS.forEach { destination ->
-                RailEntry(
-                    destination = destination,
-                    expanded = expanded,
-                    selected = selected,
-                    onDestinationSelected = onDestinationSelected,
-                    badge = navBadgeFor(destination, updatesUnreadCount, downloadsBadge),
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            HorizontalDivider()
-            RAIL_SECONDARY_DESTINATIONS.forEach { destination ->
-                RailEntry(
-                    destination = destination,
-                    expanded = expanded,
-                    selected = selected,
-                    onDestinationSelected = onDestinationSelected,
-                    badge = navBadgeFor(destination, updatesUnreadCount, downloadsBadge),
-                )
-            }
-            if (onLockNow != null) {
-                HorizontalDivider()
-                DesktopTooltipBox(text = strings.text(UiText.LockApp)) {
                     IconButton(
-                        onClick = onLockNow,
-                        modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_LOCK_NOW_BUTTON_TEST_TAG),
+                        onClick = onToggle,
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_RAIL_TOGGLE_TEST_TAG),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = strings.text(UiText.LockApp),
+                            imageVector = if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
+                            contentDescription = toggleLabel,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                RAIL_PRIMARY_DESTINATIONS.forEach { destination ->
+                    RailEntry(
+                        destination = destination,
+                        expanded = expanded,
+                        selected = selected,
+                        onDestinationSelected = onDestinationSelected,
+                        badge = navBadgeFor(destination, updatesUnreadCount, downloadsBadge),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+                RAIL_SECONDARY_DESTINATIONS.forEach { destination ->
+                    RailEntry(
+                        destination = destination,
+                        expanded = expanded,
+                        selected = selected,
+                        onDestinationSelected = onDestinationSelected,
+                        badge = navBadgeFor(destination, updatesUnreadCount, downloadsBadge),
+                    )
+                }
+                if (onLockNow != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                    DesktopTooltipBox(text = strings.text(UiText.LockApp)) {
+                        IconButton(
+                            onClick = onLockNow,
+                            modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_LOCK_NOW_BUTTON_TEST_TAG),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = strings.text(UiText.LockApp),
+                            )
+                        }
+                    }
+                }
             }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            )
         }
     }
 }
@@ -183,24 +213,76 @@ internal fun RailEntry(
         return
     }
     val strings = LocalStrings.current
-    androidx.compose.material3.NavigationDrawerItem(
-        label = { Text(strings.destinationLabel(destination), maxLines = 1) },
-        selected = destination == selected,
-        onClick = { onDestinationSelected(destination) },
-        icon = { Icon(destinationIcon(destination), contentDescription = null) },
-        badge = badge?.let { b ->
-            {
-                val colors = androidx.compose.material3.MaterialTheme.colorScheme
-                androidx.compose.material3.Badge(
-                    modifier = Modifier.testTag(b.testTag),
-                    containerColor = if (b.error) colors.error else colors.primary,
-                    contentColor = if (b.error) colors.onError else colors.onPrimary,
-                ) { Text(b.count.toString()) }
-            }
+    val isSelected = destination == selected
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
+            hovered -> colors.surfaceContainerHigh
+            else -> androidx.compose.ui.graphics.Color.Transparent
         },
-        modifier = Modifier.padding(horizontal = 12.dp).height(48.dp)
-            .testTag("rail-item-${destination.name.lowercase()}"),
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "rail-entry-bg",
     )
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "rail-entry-fg",
+    )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 2.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = { onDestinationSelected(destination) },
+            )
+            .semantics { this.selected = isSelected }
+            .testTag("rail-item-${destination.name.lowercase()}"),
+        color = containerColor,
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (isSelected) 20.dp else 0.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isSelected) colors.primary else androidx.compose.ui.graphics.Color.Transparent),
+            )
+            Icon(
+                imageVector = destinationIcon(destination),
+                contentDescription = null,
+                tint = if (isSelected) colors.primary else contentColor,
+            )
+            Text(
+                text = strings.destinationLabel(destination),
+                maxLines = 1,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                modifier = Modifier.weight(1f),
+            )
+            if (badge != null) {
+                androidx.compose.material3.Badge(
+                    modifier = Modifier.testTag(badge.testTag),
+                    containerColor = if (badge.error) colors.error else colors.primary,
+                    contentColor = if (badge.error) colors.onError else colors.onPrimary,
+                ) { Text(badge.count.toString()) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -248,10 +330,11 @@ internal fun DestinationItem(
             label = null,
             alwaysShowLabel = false,
             colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
-                selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                unselectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         )
     }

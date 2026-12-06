@@ -1,4 +1,5 @@
 package mihon.desktop.ui.tasks
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -98,69 +100,93 @@ internal fun DownloadGroupHeader(
         if (expanded) UiText.DownloadGroupCollapse else UiText.DownloadGroupExpand,
         group.mangaTitle,
     )
-    Row(
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("download-group-${group.mangaId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-            contentDescription = toggleLabel,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = group.mangaTitle,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Text(
-            text = strings.chapterCountLabel(group.items.size.toLong()),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (group.failedCount > 0) {
-            StatusBadge(DownloadStatus.ERROR, isRunning = true)
-        }
-        Spacer(Modifier.weight(1f))
-        val hasActive = group.items.any {
-            it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
-        }
-        val hasPaused = group.items.any { it.status == DownloadStatus.PAUSED }
-        if (hasActive) {
-            GroupActionButton(Icons.Rounded.Pause, strings.text(UiText.DownloadGroupPause), "pause", group.mangaId) {
-                onAction(DownloadGroupAction.PAUSE)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = toggleLabel,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = group.mangaTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = strings.chapterCountLabel(group.items.size.toLong()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (group.failedCount > 0) {
+                StatusBadge(DownloadStatus.ERROR, isRunning = true)
             }
-        }
-        if (hasPaused) {
-            GroupActionButton(
-                Icons.Rounded.PlayArrow,
-                strings.text(UiText.DownloadGroupResume),
-                "resume",
-                group.mangaId,
-            ) { onAction(DownloadGroupAction.RESUME) }
-        }
-        if (group.failedCount > 0) {
-            GroupActionButton(Icons.Rounded.Refresh, strings.text(UiText.DownloadGroupRetry), "retry", group.mangaId) {
-                onAction(DownloadGroupAction.RETRY)
+            Spacer(Modifier.weight(1f))
+            val hasActive = group.items.any {
+                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
             }
-        }
-        if (!isFirst) {
+            val hasPaused = group.items.any { it.status == DownloadStatus.PAUSED }
+            if (hasActive) {
+                GroupActionButton(
+                    Icons.Rounded.Pause,
+                    strings.text(UiText.DownloadGroupPause),
+                    "pause",
+                    group.mangaId,
+                ) {
+                    onAction(DownloadGroupAction.PAUSE)
+                }
+            }
+            if (hasPaused) {
+                GroupActionButton(
+                    Icons.Rounded.PlayArrow,
+                    strings.text(UiText.DownloadGroupResume),
+                    "resume",
+                    group.mangaId,
+                ) { onAction(DownloadGroupAction.RESUME) }
+            }
+            if (group.failedCount > 0) {
+                GroupActionButton(
+                    Icons.Rounded.Refresh,
+                    strings.text(UiText.DownloadGroupRetry),
+                    "retry",
+                    group.mangaId,
+                ) {
+                    onAction(DownloadGroupAction.RETRY)
+                }
+            }
+            if (!isFirst) {
+                GroupActionButton(
+                    Icons.Rounded.KeyboardDoubleArrowUp,
+                    strings.text(UiText.DownloadGroupMoveTop),
+                    "top",
+                    group.mangaId,
+                ) { onAction(DownloadGroupAction.MOVE_TO_TOP) }
+            }
             GroupActionButton(
-                Icons.Rounded.KeyboardDoubleArrowUp,
-                strings.text(UiText.DownloadGroupMoveTop),
-                "top",
+                Icons.Rounded.Close,
+                strings.text(UiText.DownloadGroupCancel),
+                "cancel",
                 group.mangaId,
-            ) { onAction(DownloadGroupAction.MOVE_TO_TOP) }
-        }
-        GroupActionButton(Icons.Rounded.Close, strings.text(UiText.DownloadGroupCancel), "cancel", group.mangaId) {
-            onAction(DownloadGroupAction.CANCEL)
+            ) {
+                onAction(DownloadGroupAction.CANCEL)
+            }
         }
     }
 }
@@ -239,7 +265,7 @@ internal fun StatusBadge(status: DownloadStatus, isRunning: Boolean) {
     Surface(
         color = color.copy(alpha = 0.15f),
         contentColor = color,
-        shape = MaterialTheme.shapes.extraSmall,
+        shape = RoundedCornerShape(999.dp),
     ) {
         Text(
             text = label,

@@ -1,11 +1,13 @@
 package mihon.desktop.ui.palette
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,10 +19,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +60,7 @@ import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.library.model.LibraryManga
 import mihon.desktop.navigation.DesktopDestination
+import mihon.desktop.ui.motion.entranceReveal
 import mihon.desktop.ui.settings.SettingsSection
 import mihon.desktop.ui.shortcut.ShellShortcutAction
 import mihon.desktop.ui.shortcut.shortcutLabel
@@ -116,6 +121,34 @@ fun CommandPalette(
                 subtitle = null,
                 target = PaletteTarget.Command(PaletteCommand.UpdateLibrary),
                 keywords = listOf("update", "refresh", "更新", "刷新"),
+            ),
+            PaletteItem(
+                key = "command-${PaletteCommand.OpenRandomManga.name}",
+                title = strings.libraryOpenRandom,
+                subtitle = null,
+                target = PaletteTarget.Command(PaletteCommand.OpenRandomManga),
+                keywords = listOf("random", "shuffle", "随机"),
+            ),
+            PaletteItem(
+                key = "command-${PaletteCommand.ToggleIncognito.name}",
+                title = strings.incognitoTitle,
+                subtitle = null,
+                target = PaletteTarget.Command(PaletteCommand.ToggleIncognito),
+                keywords = listOf("incognito", "private", "无痕", "隐私"),
+            ),
+            PaletteItem(
+                key = "command-${PaletteCommand.CycleThemeMode.name}",
+                title = strings.settingsThemeModeTitle,
+                subtitle = null,
+                target = PaletteTarget.Command(PaletteCommand.CycleThemeMode),
+                keywords = listOf("theme", "dark", "light", "主题", "深色", "浅色", "暗黑"),
+            ),
+            PaletteItem(
+                key = "command-${PaletteCommand.OpenUpcoming.name}",
+                title = strings.updatesUpcomingButton,
+                subtitle = null,
+                target = PaletteTarget.Command(PaletteCommand.OpenUpcoming),
+                keywords = listOf("upcoming", "calendar", "schedule", "即将更新", "日历"),
             ),
             PaletteItem(
                 key = "command-${PaletteCommand.ShowShortcuts.name}",
@@ -223,25 +256,27 @@ fun CommandPalette(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.18f))
+                .background(Color.Black.copy(alpha = 0.34f))
                 .clickable(interactionSource = null, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.TopCenter,
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 12.dp,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                tonalElevation = 4.dp,
+                shadowElevation = 24.dp,
                 modifier = Modifier
-                    .padding(top = 72.dp)
-                    .width(640.dp)
-                    .heightIn(max = 560.dp)
+                    .padding(top = 68.dp)
+                    .width(660.dp)
+                    .heightIn(max = 580.dp)
+                    .entranceReveal(initialScale = 0.97f)
                     .clickable(interactionSource = null, indication = null) {}
                     .testTag(COMMAND_PALETTE_TEST_TAG),
             ) {
                 Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -293,8 +328,22 @@ fun CommandPalette(
                         if (sourceGroups.any { it.loading }) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         }
+                        if (query.isNotEmpty()) {
+                            IconButton(
+                                onClick = { query = "" },
+                                modifier = Modifier.size(28.dp).testTag("command-palette-clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = strings.text(UiText.ClearSearch),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        PaletteKeycap("ESC")
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     if (rows.isEmpty()) {
                         Text(
                             text = strings.text(UiText.PaletteNoResults),
@@ -318,13 +367,24 @@ fun CommandPalette(
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(
-                        text = strings.text(UiText.PaletteFooter),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PaletteKeycap("↑↓")
+                            PaletteKeycap("↵")
+                            PaletteKeycap("ESC")
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = strings.text(UiText.PaletteFooter),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

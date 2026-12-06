@@ -1,5 +1,6 @@
 package mihon.desktop.ui.common
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,17 +15,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mihon.desktop.image.ImageRequest
 import mihon.desktop.image.LocalImageLoader
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 import java.nio.file.Path
 
 /**
@@ -63,6 +66,11 @@ fun MangaBackdropBanner(
             .clipToBounds(),
     ) {
         val current = bitmap
+        val backdropAlpha by animateFloatAsState(
+            targetValue = if (current != null) 0.36f else 0f,
+            animationSpec = motionTween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate),
+            label = "backdrop-fade",
+        )
         if (current != null) {
             Image(
                 bitmap = current,
@@ -70,20 +78,20 @@ fun MangaBackdropBanner(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(16.dp)
-                    .alpha(0.28f),
+                    .blur(24.dp)
+                    .graphicsLayer { alpha = backdropAlpha },
             )
         }
-        // Multi-stop gradient scrim to blend into the theme surface
+        // Multi-stop gradient scrim to blend seamlessly into the theme surface
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Transparent,
+                            surfaceColor.copy(alpha = 0.08f),
                             surfaceColor.copy(alpha = 0.45f),
-                            surfaceColor.copy(alpha = 0.85f),
+                            surfaceColor.copy(alpha = 0.88f),
                             surfaceColor,
                         ),
                     ),

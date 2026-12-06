@@ -67,6 +67,7 @@ internal fun shellActions(
     },
     onReadChapter = { ctx.navigator.navigate(DesktopDestination.Reader(it)) },
     onContinueReading = { mangaId ->
+        ctx.libraryPresenter.openMangaDetail(mangaId)
         ctx.libraryPresenter.continueReading(mangaId) { ctx.navigator.navigate(DesktopDestination.Reader(it)) }
     },
     onOpenMangaFromHome = { mangaId ->

@@ -7,12 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.desktop.DesktopRuntime
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
-import mihon.desktop.i18n.UiText
-import mihon.desktop.i18n.text
 import mihon.desktop.library.model.LibraryChapter
 import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.navigation.DesktopDestination
@@ -40,11 +40,19 @@ internal data class ReaderChapterNavigation(
     fun entry(chapter: LibraryChapter?) = chapter?.let { target -> catalog.firstOrNull { it.id == target.id } }
 }
 
+internal fun resolveChapterMangaId(runtime: DesktopRuntime, chapterId: Long): Long? =
+    runtime.readerFactory?.mangaIdForChapter(chapterId)
+        ?: runtime.library.chapterAsset(chapterId)?.mangaId
+        ?: runtime.library.onlineChapter(chapterId)?.mangaId
+
 internal fun readerChapterNavigation(
     detail: MangaDetailUiState,
     currentChapterId: Long,
     strings: DesktopStrings,
 ): ReaderChapterNavigation {
+    if (detail.allChapters.none { it.id == currentChapterId }) {
+        return ReaderChapterNavigation(catalog = emptyList(), previous = null, next = null)
+    }
     val filtered = detail.readerChapters.ifEmpty { detail.allChapters }
     val navigationChapters = readerNavigationChapters(filtered, detail.allChapters, currentChapterId)
     val readable = readableChapters(detail, navigationChapters)
@@ -123,9 +131,20 @@ internal fun ReaderRoute(
     var openChapterAtEnd by remember { mutableStateOf(false) }
     val chapterId = destination.chapterId
     val navigation = remember(detail, chapterId, strings) { readerChapterNavigation(detail, chapterId, strings) }
-    val bookmarkStore = rememberBookmarkStore(runtime, detail.manga?.id)
     val chapter = detail.allChapters.firstOrNull { it.id == chapterId }
     val readerManga = detail.manga?.takeIf { manga -> chapter?.mangaId == manga.id }
+    val bookmarkStore = rememberBookmarkStore(runtime, readerManga?.id)
+
+    LaunchedEffect(chapterId, chapter?.id, runtime) {
+        if (chapter == null) {
+            val resolvedMangaId = withContext(Dispatchers.IO) {
+                resolveChapterMangaId(runtime, chapterId)
+            }
+            if (resolvedMangaId != null) {
+                libraryPresenter.openMangaDetail(resolvedMangaId)
+            }
+        }
+    }
 
     fun leaveReader(afterClose: () -> Unit) {
         if (chapter != null && readerManga != null) {
@@ -147,9 +166,9 @@ internal fun ReaderRoute(
     ReaderDestination(
         destination = destination,
         runtime = runtime,
-        mangaTitle = detail.manga?.title ?: "Reader",
+        mangaTitle = readerManga?.title.orEmpty(),
         chapterTitle = chapter?.let { chapterDisplayLabel(it, detail.chapterSettings.displayMode, strings) }
-            ?: strings.text(UiText.ChapterNumberLabel, chapterId),
+            .orEmpty(),
         mangaId = readerManga?.id,
         chapterCatalog = navigation.catalog,
         previousChapter = navigation.entry(navigation.previous),

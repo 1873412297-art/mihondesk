@@ -1,5 +1,6 @@
 package mihon.desktop.ui.browse
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,9 +23,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -147,6 +152,24 @@ fun BrowseSourceScreen(
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQueryChange,
+                shape = RoundedCornerShape(14.dp),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.text(UiText.ClearSearch),
+                            )
+                        }
+                    }
+                },
                 placeholder = { Text(strings.browseSearchTitlesPlaceholder) },
                 modifier = Modifier.weight(1f).testTag("source-search-input").onPreviewKeyEvent {
                     if (it.key == Key.Enter && it.type == KeyEventType.KeyUp && !state.isLoading) {
@@ -186,28 +209,35 @@ fun BrowseSourceScreen(
 
         // Error message
         state.errorMessage?.let { error ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    state.networkFailure?.let {
-                        Text(sourceNetworkFailureText(it), color = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        state.networkFailure?.let {
+                            Text(sourceNetworkFailureText(it), color = MaterialTheme.colorScheme.error)
+                        }
+                            ?: mihon.desktop.ui.common.FailureExplanation(
+                                mihon.desktop.download.classifyDownloadFailure(error),
+                            )
+                        mihon.desktop.ui.common.ErrorDetails(error, "source-error")
+                        if (onOpenWebPage != null && suggestsWebVerification(error, state.networkFailure)) {
+                            Text(strings.text(mihon.desktop.i18n.UiText.HintWebVerificationAction))
+                            OutlinedButton(
+                                onClick = onOpenWebPage,
+                                modifier = Modifier.testTag("source-verify-webview"),
+                            ) { Text(strings.text(mihon.desktop.i18n.UiText.SourceVerifyInWebView)) }
+                        }
                     }
-                        ?: mihon.desktop.ui.common.FailureExplanation(
-                            mihon.desktop.download.classifyDownloadFailure(error),
-                        )
-                    mihon.desktop.ui.common.ErrorDetails(error, "source-error")
-                    if (onOpenWebPage != null && suggestsWebVerification(error, state.networkFailure)) {
-                        Text(strings.text(mihon.desktop.i18n.UiText.HintWebVerificationAction))
-                        OutlinedButton(
-                            onClick = onOpenWebPage,
-                            modifier = Modifier.testTag("source-verify-webview"),
-                        ) { Text(strings.text(mihon.desktop.i18n.UiText.SourceVerifyInWebView)) }
-                    }
+                    Button(onClick = onRetry) { Text(strings.libraryRetry) }
                 }
-                Button(onClick = onRetry) { Text(strings.libraryRetry) }
             }
         }
 
@@ -311,35 +341,46 @@ fun BrowseSourceScreen(
 
         // Pagination Controls
         if (state.mangas.isNotEmpty()) {
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
-                OutlinedButton(
-                    onClick = { if (state.page > 1) onPageChange(state.page - 1) },
-                    enabled = state.page > 1 && !state.isLoading && !state.isLoadingMore,
-                    modifier = Modifier.testTag("prev-page-btn"),
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
                 ) {
-                    Text(strings.browsePrevPage)
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = "${strings.browsePageNumber(state.page)} (${state.mangas.size})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                OutlinedButton(
-                    onClick = {
-                        if (state.hasNextPage) {
-                            onPageChange(state.page + 1)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (state.page > 1) onPageChange(state.page - 1) },
+                            enabled = state.page > 1 && !state.isLoading && !state.isLoadingMore,
+                            modifier = Modifier.testTag("prev-page-btn"),
+                        ) {
+                            Text(strings.browsePrevPage)
                         }
-                    },
-                    enabled = state.hasNextPage && !state.isLoading && !state.isLoadingMore,
-                    modifier = Modifier.testTag("next-page-btn"),
-                ) {
-                    Text(strings.browseNextPage)
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "${strings.browsePageNumber(state.page)} (${state.mangas.size})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (state.hasNextPage) {
+                                    onPageChange(state.page + 1)
+                                }
+                            },
+                            enabled = state.hasNextPage && !state.isLoading && !state.isLoadingMore,
+                            modifier = Modifier.testTag("next-page-btn"),
+                        ) {
+                            Text(strings.browseNextPage)
+                        }
+                    }
                 }
             }
         }

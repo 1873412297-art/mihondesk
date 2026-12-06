@@ -1,12 +1,21 @@
 package mihon.desktop.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +30,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +50,8 @@ import mihon.desktop.i18n.text
 import mihon.desktop.ui.common.LocalSearchFocusRequester
 import mihon.desktop.ui.common.searchFocusRequester
 import mihon.desktop.ui.common.trackTextInputFocus
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 
 @Composable
 internal fun SettingsSidebar(
@@ -116,6 +129,7 @@ private fun SettingsSearchField(
             }
         },
         singleLine = true,
+        shape = RoundedCornerShape(12.dp),
         textStyle = MaterialTheme.typography.bodyMedium,
         modifier = Modifier
             .fillMaxWidth()
@@ -198,38 +212,63 @@ private fun SettingsSectionRow(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
+            hovered -> colors.surfaceContainerHigh
+            else -> Color.Transparent
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "settings-nav-bg",
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .testTag("settings-section-${section.name}"),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (isSelected) 18.dp else 0.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isSelected) colors.primary else Color.Transparent),
+            )
             Icon(
                 imageVector = section.icon,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                tint = when {
+                    isSelected -> colors.primary
+                    hovered -> colors.onSurface
+                    else -> colors.onSurfaceVariant
                 },
             )
             Text(
                 text = section.localized(strings),
                 color = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    colors.onPrimaryContainer
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    colors.onSurface
                 },
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
     }

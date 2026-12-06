@@ -121,10 +121,6 @@ class LibraryScreenTest {
         val rootBounds = onNodeWithTag("library-screen").fetchSemanticsNode().boundsInRoot
         listOf(
             "library-overflow",
-            "display-mode-ComfortableGrid",
-            "display-mode-CompactGrid",
-            "display-mode-CoverOnly",
-            "display-mode-List",
             "library-display-options",
             "library-filter-sort-button",
             "library-manage-categories-button",
@@ -134,6 +130,39 @@ class LibraryScreenTest {
             assertTrue(bounds.left >= rootBounds.left, "$tag starts outside $rootBounds: $bounds")
             assertTrue(bounds.right <= rootBounds.right, "$tag ends outside $rootBounds: $bounds")
         }
+        onNodeWithTag("library-overflow").performClick()
+        listOf(
+            "display-mode-ComfortableGrid",
+            "display-mode-CompactGrid",
+            "display-mode-CoverOnly",
+            "display-mode-List",
+        ).forEach { tag ->
+            onNodeWithTag(tag).assertExists()
+        }
+    }
+
+    @Test
+    fun `display modes live inside overflow menu and invoke callback`() = runComposeUiTest {
+        var mode: LibraryDisplayMode? = null
+        setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.requiredSize(1000.dp, 800.dp)) {
+                    LibraryScreen(
+                        state = LibraryUiState(loading = false, items = listOf(manga(42, "Overflow Modes"))),
+                        onQueryChange = {},
+                        onMangaSelected = {},
+                        onImportBackup = {},
+                        onImportLocal = {},
+                        onDisplayModeChange = { mode = it },
+                    )
+                }
+            }
+        }
+
+        onNodeWithTag("display-mode-List").assertDoesNotExist()
+        onNodeWithTag("library-overflow").performClick()
+        onNodeWithTag("display-mode-List").performClick()
+        mode shouldBe LibraryDisplayMode.List
     }
 
     @Test

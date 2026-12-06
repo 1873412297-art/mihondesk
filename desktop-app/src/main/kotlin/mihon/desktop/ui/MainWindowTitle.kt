@@ -146,20 +146,22 @@ internal fun mainWindowTitle(
     val prefix = "mihondesk"
     return when (destination) {
         is DesktopDestination.Reader -> {
-            val mTitle = mangaDetailState.manga?.title
-            val cTitle = mangaDetailState.allChapters
+            val matchedChapter = mangaDetailState.allChapters
                 .firstOrNull { it.id == destination.chapterId }
-                ?.let { chapter ->
-                    chapterDisplayLabel(
-                        chapter,
-                        mangaDetailState.chapterSettings.displayMode,
-                        strings,
-                    )
-                } ?: strings.text(UiText.ChapterNumberLabel, destination.chapterId)
-            if (mTitle != null) {
-                "$prefix — $mTitle — $cTitle"
-            } else {
-                "$prefix — $cTitle"
+            val mTitle = mangaDetailState.manga
+                ?.takeIf { matchedChapter?.mangaId == it.id }
+                ?.title
+            val cTitle = matchedChapter?.let { chapter ->
+                chapterDisplayLabel(
+                    chapter,
+                    mangaDetailState.chapterSettings.displayMode,
+                    strings,
+                )
+            }
+            when {
+                mTitle != null && cTitle != null -> "$prefix — $mTitle — $cTitle"
+                cTitle != null -> "$prefix — $cTitle"
+                else -> prefix
             }
         }
         is DesktopDestination.MangaDetails -> {

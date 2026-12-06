@@ -6,12 +6,17 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -19,15 +24,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import mihon.desktop.platform.WindowsReducedMotion
 
 /**
- * Shared motion vocabulary. Durations and easings follow Material 3's emphasized curves, kept short
- * for a desktop app driven by mouse and keyboard. Every helper snaps when the user has turned off
+ * Shared motion vocabulary. Durations, easings, and springs are tuned for a responsive desktop
+ * reading studio driven by mouse and keyboard. Every helper snaps when the user has turned off
  * Windows animations ("Show animations in Windows"), so motion never stands between the user and
  * the content.
  */
 object MotionTokens {
     const val SHORT = 120
-    const val MEDIUM = 220
-    const val LONG = 320
+    const val MEDIUM = 200
+    const val LONG = 300
 
     /** Things arriving on screen: fast start, gentle landing. */
     val EmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -37,6 +42,14 @@ object MotionTokens {
 
     /** Small state changes (hover, press) that should neither lag nor overshoot. */
     val Standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** Snappy tactile spring for cards, pills, and buttons. */
+    const val SPRING_SNAPPY_DAMPING = 0.78f
+    const val SPRING_SNAPPY_STIFFNESS = 520f
+
+    /** Fluid studio spring for rails, side panes, and floating HUD islands. */
+    const val SPRING_FLUID_DAMPING = 0.86f
+    const val SPRING_FLUID_STIFFNESS = 380f
 }
 
 /** True when the OS asks for reduced motion. Tests and previews may provide their own value. */
@@ -51,24 +64,66 @@ fun <T> motionTween(
     delayMillis: Int = 0,
 ): FiniteAnimationSpec<T> = if (LocalReducedMotion.current) snap() else tween(durationMillis, delayMillis, easing)
 
+/** Physics-driven [spring], or an immediate [snap] under reduced motion. */
+@Composable
+@ReadOnlyComposable
+fun <T> motionSpring(
+    dampingRatio: Float = MotionTokens.SPRING_SNAPPY_DAMPING,
+    stiffness: Float = MotionTokens.SPRING_SNAPPY_STIFFNESS,
+    visibilityThreshold: T? = null,
+): FiniteAnimationSpec<T> = if (LocalReducedMotion.current) {
+    snap()
+} else {
+    spring(
+        dampingRatio = dampingRatio,
+        stiffness = stiffness,
+        visibilityThreshold = visibilityThreshold,
+    )
+}
+
 /**
- * Material "fade through" for switching between top-level pages: the old page fades out quickly,
- * then the new one fades in while rising slightly into place.
+ * Crisp overlapping "fade through" for switching between top-level pages: outgoing fades quickly,
+ * incoming rises subtly and scales into place with minimal dead time.
  */
 fun fadeThrough(reduced: Boolean): ContentTransform {
     if (reduced) return EnterTransition.None togetherWith ExitTransition.None
-    val outgoing = MotionTokens.SHORT
-    val enter = fadeIn(tween(MotionTokens.MEDIUM, delayMillis = outgoing, easing = MotionTokens.EmphasizedDecelerate)) +
-        slideInVertically(
-            tween(MotionTokens.LONG, delayMillis = outgoing, easing = MotionTokens.EmphasizedDecelerate),
-        ) {
-            it / 40
+    val outgoing = 90
+    val enterDelay = 60
+    val enter =
+        fadeIn(tween(MotionTokens.MEDIUM, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate)) +
+            slideInVertically(
+                tween(MotionTokens.LONG, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate),
+            ) {
+                (it / 48).coerceAtMost(24)
+            } +
+            scaleIn(
+                tween(MotionTokens.LONG, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate),
+                initialScale = 0.985f,
+            )
+    val exit = fadeOut(tween(outgoing, easing = MotionTokens.EmphasizedAccelerate))
+    return enter togetherWith exit
+}
+
+/** Directional shared-axis transition for hierarchical drill-in / back navigation. */
+fun drillInTransition(reduced: Boolean, forward: Boolean): ContentTransform {
+    if (reduced) return EnterTransition.None togetherWith ExitTransition.None
+    val dir = if (forward) 1 else -1
+    val enter = fadeIn(tween(MotionTokens.MEDIUM, delayMillis = 40, easing = MotionTokens.EmphasizedDecelerate)) +
+        slideInHorizontally(tween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate)) { width ->
+            dir * (width / 16).coerceIn(24, 64)
         } +
         scaleIn(
-            tween(MotionTokens.LONG, delayMillis = outgoing, easing = MotionTokens.EmphasizedDecelerate),
-            initialScale = 0.985f,
+            tween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate),
+            initialScale = if (forward) 0.98f else 1.015f,
         )
-    val exit = fadeOut(tween(outgoing, easing = MotionTokens.EmphasizedAccelerate))
+    val exit = fadeOut(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)) +
+        slideOutHorizontally(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)) { width ->
+            -dir * (width / 20).coerceIn(16, 48)
+        } +
+        scaleOut(
+            tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate),
+            targetScale = if (forward) 1.01f else 0.985f,
+        )
     return enter togetherWith exit
 }
 

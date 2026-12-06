@@ -1,5 +1,8 @@
 package mihon.desktop.ui.reader
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,23 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,27 +32,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.library.model.MangaReaderSettingsOverride
-import mihon.desktop.reader.AutoScrollController
 import mihon.desktop.reader.DesktopReaderSettings
-import mihon.desktop.reader.ReaderBackgroundColor
-import mihon.desktop.reader.ReaderClickAction
-import mihon.desktop.reader.ReaderColorFilter
-import mihon.desktop.reader.ReaderPageTransition
-import mihon.desktop.reader.ReaderWheelBehavior
-import mihon.reader.layout.DualPageSplit
-import mihon.reader.model.ReadingMode
-import mihon.reader.model.ScaleMode
-import kotlin.math.roundToInt
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 
 internal enum class ReaderSettingsScope {
     THIS_MANGA,
@@ -96,14 +90,17 @@ internal fun ReaderSettingsPanel(
     }
     Surface(
         modifier = modifier
+            .padding(12.dp)
             .width(READER_SETTINGS_PANEL_WIDTH)
             .fillMaxHeight()
             .pointerHoverIcon(PointerIcon.Default)
             .testTag("reader-settings-panel")
             .semantics { paneTitle = strings.readerSettingsDialogTitle },
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp,
-        shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = 4.dp,
+        shadowElevation = 16.dp,
+        shape = RoundedCornerShape(20.dp),
     ) {
         ReaderSettingsPanelColumn(
             page = page,
@@ -154,6 +151,7 @@ private fun ReaderSettingsPanelColumn(
             )
         }
         SettingsTabRow(page = page, onSelect = onSelectPage)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,31 +212,69 @@ private fun SettingsScopeRow(
 @Composable
 private fun SettingsTabRow(page: ReaderSettingsPage, onSelect: (ReaderSettingsPage) -> Unit) {
     val strings = LocalStrings.current
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        SettingsTab(
-            strings.readerSettingsTabReading,
-            "reader-settings-tab-reading",
-            page == ReaderSettingsPage.READING,
-        ) { onSelect(ReaderSettingsPage.READING) }
-        SettingsTab(
-            strings.readerSettingsTabGeneral,
-            "reader-settings-tab-general",
-            page == ReaderSettingsPage.GENERAL,
-        ) { onSelect(ReaderSettingsPage.GENERAL) }
-        SettingsTab(
-            strings.readerSettingsTabFilter,
-            "reader-settings-tab-filter",
-            page == ReaderSettingsPage.FILTER,
-        ) { onSelect(ReaderSettingsPage.FILTER) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            SettingsTab(
+                strings.readerSettingsTabReading,
+                "reader-settings-tab-reading",
+                page == ReaderSettingsPage.READING,
+                Modifier.weight(1f),
+            ) { onSelect(ReaderSettingsPage.READING) }
+            SettingsTab(
+                strings.readerSettingsTabGeneral,
+                "reader-settings-tab-general",
+                page == ReaderSettingsPage.GENERAL,
+                Modifier.weight(1f),
+            ) { onSelect(ReaderSettingsPage.GENERAL) }
+            SettingsTab(
+                strings.readerSettingsTabFilter,
+                "reader-settings-tab-filter",
+                page == ReaderSettingsPage.FILTER,
+                Modifier.weight(1f),
+            ) { onSelect(ReaderSettingsPage.FILTER) }
+        }
     }
 }
 
 @Composable
-private fun SettingsTab(label: String, tag: String, selected: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.testTag(tag)) {
-        Text(
-            text = label,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun SettingsTab(
+    label: String,
+    tag: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "reader-settings-tab-bg",
+    )
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .testTag(tag),
+        shape = RoundedCornerShape(9.dp),
+        color = bg,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+        }
     }
 }

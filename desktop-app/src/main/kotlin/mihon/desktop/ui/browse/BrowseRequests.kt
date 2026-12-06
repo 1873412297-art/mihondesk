@@ -1,5 +1,8 @@
 package mihon.desktop.ui.browse
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,6 +12,7 @@ import mihon.extension.source.model.SManga
 
 /** Lets code outside Browse (the Ctrl+K palette) open a source manga inside the Browse tab. */
 class BrowseRequests {
+    var navigationState by mutableStateOf<BrowseNavigationState>(BrowseNavigationState.Home)
     private val _pending = MutableStateFlow<BrowseNavigationState?>(null)
     val pending: StateFlow<BrowseNavigationState?> = _pending.asStateFlow()
 

@@ -1,5 +1,6 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
+import mihon.desktop.ui.motion.entranceReveal
 
 @Composable
 fun LibraryBatchActionBar(
@@ -50,11 +53,15 @@ fun LibraryBatchActionBar(
     var confirmRemoveOpen by remember { mutableStateOf(false) }
 
     Surface(
-        modifier = modifier.fillMaxWidth().testTag("library-batch-action-bar"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .entranceReveal(initialScale = 0.96f)
+            .testTag("library-batch-action-bar"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        shadowElevation = 14.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -62,13 +69,20 @@ fun LibraryBatchActionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = strings.libraryBatchSelected(selectedCount),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("batch-selected-count"),
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                ) {
+                    Text(
+                        text = strings.libraryBatchSelected(selectedCount),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("batch-selected-count"),
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 if (selectedCount < totalCount) {
                     TextButton(onClick = onSelectAll, modifier = Modifier.testTag("batch-select-all")) {

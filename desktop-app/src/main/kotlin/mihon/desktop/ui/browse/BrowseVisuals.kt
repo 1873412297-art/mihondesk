@@ -130,13 +130,13 @@ internal fun SmallBadge(
         BadgeTone.Danger -> c.errorContainer to c.onErrorContainer
         BadgeTone.Positive -> c.secondaryContainer to c.onSecondaryContainer
     }
-    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(6.dp), modifier = modifier) {
+    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(999.dp), modifier = modifier) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
                 .then(if (textTag != null) Modifier.testTag(textTag) else Modifier),
         )
     }

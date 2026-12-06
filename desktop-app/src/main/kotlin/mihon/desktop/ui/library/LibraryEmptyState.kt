@@ -1,5 +1,6 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import mihon.desktop.category.SYSTEM_ALL_CATEGORY
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.ui.motion.entranceReveal
 import mihon.desktop.ui.onboarding.StartAction
 import mihon.desktop.ui.onboarding.StartActionCards
 
@@ -49,11 +51,12 @@ internal fun EmptyState(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(32.dp),
+            modifier = Modifier.padding(32.dp).entranceReveal(initialScale = 0.96f),
         ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                 modifier = Modifier.size(80.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

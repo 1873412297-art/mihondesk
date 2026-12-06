@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -27,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -188,7 +190,6 @@ private fun DownloadActionButtons(
                 tag = "download-retry-${download.chapterId}",
                 onClick = onRetry,
             )
-            else -> Unit
         }
         if (download.status != DownloadStatus.COMPLETED) {
             DownloadTextAction(
@@ -287,7 +288,6 @@ internal fun DownloadCardContextMenu(
                 onDismiss()
                 onRetry()
             }
-            else -> Unit
         }
         if (canMoveUp) {
             DownloadMenuItem(strings.text(UiText.DownloadMoveUp), Icons.Rounded.KeyboardArrowUp) {
@@ -339,7 +339,7 @@ internal fun DownloadCardProgressSection(
         status = download.status,
         isRunning = isRunning,
         progressOf = progressOf,
-        modifier = Modifier.fillMaxWidth().height(6.dp),
+        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
     )
     Spacer(modifier = Modifier.height(6.dp))
     if (download.status == DownloadStatus.ERROR) {

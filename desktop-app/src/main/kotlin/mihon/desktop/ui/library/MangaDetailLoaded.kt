@@ -1,13 +1,28 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
@@ -22,6 +40,8 @@ import mihon.desktop.image.LocalCustomCoverManager
 import mihon.desktop.library.model.LibraryChapter
 import mihon.desktop.library.model.MangaDetails
 import mihon.desktop.ui.common.MangaBackdropBanner
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 
 /** Entry-specific parts of a detail page: navigation, source refresh and library membership. */
 internal data class MangaDetailEntry(
@@ -146,8 +166,120 @@ private fun MangaDetailHeader(
             onEditNotes = { flags.isNotesDialogOpen = true },
             onCoverLoadFailed = actions.onCoverLoadFailed,
         )
+        if (state.chapters.isNotEmpty()) {
+            MangaReadingProgressStrip(
+                chapters = state.chapters,
+                downloadedIds = state.downloadedChapterIds,
+            )
+        }
         HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
         MangaChapterControls(state, actions, browse, strings)
+    }
+}
+
+@Composable
+private fun MangaReadingProgressStrip(
+    chapters: List<LibraryChapter>,
+    downloadedIds: Set<Long>,
+) {
+    val total = chapters.size
+    if (total == 0) return
+    val readCount = chapters.count { it.read }
+    val bookmarkedCount = chapters.count { it.bookmark }
+    val downloadedCount = chapters.count { downloadedIds.contains(it.id) }
+    val fraction = (readCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = motionTween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate),
+        label = "detail-progress-strip",
+    )
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("manga-detail-progress-strip"),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = colors.primaryContainer.copy(alpha = 0.78f),
+            ) {
+                Text(
+                    text = "${(fraction * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimaryContainer,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("manga-detail-progress-percent"),
+                )
+            }
+            Text(
+                text = "$readCount / $total",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurfaceVariant,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.surfaceVariant.copy(alpha = 0.7f)),
+            ) {
+                if (animatedFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedFraction)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.primary),
+                    )
+                }
+            }
+            if (bookmarkedCount > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmark,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = bookmarkedCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            if (downloadedCount > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DownloadDone,
+                        contentDescription = null,
+                        tint = colors.tertiary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = downloadedCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

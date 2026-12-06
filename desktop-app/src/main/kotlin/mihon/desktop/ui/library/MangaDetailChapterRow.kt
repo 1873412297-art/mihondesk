@@ -1,15 +1,24 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -48,6 +57,8 @@ import mihon.desktop.library.model.LibraryChapter
 import mihon.desktop.ui.common.DesktopTooltipBox
 import mihon.desktop.ui.common.DownloadIndicator
 import mihon.desktop.ui.common.onSecondaryClick
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 
 @Composable
 internal fun VolumeHeaderRow(item: ChapterListItem.VolumeHeader) {
@@ -140,19 +151,38 @@ internal fun ChapterRow(
             .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
             .withLocale(strings.locale)
     }
-    val rowBackground = if (isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val rowBackground by animateColorAsState(
+        targetValue = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+            hovered -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "chapter-row-bg",
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = when {
+            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+            hovered -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "chapter-row-border",
+    )
 
     Surface(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 24.dp)
             .testTag("chapter-row")
             .clip(MaterialTheme.shapes.medium)
+            .hoverable(interactionSource)
             .onSecondaryClick { menuExpanded = true }
-            .clickable {
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+            ) {
                 when {
                     shiftHeld() -> onRangeSelect()
                     isSelectionMode -> onToggleSelection()
@@ -161,13 +191,29 @@ internal fun ChapterRow(
             }
             .semantics(mergeDescendants = true) {},
         color = rowBackground,
+        border = BorderStroke(1.dp, rowBorder),
         shape = MaterialTheme.shapes.medium,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!chapter.read || chapter.bookmark) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (chapter.bookmark) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            },
+                        ),
+                )
+            }
             if (isSelectionMode) {
                 Checkbox(
                     checked = isSelected,

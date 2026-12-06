@@ -1,5 +1,6 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.ui.motion.entranceReveal
 
 @Composable
 fun MangaBottomActionMenu(
@@ -62,11 +64,13 @@ fun MangaBottomActionMenu(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 12.dp)
+            .entranceReveal(initialScale = 0.96f)
             .testTag("manga-bottom-action-menu"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+        shadowElevation = 14.dp,
     ) {
         Row(
             modifier = Modifier
@@ -86,12 +90,20 @@ fun MangaBottomActionMenu(
                 ) {
                     Icon(imageVector = Icons.Rounded.Close, contentDescription = strings.text(UiText.CloseSelection))
                 }
-                Text(
-                    text = strings.chapterBatchSelected(selectedCount),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("batch-chapter-selected-count"),
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                ) {
+                    Text(
+                        text = strings.chapterBatchSelected(selectedCount),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("batch-chapter-selected-count"),
+                    )
+                }
                 TextButton(
                     onClick = onSelectAll,
                     modifier = Modifier.testTag("batch-chapter-select-all"),

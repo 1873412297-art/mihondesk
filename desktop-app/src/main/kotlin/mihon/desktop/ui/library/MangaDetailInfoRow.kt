@@ -1,7 +1,10 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,6 +46,8 @@ import mihon.desktop.library.model.MangaDetails
 import mihon.desktop.ui.common.DesktopTooltipBox
 import mihon.desktop.ui.common.MangaCover
 import mihon.desktop.ui.common.coverHeaders
+import mihon.desktop.ui.motion.hoverLift
+import java.nio.file.Path
 
 /** Cover, title, metadata, description, genres, categories and notes for the detail header. */
 @Composable
@@ -108,13 +113,20 @@ private fun CoverColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         key(coverRefreshKey) {
+            val coverInteraction = remember { MutableInteractionSource() }
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier
+                    .hoverLift(coverInteraction, hoverScale = 1.025f, hoverElevationY = (-2).dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClick = onCoverClick)
+                    .clickable(
+                        interactionSource = coverInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onCoverClick,
+                    )
                     .testTag("manga-detail-cover-clickable"),
             ) {
                 val detailCoverHeaders = remember(sourceBaseUrl, manga.thumbnailUrl) {
@@ -131,7 +143,7 @@ private fun CoverColumn(
                     thumbnailUrl = manga.thumbnailUrl,
                     mangaId = manga.id,
                     contentDescription = manga.title,
-                    modifier = Modifier.width(140.dp).height(200.dp),
+                    modifier = Modifier.width(152.dp).height(218.dp),
                     shape = MaterialTheme.shapes.medium,
                     headers = detailCoverHeaders,
                     onCoverHttpError = onCoverError,
@@ -178,7 +190,7 @@ private fun MangaInfoHeader(manga: MangaDetails, strings: DesktopStrings) {
         manga.title,
         modifier = Modifier.testTag("manga-detail-title"),
         style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
     )
     MangaStatusBadge(manga.status, strings)
     manga.author?.takeIf(String::isNotBlank)?.let {

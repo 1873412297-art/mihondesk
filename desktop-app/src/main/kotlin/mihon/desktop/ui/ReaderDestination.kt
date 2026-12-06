@@ -72,7 +72,7 @@ internal fun ReaderDestination(
         Text(strings.readerUnavailable)
         return
     }
-    var openContext by remember(mangaId) { mutableStateOf(ReaderOpenContext()) }
+    var openContext by remember { mutableStateOf(ReaderOpenContext()) }
     LaunchedEffect(destination.chapterId, mangaId) {
         val resolved = withContext(Dispatchers.IO) {
             resolveReaderOpenContext(runtime, destination.chapterId, mangaId)
@@ -132,7 +132,7 @@ internal fun ReaderDestination(
         hasPreviousChapter = hasPreviousChapter,
         hasNextChapter = hasNextChapter,
         onRetryChapter = { activeSession.open(destination.chapterId) },
-        mangaId = mangaId,
+        mangaId = effectiveMangaId,
         chapterCatalog = chapterCatalog,
         previousChapter = previousChapter,
         nextChapter = nextChapter,
@@ -158,7 +158,7 @@ private fun resolveReaderOpenContext(
     chapterId: Long,
     mangaId: Long?,
 ): ReaderOpenContext {
-    val effectiveMangaId = mangaId ?: runtime.library.chapterAsset(chapterId)?.mangaId
+    val effectiveMangaId = mangaId ?: resolveChapterMangaId(runtime, chapterId)
     val override = effectiveMangaId?.let { runtime.library.mangaSnapshot(it)?.readerSettingsOverride }
     return ReaderOpenContext(mangaId = effectiveMangaId, override = override, ready = true)
 }

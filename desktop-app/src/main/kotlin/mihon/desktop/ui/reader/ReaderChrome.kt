@@ -1,11 +1,14 @@
 package mihon.desktop.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -51,6 +56,8 @@ import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.ReaderBackgroundColor
 import mihon.desktop.reader.ReaderColorFilter
 import mihon.desktop.reader.input.ReaderShortcutAction
+import mihon.desktop.ui.motion.LocalReducedMotion
+import mihon.desktop.ui.motion.MotionTokens
 import mihon.desktop.ui.shortcut.shortcutLabel
 import mihon.reader.model.ReadingMode
 import mihon.reader.model.ScaleMode
@@ -102,6 +109,7 @@ internal fun ReaderChrome(
     onAutoPageIntervalChange: (Int) -> Unit = {},
 ) {
     val strings = LocalStrings.current
+    val reducedMotion = LocalReducedMotion.current
     var localChapterDrawerOpen by remember { mutableStateOf(false) }
     val isChapterDrawerOpen = showChapterDrawer ?: localChapterDrawerOpen
     val setChapterDrawerOpen: (Boolean) -> Unit = { open ->
@@ -121,22 +129,41 @@ internal fun ReaderChrome(
                 readerBookmarked = bookmarked
             },
     ) {
+        val topEnter = if (reducedMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(tween(READER_BARS_SLIDE_MILLIS, easing = MotionTokens.EmphasizedDecelerate)) { -it } +
+                fadeIn(tween(READER_BARS_FADE_MILLIS, easing = MotionTokens.EmphasizedDecelerate))
+        }
+        val topExit = if (reducedMotion) {
+            ExitTransition.None
+        } else {
+            slideOutVertically(tween(READER_BARS_SLIDE_MILLIS, easing = MotionTokens.EmphasizedAccelerate)) { -it } +
+                fadeOut(tween(READER_BARS_FADE_MILLIS, easing = MotionTokens.EmphasizedAccelerate))
+        }
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = slideInVertically(tween(READER_BARS_SLIDE_MILLIS)) { -it } +
-                fadeIn(tween(READER_BARS_FADE_MILLIS)),
-            exit = slideOutVertically(tween(READER_BARS_SLIDE_MILLIS)) { -it } +
-                fadeOut(tween(READER_BARS_FADE_MILLIS)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            enter = topEnter,
+            exit = topExit,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().then(controlsHover).testTag("reader-top-bar"),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(controlsHover)
+                    .testTag("reader-top-bar"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 3.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -270,22 +297,41 @@ internal fun ReaderChrome(
                 }
             }
         }
+        val bottomEnter = if (reducedMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(tween(READER_BARS_SLIDE_MILLIS, easing = MotionTokens.EmphasizedDecelerate)) { it } +
+                fadeIn(tween(READER_BARS_FADE_MILLIS, easing = MotionTokens.EmphasizedDecelerate))
+        }
+        val bottomExit = if (reducedMotion) {
+            ExitTransition.None
+        } else {
+            slideOutVertically(tween(READER_BARS_SLIDE_MILLIS, easing = MotionTokens.EmphasizedAccelerate)) { it } +
+                fadeOut(tween(READER_BARS_FADE_MILLIS, easing = MotionTokens.EmphasizedAccelerate))
+        }
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            enter = slideInVertically(tween(READER_BARS_SLIDE_MILLIS)) { it } +
-                fadeIn(tween(READER_BARS_FADE_MILLIS)),
-            exit = slideOutVertically(tween(READER_BARS_SLIDE_MILLIS)) { it } +
-                fadeOut(tween(READER_BARS_FADE_MILLIS)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            enter = bottomEnter,
+            exit = bottomExit,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().then(controlsHover).testTag("reader-bottom-bar"),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                modifier = Modifier
+                    .widthIn(max = 960.dp)
+                    .fillMaxWidth()
+                    .then(controlsHover)
+                    .testTag("reader-bottom-bar"),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 3.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ReaderChapterNavigator(

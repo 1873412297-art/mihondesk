@@ -1,11 +1,13 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -15,6 +17,7 @@ import mihon.desktop.i18n.text
 import mihon.desktop.library.model.LibraryChapter
 import mihon.desktop.library.model.LibraryManga
 import mihon.desktop.ui.common.DesktopTooltipBox
+import mihon.desktop.ui.motion.hoverLift
 
 /**
  * Orders chapters in chronological reading order.
@@ -93,10 +96,15 @@ internal fun ContinueReadingButton(
 ) {
     if (onContinueReading == null || !showsContinueReading(manga, isSelectionMode)) return
     val label = LocalStrings.current.text(UiText.ContextResumeReading)
+    val interaction = remember { MutableInteractionSource() }
     DesktopTooltipBox(text = label, modifier = modifier) {
         FilledIconButton(
             onClick = { onContinueReading(manga.id) },
-            modifier = Modifier.size(34.dp).testTag("library-continue-${manga.id}"),
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(34.dp)
+                .hoverLift(interaction, hoverScale = 1.08f, hoverElevationY = (-1).dp)
+                .testTag("library-continue-${manga.id}"),
         ) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,

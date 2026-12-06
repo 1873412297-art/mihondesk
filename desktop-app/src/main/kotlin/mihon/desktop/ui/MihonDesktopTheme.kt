@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import mihon.desktop.preferences.ThemeMode
 import mihon.desktop.ui.theme.DesktopAppTheme
+import mihon.desktop.ui.theme.DesktopShapes
+import mihon.desktop.ui.theme.DesktopTypography
 import mihon.desktop.ui.theme.ThemeRegistry
 
 @Composable
@@ -23,7 +25,11 @@ fun MihonDesktopTheme(
     val baseScheme = ThemeRegistry.getColorScheme(appTheme)
     val colorScheme = baseScheme.getColorScheme(isDark = dark, isAmoled = isAmoled)
 
-    MaterialTheme(colorScheme = colorScheme) {
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = DesktopTypography,
+        shapes = DesktopShapes,
+    ) {
         if (topBar == null) {
             content()
         } else {

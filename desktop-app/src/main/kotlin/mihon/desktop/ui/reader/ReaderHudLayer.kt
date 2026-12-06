@@ -1,15 +1,23 @@
 package mihon.desktop.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +45,9 @@ import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.library.model.MangaReaderSettingsOverride
 import mihon.desktop.reader.DesktopReaderSettings
+import mihon.desktop.ui.motion.LocalReducedMotion
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 import mihon.reader.session.ReaderState
 
 /**
@@ -79,6 +90,12 @@ internal fun BoxScope.ReaderHudLayer(
         onFollowGlobal = onFollowGlobal,
     )
     ReaderToast(pageActionMessage, chromeVisible, strings, onDismissPageActionMessage)
+    if (!chromeVisible && ready && state.pages.size > 1) {
+        ReaderAmbientProgressBar(
+            currentIndex = state.selectedIndex,
+            totalPages = state.pages.size,
+        )
+    }
     if (!chromeVisible && pageIndicatorIndex != null && ready) {
         ReaderPageIndicator(pageIndicatorIndex, state.pages.size, pageIndicatorAlpha, strings)
     }
@@ -109,11 +126,22 @@ private fun BoxScope.ReaderSettingsDrawer(
     onChangeInScope: ((DesktopReaderSettings, ReaderSettingsScope) -> Unit)?,
     onFollowGlobal: (() -> Unit)?,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.align(Alignment.CenterEnd),
-        enter = slideInHorizontally { it } + fadeIn(),
-        exit = slideOutHorizontally { it } + fadeOut(),
+        enter = if (reducedMotion) {
+            EnterTransition.None
+        } else {
+            slideInHorizontally(tween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate)) { it } +
+                fadeIn(tween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate))
+        },
+        exit = if (reducedMotion) {
+            ExitTransition.None
+        } else {
+            slideOutHorizontally(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)) { it } +
+                fadeOut(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate))
+        },
     ) {
         ReaderSettingsPanel(
             settings = settings,
@@ -147,10 +175,11 @@ private fun BoxScope.ReaderToast(
             .widthIn(max = 560.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("reader-toast"),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -182,6 +211,8 @@ private fun BoxScope.ReaderPageIndicator(
         shape = RoundedCornerShape(999.dp),
         color = Color(0xB3000000),
         contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 6.dp,
     ) {
         Text(
             text = strings.text(UiText.PageNumberOverlay, (pageIndex ?: 0) + 1, pageCount.coerceAtLeast(1)),
@@ -205,6 +236,8 @@ private fun BoxScope.ReaderZoomHud(zoom: Float, strings: DesktopStrings) {
         shape = RoundedCornerShape(999.dp),
         color = Color(0xB3000000),
         contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 6.dp,
     ) {
         Text(
             text = strings.text(UiText.ReaderZoomOverlay, (zoom * 100).toInt()),
@@ -241,6 +274,8 @@ private fun BoxScope.ReaderAutoScrollHud(
         shape = RoundedCornerShape(999.dp),
         color = Color(0xB3000000),
         contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 6.dp,
     ) {
         Text(
             text = when {
@@ -251,6 +286,34 @@ private fun BoxScope.ReaderAutoScrollHud(
             },
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.ReaderAmbientProgressBar(
+    currentIndex: Int,
+    totalPages: Int,
+) {
+    val targetFraction = ((currentIndex + 1).toFloat() / totalPages.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "reader-ambient-progress",
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(Color.White.copy(alpha = 0.08f))
+            .testTag("reader-ambient-progress"),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(animatedFraction)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
         )
     }
 }

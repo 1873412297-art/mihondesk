@@ -1,5 +1,6 @@
 package mihon.desktop.ui.common
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,14 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import mihon.desktop.image.DesktopImageLoader
 import mihon.desktop.image.ImageRequest
-import mihon.desktop.image.LocalCustomCoverManager
 import mihon.desktop.image.LocalImageLoader
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 import java.net.URI
 import java.nio.file.Path
 
@@ -108,12 +110,19 @@ fun MangaCover(
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val current = bitmap
+            val imageAlpha by animateFloatAsState(
+                targetValue = if (current != null) 1f else 0f,
+                animationSpec = motionTween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate),
+                label = "cover-fade",
+            )
             when {
                 current != null -> {
                     Image(
                         bitmap = current,
                         contentDescription = contentDescription,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = imageAlpha },
                         contentScale = contentScale,
                     )
                 }

@@ -161,15 +161,26 @@ fun DownloadsScreen(
                         it.status == DownloadStatus.DOWNLOADING ||
                             it.status == DownloadStatus.QUEUED
                     }
-                    Text(
-                        text = if (isRunning && speedBytesPerSec > 0) {
-                            strings.downloadsActiveSpeed(activeCount, speedText)
-                        } else {
-                            strings.text(UiText.DownloadQueueCount, queue.size)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (isRunning && speedBytesPerSec > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Text(
+                                text = strings.downloadsActiveSpeed(activeCount, speedText),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = strings.text(UiText.DownloadQueueCount, queue.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,6 +269,7 @@ fun DownloadsScreen(
                         }
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .searchFocusRequester(searchFocusRequester)

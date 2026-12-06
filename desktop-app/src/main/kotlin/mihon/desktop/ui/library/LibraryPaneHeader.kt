@@ -7,27 +7,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,13 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.ui.common.DesktopTooltipBox
 
-/** Update, import and overflow actions shown in the library header. */
+/** Update, import and overflow actions (including display mode switcher) shown in the library header. */
 @Composable
 internal fun LibraryHeaderActions(
     state: LibraryUiState,
@@ -57,6 +59,7 @@ internal fun LibraryHeaderActions(
     onImportLocal: () -> Unit,
     onOpenRandomManga: () -> Unit,
     onToggleSelectionMode: (Boolean) -> Unit,
+    onDisplayModeChange: (LibraryDisplayMode) -> Unit,
 ) {
     if (onUpdateLibrary != null) {
         LibraryUpdateButton(strings, isUpdatingLibrary, onUpdateLibrary)
@@ -75,6 +78,7 @@ internal fun LibraryHeaderActions(
         libraryIsEmpty = libraryIsEmpty,
         onOpenRandomManga = onOpenRandomManga,
         onToggleSelectionMode = onToggleSelectionMode,
+        onDisplayModeChange = onDisplayModeChange,
         onRepairBrokenCovers = onRepairBrokenCovers,
         onImportBackup = onImportBackup,
         onImportLocal = onImportLocal,
@@ -93,6 +97,12 @@ private fun LibraryUpdateButton(strings: DesktopStrings, updating: Boolean, onCl
             Spacer(modifier = Modifier.width(6.dp))
             Text(strings.libraryUpdating)
         } else {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(strings.libraryUpdateNow)
         }
     }
@@ -117,6 +127,7 @@ private fun LibraryOverflowMenu(
     libraryIsEmpty: Boolean,
     onOpenRandomManga: () -> Unit,
     onToggleSelectionMode: (Boolean) -> Unit,
+    onDisplayModeChange: (LibraryDisplayMode) -> Unit,
     onRepairBrokenCovers: (() -> Unit)?,
     onImportBackup: () -> Unit,
     onImportLocal: () -> Unit,
@@ -145,6 +156,7 @@ private fun LibraryOverflowMenu(
                 libraryIsEmpty = libraryIsEmpty,
                 onOpenRandomManga = onOpenRandomManga,
                 onToggleSelectionMode = onToggleSelectionMode,
+                onDisplayModeChange = onDisplayModeChange,
                 onRepairBrokenCovers = onRepairBrokenCovers,
                 onImportBackup = onImportBackup,
                 onImportLocal = onImportLocal,
@@ -163,11 +175,67 @@ private fun LibraryOverflowItems(
     libraryIsEmpty: Boolean,
     onOpenRandomManga: () -> Unit,
     onToggleSelectionMode: (Boolean) -> Unit,
+    onDisplayModeChange: (LibraryDisplayMode) -> Unit,
     onRepairBrokenCovers: (() -> Unit)?,
     onImportBackup: () -> Unit,
     onImportLocal: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val displayModes = listOf(
+        Triple(LibraryDisplayMode.ComfortableGrid, strings.libraryDisplayComfortable, Icons.Rounded.GridView),
+        Triple(LibraryDisplayMode.CompactGrid, strings.libraryDisplayCompact, Icons.Rounded.Apps),
+        Triple(LibraryDisplayMode.CoverOnly, strings.libraryDisplayCoverOnly, Icons.Rounded.ViewModule),
+        Triple(LibraryDisplayMode.List, strings.libraryDisplayList, Icons.AutoMirrored.Rounded.ViewList),
+    )
+    Text(
+        text = strings.text(UiText.LibraryDisplayOptions),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+    displayModes.forEach { (mode, label, icon) ->
+        val selected = state.displayMode == mode
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = label,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            },
+            trailingIcon = {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+            onClick = {
+                onDisplayModeChange(mode)
+                onDismiss()
+            },
+            modifier = Modifier.testTag("display-mode-${mode.name}"),
+        )
+    }
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 4.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+    )
     DropdownMenuItem(
         text = { Text(strings.libraryOpenRandom) },
         leadingIcon = { Icon(Icons.Rounded.Shuffle, contentDescription = null) },
@@ -223,34 +291,6 @@ private fun LibraryOverflowItems(
             },
             modifier = Modifier.testTag("library-import-local"),
         )
-    }
-}
-
-@Composable
-internal fun LibraryDisplayModeControls(
-    state: LibraryUiState,
-    strings: DesktopStrings,
-    onDisplayModeChange: (LibraryDisplayMode) -> Unit,
-) {
-    val modes = listOf(
-        LibraryDisplayMode.ComfortableGrid to strings.libraryDisplayComfortable,
-        LibraryDisplayMode.CompactGrid to strings.libraryDisplayCompact,
-        LibraryDisplayMode.CoverOnly to strings.libraryDisplayCoverOnly,
-        LibraryDisplayMode.List to strings.libraryDisplayList,
-    )
-    // One segmented control: the modes are mutually exclusive, so they read as a single choice.
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.testTag("library-display-modes")) {
-        modes.forEachIndexed { index, (mode, label) ->
-            SegmentedButton(
-                selected = state.displayMode == mode,
-                onClick = { onDisplayModeChange(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                // No check mark: the filled segment already shows the choice and keeps widths steady.
-                icon = {},
-                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.testTag("display-mode-${mode.name}"),
-            )
-        }
     }
 }
 

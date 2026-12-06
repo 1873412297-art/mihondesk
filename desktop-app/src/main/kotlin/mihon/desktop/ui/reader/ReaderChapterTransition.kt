@@ -1,5 +1,6 @@
 package mihon.desktop.ui.reader
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.reader.DesktopReaderSettings
+import mihon.desktop.ui.motion.entranceReveal
 
 enum class ReaderChapterTransitionDirection {
     PREVIOUS,
@@ -146,10 +149,13 @@ fun ReaderChapterTransitionSurface(
         Surface(
             modifier = Modifier
                 .widthIn(max = 560.dp)
-                .padding(24.dp),
-            shape = MaterialTheme.shapes.large,
+                .padding(24.dp)
+                .entranceReveal(initialScale = 0.96f),
+            shape = RoundedCornerShape(22.dp),
             tonalElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 20.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         ) {
             Column(
                 modifier = Modifier
@@ -183,6 +189,7 @@ fun ReaderChapterTransitionSurface(
                     missingText = strings.text(UiText.CurrentChapterUnavailable),
                     tag = "reader-transition-current",
                     settings = settings,
+                    isCurrent = true,
                 )
                 TransitionChapterRow(
                     label = strings.text(UiText.Next),
@@ -229,82 +236,106 @@ private fun TransitionChapterRow(
     missingText: String,
     tag: String,
     settings: DesktopReaderSettings,
+    isCurrent: Boolean = false,
 ) {
     val strings = LocalStrings.current
-    Column(
+    val colors = MaterialTheme.colorScheme
+    Surface(
         modifier = Modifier.fillMaxWidth().testTag(tag),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isCurrent) colors.primaryContainer.copy(alpha = 0.4f) else colors.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (isCurrent) colors.primary.copy(alpha = 0.35f) else colors.outlineVariant.copy(alpha = 0.4f),
+        ),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (chapter == null) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
-                text = missingText,
-                modifier = Modifier.testTag("$tag-missing"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isCurrent) colors.primary else colors.onSurfaceVariant,
             )
-        } else {
-            Text(
-                text = chapter.title,
-                modifier = Modifier.testTag("$tag-title"),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (chapter == null) {
                 Text(
-                    text = strings.text(
-                        when {
-                            !chapter.available -> UiText.Missing
-                            chapter.downloaded -> UiText.Downloaded
-                            else -> UiText.NotDownloaded
+                    text = missingText,
+                    modifier = Modifier.testTag("$tag-missing"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = chapter.title,
+                    modifier = Modifier.testTag("$tag-title"),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val statusTint = when {
+                        !chapter.available -> colors.error
+                        chapter.downloaded -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = statusTint.copy(alpha = 0.12f),
+                    ) {
+                        Text(
+                            text = strings.text(
+                                when {
+                                    !chapter.available -> UiText.Missing
+                                    chapter.downloaded -> UiText.Downloaded
+                                    else -> UiText.NotDownloaded
+                                },
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp).testTag("$tag-status"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = statusTint,
+                        )
+                    }
+                    chapter.chapterNumber?.let { number ->
+                        Text(
+                            text = strings.text(UiText.ChapterNumberLabel, formatChapterNumber(number)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    chapter.scanlator?.takeIf { it.isNotBlank() }?.let { scanlator ->
+                        Text(
+                            text = scanlator,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                val skipReasons = chapter.skipReasons(settings).map { reason ->
+                    strings.text(
+                        when (reason) {
+                            "read" -> UiText.ReadReason
+                            "filtered" -> UiText.FilteredReason
+                            else -> UiText.DuplicateReason
                         },
-                    ),
-                    modifier = Modifier.testTag("$tag-status"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        !chapter.available -> MaterialTheme.colorScheme.error
-                        chapter.downloaded -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                chapter.chapterNumber?.let { number ->
-                    Text(
-                        text = strings.text(UiText.ChapterNumberLabel, formatChapterNumber(number)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                chapter.scanlator?.takeIf { it.isNotBlank() }?.let { scanlator ->
+                if (skipReasons.isNotEmpty()) {
                     Text(
-                        text = scanlator,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = strings.text(UiText.Skipped, skipReasons.joinToString(", ")),
+                        modifier = Modifier.testTag("$tag-skipped"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.error,
                     )
                 }
-            }
-            val skipReasons = chapter.skipReasons(settings).map { reason ->
-                strings.text(
-                    when (reason) {
-                        "read" -> UiText.ReadReason
-                        "filtered" -> UiText.FilteredReason
-                        else -> UiText.DuplicateReason
-                    },
-                )
-            }
-            if (skipReasons.isNotEmpty()) {
-                Text(
-                    text = strings.text(UiText.Skipped, skipReasons.joinToString(", ")),
-                    modifier = Modifier.testTag("$tag-skipped"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
             }
         }
     }

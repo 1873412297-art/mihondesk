@@ -1,9 +1,18 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +45,8 @@ import mihon.desktop.library.model.LibraryManga
 import mihon.desktop.ui.common.LocalSpacing
 import mihon.desktop.ui.common.MangaCover
 import mihon.desktop.ui.common.coverHeaders
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 
 @Composable
 internal fun ListMangaItem(
@@ -50,20 +59,44 @@ internal fun ListMangaItem(
     onClick: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.primaryContainer.copy(alpha = 0.45f)
+            hovered -> colors.surfaceContainerHigh
+            else -> colors.surfaceContainerLow
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "list-item-bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.primary.copy(alpha = 0.7f)
+            hovered -> colors.outlineVariant.copy(alpha = 0.7f)
+            else -> colors.outlineVariant.copy(alpha = 0.3f)
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "list-item-border",
+    )
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("library-item-${manga.id}")
-            .clickable(role = Role.Button, onClick = onClick)
+            .hoverable(interaction)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .librarySelectionSemantics(isSelectionMode, isSelected, strings),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         tonalElevation = if (isSelected) 3.dp else 1.dp,
     ) {
         Row(
@@ -112,6 +145,25 @@ internal fun ListMangaItem(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
+                val readCount = (manga.chapterCount - manga.unreadCount).coerceAtLeast(0L)
+                if (manga.chapterCount > 0L && readCount > 0L) {
+                    val fraction = (readCount.toFloat() / manga.chapterCount.toFloat()).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.surfaceVariant.copy(alpha = 0.7f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.primary),
+                        )
+                    }
+                }
             }
 
             if (showUnreadBadge && manga.unreadCount > 0) {

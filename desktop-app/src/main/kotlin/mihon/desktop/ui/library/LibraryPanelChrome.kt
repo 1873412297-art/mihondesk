@@ -1,11 +1,16 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,10 +86,27 @@ internal fun Modifier.closeOnEmptyTap(onClose: () -> Unit): Modifier = pointerIn
 @Composable
 internal fun DetailPaneDivider(onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
     val dragState = androidx.compose.foundation.gestures.rememberDraggableState(onDrag)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val handleColor by animateColorAsState(
+        targetValue = if (hovered) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        },
+        animationSpec = mihon.desktop.ui.motion.motionTween(mihon.desktop.ui.motion.MotionTokens.SHORT),
+        label = "divider-color",
+    )
+    val handleHeight by animateDpAsState(
+        targetValue = if (hovered) 64.dp else 40.dp,
+        animationSpec = mihon.desktop.ui.motion.motionSpring(),
+        label = "divider-height",
+    )
     Box(
         modifier = Modifier
             .width(DETAIL_PANE_GAP)
             .fillMaxHeight()
+            .hoverable(interaction)
             .pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR)))
             .draggable(
                 state = dragState,
@@ -97,9 +119,9 @@ internal fun DetailPaneDivider(onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
         Box(
             Modifier
                 .width(4.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                .height(handleHeight)
+                .clip(RoundedCornerShape(999.dp))
+                .background(handleColor),
         )
     }
 }
@@ -117,19 +139,23 @@ internal fun DetailPaneCard(
     val reduced = mihon.desktop.ui.motion.LocalReducedMotion.current
     val appear = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
-        appear.animateTo(
-            1f,
-            androidx.compose.animation.core.tween(
-                mihon.desktop.ui.motion.MotionTokens.LONG,
-                easing = mihon.desktop.ui.motion.MotionTokens.EmphasizedDecelerate,
-            ),
-        )
+        if (reduced) {
+            appear.snapTo(1f)
+        } else {
+            appear.animateTo(
+                1f,
+                androidx.compose.animation.core.spring(
+                    dampingRatio = mihon.desktop.ui.motion.MotionTokens.SPRING_FLUID_DAMPING,
+                    stiffness = mihon.desktop.ui.motion.MotionTokens.SPRING_FLUID_STIFFNESS,
+                ),
+            )
+        }
     }
     Surface(
         modifier = modifier
             .graphicsLayer {
-                alpha = appear.value
-                translationX = (1f - appear.value) * 48.dp.toPx()
+                alpha = appear.value.coerceIn(0f, 1f)
+                translationX = (1f - appear.value) * 44.dp.toPx()
             }
             .focusRequester(focus)
             .focusable()
@@ -142,13 +168,13 @@ internal fun DetailPaneCard(
                 }
             }
             .testTag("library-detail-card"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        shadowElevation = 2.dp,
+        shadowElevation = 6.dp,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         ),
     ) {
         Box(Modifier.fillMaxSize().testTag("library-detail-content")) { content() }

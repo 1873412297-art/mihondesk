@@ -1,6 +1,8 @@
 package mihon.desktop.ui.browse
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,6 +140,11 @@ private fun ExtensionIcon(
     val iconModifier = Modifier
         .size(112.dp)
         .clip(RoundedCornerShape(24.dp))
+        .border(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            RoundedCornerShape(24.dp),
+        )
         .clickable(onClick = onCopyDebugInfo)
         .testTag("extension-details-icon")
     if (icon != null) {
@@ -167,39 +174,48 @@ private fun ExtensionIcon(
 private fun ExtensionInfoRow(extension: InstalledExtension) {
     val strings = LocalStrings.current
     var showNsfwWarning by remember { mutableStateOf(false) }
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        InfoText(
-            modifier = Modifier.weight(1f),
-            primaryText = extension.manifest.version,
-            secondaryText = strings.extensionVersion,
-            primaryTag = "extension-details-version",
-        )
-        InfoDivider()
-        InfoText(
-            modifier = Modifier.weight(if (extension.manifest.isNsfw) 1.5f else 1f),
-            primaryText = LocaleHelper.getSourceDisplayName(extension.manifest.lang),
-            secondaryText = strings.extensionLanguage,
-            primaryTag = "extension-details-language",
-        )
-        if (extension.manifest.isNsfw) {
-            InfoDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             InfoText(
                 modifier = Modifier.weight(1f),
-                primaryText = strings.extensionNsfwShort,
-                primaryTextStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Medium,
-                ),
-                secondaryText = strings.extensionAgeRating,
-                primaryTag = "extension-details-nsfw",
-                onClick = { showNsfwWarning = true },
+                primaryText = extension.manifest.version,
+                secondaryText = strings.extensionVersion,
+                primaryTag = "extension-details-version",
             )
+            InfoDivider()
+            InfoText(
+                modifier = Modifier.weight(if (extension.manifest.isNsfw) 1.5f else 1f),
+                primaryText = LocaleHelper.getSourceDisplayName(extension.manifest.lang),
+                secondaryText = strings.extensionLanguage,
+                primaryTag = "extension-details-language",
+            )
+            if (extension.manifest.isNsfw) {
+                InfoDivider()
+                InfoText(
+                    modifier = Modifier.weight(1f),
+                    primaryText = strings.extensionNsfwShort,
+                    primaryTextStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    secondaryText = strings.extensionAgeRating,
+                    primaryTag = "extension-details-nsfw",
+                    onClick = { showNsfwWarning = true },
+                )
+            }
         }
     }
     if (showNsfwWarning) {

@@ -20,7 +20,11 @@ enum class PaletteCommand {
     OpenBrowse,
     OpenDownloads,
     OpenStats,
+    OpenUpcoming,
     UpdateLibrary,
+    OpenRandomManga,
+    ToggleIncognito,
+    CycleThemeMode,
     ShowShortcuts,
     ToggleNavigationRail,
 }

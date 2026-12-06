@@ -1,23 +1,33 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import mihon.desktop.ui.motion.hoverLift
 
 /** Floating "read next" button shown when no chapter is selected. */
 @Composable
 internal fun NextChapterFab(text: String, onRead: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
     ExtendedFloatingActionButton(
         onClick = onRead,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(16.dp),
         icon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
         text = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = modifier.testTag("manga-detail-fab-read"),
+        modifier = modifier
+            .hoverLift(interaction, hoverScale = 1.03f, hoverElevationY = (-2).dp)
+            .testTag("manga-detail-fab-read"),
     )
 }
 

@@ -1,5 +1,7 @@
 package mihon.desktop.ui.browse
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -45,6 +47,8 @@ import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.text
 import mihon.desktop.ui.common.LocalSpacing
 import mihon.desktop.ui.common.onSecondaryClick
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 import mihon.extension.model.SourceDescriptor
 
 @Composable
@@ -274,14 +278,22 @@ internal fun BrowseItemCard(
 ) {
     val spacing = LocalSpacing.current
     val hovered by interactionSource.collectIsHoveredAsState()
-    val container = if (hovered) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (hovered) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "browse-card-bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (hovered) colors.primary.copy(alpha = 0.35f) else colors.outlineVariant.copy(alpha = 0.4f),
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "browse-card-border",
+    )
     Surface(
         color = container,
-        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, borderColor),
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = if (hovered) 2.dp else 1.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

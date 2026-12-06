@@ -201,6 +201,9 @@ private fun AppDestinationRoute(
     val destination = app.navigator.current
     LaunchedEffect(destination) {
         if (destination is DesktopDestination.Reader) windowController.restoreReaderWindowMode()
+        if (destination == DesktopDestination.Library) {
+            app.library.state.value.selectedMangaId?.let { app.library.openMangaDetail(it) }
+        }
         if (destination != DesktopDestination.Library) {
             app.state.isManageCategoriesDialogOpen = false
             app.state.isEditMangaCategoriesDialogOpen = false

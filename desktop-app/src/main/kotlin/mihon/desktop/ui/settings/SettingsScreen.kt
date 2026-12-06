@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -215,11 +216,25 @@ fun SettingsScreen(
                 },
             )
         }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        )
 
-        // Right side section content
-        Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(24.dp)) {
+        // Right side section content (centered & responsive for wide/fullscreen monitors)
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val hPad = if (maxWidth >= 1160.dp) 40.dp else 24.dp
             Box(
-                modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 1240.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = hPad, vertical = 24.dp),
             ) {
                 if (searchQuery.isNotBlank()) {
                     SettingsSearchResultsPane(

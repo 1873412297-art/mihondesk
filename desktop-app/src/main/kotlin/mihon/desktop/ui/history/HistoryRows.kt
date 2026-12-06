@@ -1,4 +1,7 @@
 package mihon.desktop.ui.history
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -96,10 +99,34 @@ internal fun HistoryItemRow(
         else -> strings.text(UiText.HistoryPageAt, page)
     }
 
+    val rowBackground by animateColorAsState(
+        targetValue = if (hovered) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = mihon.desktop.ui.motion.motionTween(mihon.desktop.ui.motion.MotionTokens.SHORT),
+        label = "history-row-bg",
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = if (hovered) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+        },
+        animationSpec = mihon.desktop.ui.motion.motionTween(mihon.desktop.ui.motion.MotionTokens.SHORT),
+        label = "history-row-border",
+    )
+    val deleteAlpha by animateFloatAsState(
+        targetValue = if (hovered) 1f else 0f,
+        animationSpec = mihon.desktop.ui.motion.motionTween(mihon.desktop.ui.motion.MotionTokens.SHORT),
+        label = "history-delete-alpha",
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .hoverable(interaction)
             .onSecondaryClick { showContextMenu = true },
     ) {
@@ -114,19 +141,22 @@ internal fun HistoryItemRow(
                     onClick = onRead,
                 )
                 .testTag("history-item-${item.chapterId}"),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (hovered) 0.8f else 0.5f),
+            color = rowBackground,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, rowBorder),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MangaCover(
                     thumbnailUrl = item.mangaThumbnailUrl,
                     mangaId = item.mangaId,
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .size(width = 64.dp, height = 90.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .testTag("history-cover-${item.chapterId}"),
                 )
 
@@ -180,7 +210,7 @@ internal fun HistoryItemRow(
                     androidx.compose.material3.IconButton(
                         onClick = onDelete,
                         modifier = Modifier
-                            .alpha(if (hovered) 1f else 0f)
+                            .alpha(deleteAlpha)
                             .testTag("history-delete-${item.chapterId}"),
                     ) {
                         Icon(

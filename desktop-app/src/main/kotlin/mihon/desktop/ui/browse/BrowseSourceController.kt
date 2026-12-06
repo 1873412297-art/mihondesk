@@ -41,6 +41,7 @@ internal class BrowseSourceController(
     private val scope: CoroutineScope,
     private val strings: DesktopStrings,
     private val showSnackbar: suspend (String) -> Unit,
+    private val onSetCategories: (suspend (Long, List<Long>) -> Unit)? = null,
 ) {
     private val _state = MutableStateFlow(
         BrowseSourceUiState(
@@ -117,11 +118,24 @@ internal class BrowseSourceController(
         val current = _state.value
         if (manga.url in current.libraryPendingUrls) return
         val adding = manga.url !in current.inLibraryUrls
+        updateLibraryMembership(manga, adding = adding, categoryIds = emptyList())
+    }
+
+    fun addToLibrary(manga: SManga, categoryIds: List<Long>) {
+        val current = _state.value
+        if (manga.url in current.libraryPendingUrls) return
+        updateLibraryMembership(manga, adding = true, categoryIds = categoryIds)
+    }
+
+    private fun updateLibraryMembership(manga: SManga, adding: Boolean, categoryIds: List<Long>) {
         _state.update { it.copy(libraryPendingUrls = it.libraryPendingUrls + manga.url) }
         scope.launch {
             val outcome = try {
                 if (adding) {
-                    onlineSync.addOrUpdateOnlineManga(source.id, manga)
+                    val mangaId = onlineSync.addOrUpdateOnlineManga(source.id, manga)
+                    if (categoryIds.isNotEmpty()) {
+                        onSetCategories?.invoke(mangaId, categoryIds)
+                    }
                 } else {
                     onlineSync.removeFromLibrary(source.id, manga.url)
                 }

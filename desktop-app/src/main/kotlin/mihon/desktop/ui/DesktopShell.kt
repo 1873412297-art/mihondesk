@@ -53,6 +53,7 @@ import mihon.desktop.ui.library.LibraryScreen
 import mihon.desktop.ui.library.LibraryUiState
 import mihon.desktop.ui.library.MangaDetailActions
 import mihon.desktop.ui.library.MangaDetailUiState
+import mihon.desktop.ui.motion.entranceReveal
 import mihon.desktop.ui.tasks.DownloadsNavBadge
 
 @Composable
@@ -184,25 +185,27 @@ internal fun DesktopShell(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .background(
-                        androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+                        androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f),
                     )
                     .clickable { narrowOverlayOpen = false }
                     .testTag(DESKTOP_RAIL_SCRIM_TEST_TAG),
             )
-            DesktopRail(
-                expanded = true,
-                shellSelected = state.selected,
-                railSelected = railSelected,
-                updatesUnreadCount = state.updatesUnreadCount,
-                downloadsBadge = downloadBadge,
-                onToggle = toggleRail,
-                onDestinationSelected = { destination ->
-                    narrowOverlayOpen = false
-                    actions.onDestinationSelected(destination)
-                },
-                onLockNow = actions.onLockNow,
-                tonalElevation = 6.dp,
-            )
+            Box(modifier = Modifier.entranceReveal(initialScale = 0.98f)) {
+                DesktopRail(
+                    expanded = true,
+                    shellSelected = state.selected,
+                    railSelected = railSelected,
+                    updatesUnreadCount = state.updatesUnreadCount,
+                    downloadsBadge = downloadBadge,
+                    onToggle = toggleRail,
+                    onDestinationSelected = { destination ->
+                        narrowOverlayOpen = false
+                        actions.onDestinationSelected(destination)
+                    },
+                    onLockNow = actions.onLockNow,
+                    tonalElevation = 8.dp,
+                )
+            }
         }
     }
 }

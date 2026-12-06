@@ -1,14 +1,14 @@
 package mihon.desktop.ui.browse
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import mihon.desktop.DesktopRuntime
 import mihon.desktop.extension.SourceState
 import mihon.desktop.i18n.UiText
@@ -18,8 +18,16 @@ import mihon.desktop.ui.library.LibraryImportActions
 import mihon.desktop.ui.library.LibraryImportController
 import mihon.desktop.ui.library.MangaDetailActions
 import mihon.desktop.ui.library.MangaDetailUiState
+import mihon.desktop.ui.motion.LocalReducedMotion
+import mihon.desktop.ui.motion.drillInTransition
 import mihon.extension.model.SourceDescriptor
 import mihon.extension.source.model.SManga
+
+private fun BrowseNavigationState.navigationDepth(): Int = when (this) {
+    BrowseNavigationState.Home -> 0
+    is BrowseNavigationState.SourceView, is BrowseNavigationState.ExtensionDetails -> 1
+    is BrowseNavigationState.MangaDetail, is BrowseNavigationState.SourcePreferences -> 2
+}
 
 sealed interface BrowseNavigationState {
     data object Home : BrowseNavigationState
@@ -53,7 +61,7 @@ fun BrowseContentView(
     onImportLocal: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    var navState by remember { mutableStateOf<BrowseNavigationState>(BrowseNavigationState.Home) }
+    var navState by browseRequests::navigationState
     val pendingBrowseRequest by browseRequests.pending.collectAsState()
     LaunchedEffect(pendingBrowseRequest) {
         pendingBrowseRequest?.let { request ->
@@ -71,8 +79,11 @@ fun BrowseContentView(
                 }
                 true
             }
+            is BrowseNavigationState.MangaDetail -> {
+                navState = BrowseNavigationState.SourceView(current.source)
+                true
+            }
             is BrowseNavigationState.ExtensionDetails,
-            is BrowseNavigationState.MangaDetail,
             is BrowseNavigationState.SourceView,
             -> {
                 navState = BrowseNavigationState.Home
@@ -151,139 +162,161 @@ fun BrowseContentView(
         }
     }
 
-    when (val nav = navState) {
-        BrowseNavigationState.Home -> {
-            BrowseScreen(
-                state = browseState,
-                onTabSelected = presenter::setTab,
-                onSearchQueryChange = presenter::setSearchQuery,
-                onSourceSelected = { source, mode ->
-                    navState = BrowseNavigationState.SourceView(source, mode)
-                },
-                onTogglePinSource = presenter::togglePinSource,
-                onInstallExtension = presenter::installExtension,
-                onInstallFromFile = presenter::installFromFile,
-                onCancelInstallation = presenter::cancelInstallation,
-                onUninstallExtension = presenter::uninstallExtension,
-                onToggleExtensionEnabled = presenter::toggleExtensionEnabled,
-                onExtensionSelected = { extension ->
-                    presenter.setTab(BrowseTab.Extensions)
-                    navState = BrowseNavigationState.ExtensionDetails(extension.pkg)
-                },
-                onAddRepository = presenter::addRepository,
-                onRemoveRepository = presenter::removeRepository,
-                onUpdateAllPending = presenter::updateAllPending,
-                onRefresh = presenter::refresh,
-                onOpenGlobalSearch = presenter::openGlobalSearch,
-                onCloseGlobalSearch = presenter::closeGlobalSearch,
-                onGlobalSearchQueryChange = presenter::setGlobalSearchQuery,
-                onPerformGlobalSearch = presenter::performGlobalSearch,
-                onToggleGlobalSearchOnlyPinned = presenter::setGlobalSearchOnlyPinned,
-                onGlobalMangaSelected = { source, manga ->
-                    navState = BrowseNavigationState.MangaDetail(source, manga)
-                },
-                onHideSource = presenter::hideSource,
-                onUnhideSource = presenter::unhideSource,
-                onSourceLanguageFilterChange = presenter::setSourceLanguageFilter,
-                onSelectMigrationSource = presenter::selectMigrationSource,
-                onSearchTargetMigrationSource = presenter::searchTargetMigrationSource,
-                onAutoMatchTargetSource = presenter::autoMatchTargetSource,
-                onPerformMigration = presenter::performMigration,
-                onStartBatchMigration = presenter::startBatchMigration,
-                onCancelBatchMigration = presenter::cancelBatchMigration,
-                onDismissBatchReport = presenter::dismissBatchMigrationReport,
-                trustStore = runtime.extensionInstaller.trustStore,
+    val reduced = LocalReducedMotion.current
+    AnimatedContent(
+        targetState = navState,
+        modifier = Modifier,
+        transitionSpec = {
+            drillInTransition(
+                reduced = reduced,
+                forward = targetState.navigationDepth() >= initialState.navigationDepth(),
             )
-        }
-        is BrowseNavigationState.SourceView -> SourceViewContent(
-            runtime = runtime,
-            source = nav.source,
-            mode = nav.mode,
-            importActions = importActions,
-            onOpenManga = { source, manga -> navState = BrowseNavigationState.MangaDetail(source, manga) },
-            onBack = { navState = BrowseNavigationState.Home },
-        )
-        is BrowseNavigationState.MangaDetail -> MangaDetailBrowseContent(
-            runtime = runtime,
-            source = nav.source,
-            manga = nav.manga,
-            detailState = detailState,
-            detailActions = detailActions,
-            onReadChapter = onReadChapter,
-            onOpenMangaDetail = onOpenMangaDetail,
-            onCloseMangaDetail = onCloseMangaDetail,
-            onRetryMangaDetail = onRetryMangaDetail,
-            onBackToSource = { navState = BrowseNavigationState.SourceView(nav.source) },
-        )
-        is BrowseNavigationState.ExtensionDetails -> {
-            val extension = browseState.installedExtensions.find { it.pkg == nav.pkg }
-            if (extension == null) {
-                LaunchedEffect(nav.pkg) {
-                    navState = BrowseNavigationState.Home
-                }
-            } else {
-                val sourceStates = browseState.extensionSourceStates[extension.pkg]
-                    ?: extension.manifest.sources.map { source ->
-                        SourceState(source = source, extensionPackage = extension.pkg)
-                    }
-                val updateItem = browseState.availableExtensions
-                    .filter { it.pkg == extension.pkg && it.versionCode > extension.manifest.versionCode }
-                    .maxByOrNull { it.versionCode }
-
-                ExtensionDetailsScreen(
-                    extension = extension,
-                    sources = sourceStates,
-                    isExtensionIncognito = extension.pkg in browseState.incognitoExtensionPackages,
-                    updateItem = updateItem,
-                    onBack = { navState = BrowseNavigationState.Home },
-                    onToggleEnabled = { enabled ->
-                        presenter.toggleExtensionEnabled(extension.pkg, enabled)
+        },
+        contentKey = { state ->
+            when (state) {
+                BrowseNavigationState.Home -> "home"
+                is BrowseNavigationState.SourceView -> "source-${state.source.id}"
+                is BrowseNavigationState.MangaDetail -> "manga-${state.source.id}-${state.manga.url}"
+                is BrowseNavigationState.ExtensionDetails -> "ext-${state.pkg}"
+                is BrowseNavigationState.SourcePreferences -> "prefs-${state.sourceId}"
+            }
+        },
+        label = "browse-navigation",
+    ) { nav ->
+        when (nav) {
+            BrowseNavigationState.Home -> {
+                BrowseScreen(
+                    state = browseState,
+                    onTabSelected = presenter::setTab,
+                    onSearchQueryChange = presenter::setSearchQuery,
+                    onSourceSelected = { source, mode ->
+                        navState = BrowseNavigationState.SourceView(source, mode)
                     },
-                    onUpdate = { item -> presenter.installExtension(item) },
-                    onUninstall = {
-                        presenter.uninstallExtension(extension.pkg)
-                        navState = BrowseNavigationState.Home
+                    onTogglePinSource = presenter::togglePinSource,
+                    onInstallExtension = presenter::installExtension,
+                    onInstallFromFile = presenter::installFromFile,
+                    onCancelInstallation = presenter::cancelInstallation,
+                    onUninstallExtension = presenter::uninstallExtension,
+                    onToggleExtensionEnabled = presenter::toggleExtensionEnabled,
+                    onExtensionSelected = { extension ->
+                        presenter.setTab(BrowseTab.Extensions)
+                        navState = BrowseNavigationState.ExtensionDetails(extension.pkg)
                     },
-                    onClearCookies = { presenter.clearExtensionCookies(extension.pkg) },
-                    onToggleIncognito = { incognito ->
-                        presenter.setExtensionIncognito(extension.pkg, incognito)
+                    onAddRepository = presenter::addRepository,
+                    onRemoveRepository = presenter::removeRepository,
+                    onUpdateAllPending = presenter::updateAllPending,
+                    onRefresh = presenter::refresh,
+                    onOpenGlobalSearch = presenter::openGlobalSearch,
+                    onCloseGlobalSearch = presenter::closeGlobalSearch,
+                    onGlobalSearchQueryChange = presenter::setGlobalSearchQuery,
+                    onPerformGlobalSearch = presenter::performGlobalSearch,
+                    onToggleGlobalSearchOnlyPinned = presenter::setGlobalSearchOnlyPinned,
+                    onGlobalMangaSelected = { source, manga ->
+                        navState = BrowseNavigationState.MangaDetail(source, manga)
                     },
-                    onToggleSourceEnabled = presenter::setSourceEnabled,
-                    onToggleSourceIncognito = presenter::setSourceIncognito,
-                    onOpenSourcePreferences = { sourceId ->
-                        navState = BrowseNavigationState.SourcePreferences(sourceId, extension.pkg)
-                    },
-                    onOpenSource = { source ->
-                        navState = BrowseNavigationState.SourceView(source)
-                    },
+                    onHideSource = presenter::hideSource,
+                    onUnhideSource = presenter::unhideSource,
+                    onSourceLanguageFilterChange = presenter::setSourceLanguageFilter,
+                    onSelectMigrationSource = presenter::selectMigrationSource,
+                    onSearchTargetMigrationSource = presenter::searchTargetMigrationSource,
+                    onAutoMatchTargetSource = presenter::autoMatchTargetSource,
+                    onPerformMigration = presenter::performMigration,
+                    onStartBatchMigration = presenter::startBatchMigration,
+                    onCancelBatchMigration = presenter::cancelBatchMigration,
+                    onDismissBatchReport = presenter::dismissBatchMigrationReport,
                     trustStore = runtime.extensionInstaller.trustStore,
                 )
             }
-        }
-        is BrowseNavigationState.SourcePreferences -> {
-            val sourceState = browseState.sourceStates.find { it.source.id == nav.sourceId }
-                ?: browseState.extensionSourceStates.values.flatten()
-                    .find { it.source.id == nav.sourceId }
+            is BrowseNavigationState.SourceView -> SourceViewContent(
+                runtime = runtime,
+                source = nav.source,
+                mode = nav.mode,
+                importActions = importActions,
+                onOpenManga = { source, manga -> navState = BrowseNavigationState.MangaDetail(source, manga) },
+                onBack = { navState = BrowseNavigationState.Home },
+            )
+            is BrowseNavigationState.MangaDetail -> MangaDetailBrowseContent(
+                runtime = runtime,
+                source = nav.source,
+                manga = nav.manga,
+                detailState = detailState,
+                detailActions = detailActions,
+                onReadChapter = onReadChapter,
+                onOpenMangaDetail = onOpenMangaDetail,
+                onCloseMangaDetail = onCloseMangaDetail,
+                onRetryMangaDetail = onRetryMangaDetail,
+                onBackToSource = { navState = BrowseNavigationState.SourceView(nav.source) },
+            )
+            is BrowseNavigationState.ExtensionDetails -> {
+                val extension = browseState.installedExtensions.find { it.pkg == nav.pkg }
+                if (extension == null) {
+                    LaunchedEffect(nav.pkg) {
+                        navState = BrowseNavigationState.Home
+                    }
+                } else {
+                    val sourceStates = browseState.extensionSourceStates[extension.pkg]
+                        ?: extension.manifest.sources.map { source ->
+                            SourceState(source = source, extensionPackage = extension.pkg)
+                        }
+                    val updateItem = browseState.availableExtensions
+                        .filter { it.pkg == extension.pkg && it.versionCode > extension.manifest.versionCode }
+                        .maxByOrNull { it.versionCode }
 
-            if (sourceState == null) {
-                LaunchedEffect(nav.sourceId) {
-                    navState = BrowseNavigationState.Home
+                    ExtensionDetailsScreen(
+                        extension = extension,
+                        sources = sourceStates,
+                        isExtensionIncognito = extension.pkg in browseState.incognitoExtensionPackages,
+                        updateItem = updateItem,
+                        onBack = { navState = BrowseNavigationState.Home },
+                        onToggleEnabled = { enabled ->
+                            presenter.toggleExtensionEnabled(extension.pkg, enabled)
+                        },
+                        onUpdate = { item -> presenter.installExtension(item) },
+                        onUninstall = {
+                            presenter.uninstallExtension(extension.pkg)
+                            navState = BrowseNavigationState.Home
+                        },
+                        onClearCookies = { presenter.clearExtensionCookies(extension.pkg) },
+                        onToggleIncognito = { incognito ->
+                            presenter.setExtensionIncognito(extension.pkg, incognito)
+                        },
+                        onToggleSourceEnabled = presenter::setSourceEnabled,
+                        onToggleSourceIncognito = presenter::setSourceIncognito,
+                        onOpenSourcePreferences = { sourceId ->
+                            navState = BrowseNavigationState.SourcePreferences(sourceId, extension.pkg)
+                        },
+                        onOpenSource = { source ->
+                            navState = BrowseNavigationState.SourceView(source)
+                        },
+                        trustStore = runtime.extensionInstaller.trustStore,
+                    )
                 }
-            } else {
-                SourcePreferencesScreen(
-                    source = sourceState.source,
-                    manager = runtime.sourceManager,
-                    definitions = browseState.sourcePreferenceDefinitions[nav.sourceId].orEmpty(),
-                    values = browseState.sourcePreferenceValues[nav.sourceId].orEmpty(),
-                    onBack = {
-                        navState = nav.returnToExtensionPkg
-                            ?.let { pkg -> BrowseNavigationState.ExtensionDetails(pkg) }
-                            ?: BrowseNavigationState.Home
-                    },
-                    onValueChange = { key, value ->
-                        presenter.setSourcePreferenceValue(nav.sourceId, key, value)
-                    },
-                )
+            }
+            is BrowseNavigationState.SourcePreferences -> {
+                val sourceState = browseState.sourceStates.find { it.source.id == nav.sourceId }
+                    ?: browseState.extensionSourceStates.values.flatten()
+                        .find { it.source.id == nav.sourceId }
+
+                if (sourceState == null) {
+                    LaunchedEffect(nav.sourceId) {
+                        navState = BrowseNavigationState.Home
+                    }
+                } else {
+                    SourcePreferencesScreen(
+                        source = sourceState.source,
+                        manager = runtime.sourceManager,
+                        definitions = browseState.sourcePreferenceDefinitions[nav.sourceId].orEmpty(),
+                        values = browseState.sourcePreferenceValues[nav.sourceId].orEmpty(),
+                        onBack = {
+                            navState = nav.returnToExtensionPkg
+                                ?.let { pkg -> BrowseNavigationState.ExtensionDetails(pkg) }
+                                ?: BrowseNavigationState.Home
+                        },
+                        onValueChange = { key, value ->
+                            presenter.setSourcePreferenceValue(nav.sourceId, key, value)
+                        },
+                    )
+                }
             }
         }
     }

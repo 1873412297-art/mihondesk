@@ -7,10 +7,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.SimplifiedChineseStrings
@@ -117,5 +118,32 @@ class CommandPaletteUiTest {
         }
         waitForIdle()
         assertEquals(PaletteTarget.SourceManga(beta, SManga(url = "/8", title = "海贼@8")), chosen)
+    }
+
+    @Test
+    fun `power commands appear and execute, and clear button resets query`() = runComposeUiTest {
+        var chosen: PaletteTarget? = null
+        setContent {
+            CompositionLocalProvider(LocalStrings provides SimplifiedChineseStrings) {
+                MihonDesktopTheme {
+                    Box(Modifier.requiredSize(1000.dp, 800.dp)) {
+                        CommandPalette(library, null, onDismiss = {}, onSelect = { chosen = it })
+                    }
+                }
+            }
+        }
+
+        onNodeWithTag(COMMAND_PALETTE_INPUT_TEST_TAG).performTextInput("无痕")
+        waitForIdle()
+        onNodeWithTag("palette-item-command-ToggleIncognito").assertExists()
+        onNodeWithTag("command-palette-clear").performClick()
+        waitForIdle()
+
+        onNodeWithTag(COMMAND_PALETTE_INPUT_TEST_TAG).performTextInput("随机")
+        waitForIdle()
+        onNodeWithTag("palette-item-command-OpenRandomManga").assertExists()
+        onNodeWithTag(COMMAND_PALETTE_INPUT_TEST_TAG).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(PaletteTarget.Command(PaletteCommand.OpenRandomManga), chosen)
     }
 }

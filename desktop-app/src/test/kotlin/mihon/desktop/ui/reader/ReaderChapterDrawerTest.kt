@@ -99,4 +99,28 @@ class ReaderChapterDrawerTest {
         onNodeWithTag("reader-drawer-item-101", useUnmergedTree = true).assertDoesNotExist()
         onNodeWithTag("reader-drawer-item-102", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun `drawer exposes jump to current and sort toggle`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                    ReaderChapterDrawer(
+                        isOpen = true,
+                        onDismissRequest = {},
+                        title = "Sample Manga",
+                        chapters = sampleChapters,
+                        currentChapterId = 102L,
+                        onSelectChapter = {},
+                    )
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithTag("reader-drawer-jump-current", useUnmergedTree = true).assertIsDisplayed().performClick()
+        onNodeWithTag("reader-drawer-sort", useUnmergedTree = true).assertIsDisplayed().performClick()
+        waitForIdle()
+        onNodeWithTag("reader-drawer-item-101", useUnmergedTree = true).assertIsDisplayed()
+    }
 }

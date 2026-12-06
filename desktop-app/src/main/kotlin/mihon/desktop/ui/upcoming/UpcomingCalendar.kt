@@ -1,8 +1,13 @@
 package mihon.desktop.ui.upcoming
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +17,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +41,8 @@ import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.locale
 import mihon.desktop.i18n.text
+import mihon.desktop.ui.motion.MotionTokens
+import mihon.desktop.ui.motion.motionTween
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -78,78 +88,87 @@ fun UpcomingCalendar(
         )
     }
 
-    Column(
+    Surface(
         modifier = modifier.fillMaxWidth().testTag(UPCOMING_CALENDAR_TEST_TAG),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = 1.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = monthTitle,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag(UPCOMING_MONTH_HEADER_TEST_TAG),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onPreviousMonth,
-                    modifier = Modifier.testTag(UPCOMING_PREVIOUS_MONTH_TEST_TAG),
-                ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = strings.text(UiText.PreviousMonth))
-                }
-                IconButton(
-                    onClick = onNextMonth,
-                    modifier = Modifier.testTag(UPCOMING_NEXT_MONTH_TEST_TAG),
-                ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = strings.text(UiText.NextMonth))
-                }
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            repeat(DAYS_PER_WEEK) { index ->
-                val day = firstDayOfWeek.plus(index.toLong())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = day.getDisplayName(TextStyle.SHORT, locale),
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = monthTitle,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(UPCOMING_MONTH_HEADER_TEST_TAG),
                 )
-            }
-        }
-
-        val cells = remember(selectedMonth, firstDayOfWeek) {
-            buildList<LocalDate?> {
-                val firstDate = selectedMonth.atDay(1)
-                val leadingBlanks = (firstDate.dayOfWeek.value - firstDayOfWeek.value + DAYS_PER_WEEK) % DAYS_PER_WEEK
-                repeat(leadingBlanks) { add(null) }
-                for (day in 1..selectedMonth.lengthOfMonth()) {
-                    add(selectedMonth.atDay(day))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onPreviousMonth,
+                        modifier = Modifier.testTag(UPCOMING_PREVIOUS_MONTH_TEST_TAG),
+                    ) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = strings.text(UiText.PreviousMonth))
+                    }
+                    IconButton(
+                        onClick = onNextMonth,
+                        modifier = Modifier.testTag(UPCOMING_NEXT_MONTH_TEST_TAG),
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = strings.text(UiText.NextMonth))
+                    }
                 }
-                while (size % DAYS_PER_WEEK != 0) add(null)
             }
-        }
 
-        cells.chunked(DAYS_PER_WEEK).forEach { week ->
             Row(modifier = Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (date != null) {
-                            UpcomingCalendarDay(
-                                date = date,
-                                isSelected = date == selectedDate,
-                                isToday = date == today,
-                                isPast = date < today,
-                                eventCount = eventCounts[date] ?: 0,
-                                onClick = { onSelectDate(date) },
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(40.dp))
+                repeat(DAYS_PER_WEEK) { index ->
+                    val day = firstDayOfWeek.plus(index.toLong())
+                    Text(
+                        text = day.getDisplayName(TextStyle.SHORT, locale),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            val cells = remember(selectedMonth, firstDayOfWeek) {
+                buildList<LocalDate?> {
+                    val firstDate = selectedMonth.atDay(1)
+                    val leadingBlanks =
+                        (firstDate.dayOfWeek.value - firstDayOfWeek.value + DAYS_PER_WEEK) % DAYS_PER_WEEK
+                    repeat(leadingBlanks) { add(null) }
+                    for (day in 1..selectedMonth.lengthOfMonth()) {
+                        add(selectedMonth.atDay(day))
+                    }
+                    while (size % DAYS_PER_WEEK != 0) add(null)
+                }
+            }
+
+            cells.chunked(DAYS_PER_WEEK).forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (date != null) {
+                                UpcomingCalendarDay(
+                                    date = date,
+                                    isSelected = date == selectedDate,
+                                    isToday = date == today,
+                                    isPast = date < today,
+                                    eventCount = eventCounts[date] ?: 0,
+                                    onClick = { onSelectDate(date) },
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.size(40.dp))
+                            }
                         }
                     }
                 }
@@ -168,21 +187,29 @@ private fun UpcomingCalendarDay(
     onClick: () -> Unit,
 ) {
     val shape = CircleShape
-    val background = when {
-        isSelected -> MaterialTheme.colorScheme.primary
-        isToday -> MaterialTheme.colorScheme.primaryContainer
-        else -> Color.Transparent
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.primary
+            isToday -> colors.primaryContainer
+            hovered -> colors.surfaceContainerHigh
+            else -> Color.Transparent
+        },
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "calendar-day-bg",
+    )
     val contentColor = when {
-        isSelected -> MaterialTheme.colorScheme.onPrimary
-        isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-        isPast -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.onSurface
+        isSelected -> colors.onPrimary
+        isToday -> colors.onPrimaryContainer
+        isPast -> colors.onSurfaceVariant.copy(alpha = 0.55f)
+        else -> colors.onSurface
     }
     val indicatorColor = if (isSelected) {
-        MaterialTheme.colorScheme.onPrimary
+        colors.onPrimary
     } else {
-        MaterialTheme.colorScheme.primary
+        colors.primary
     }
 
     Box(
@@ -190,9 +217,10 @@ private fun UpcomingCalendarDay(
             .size(40.dp)
             .clip(shape)
             .background(background)
+            .hoverable(interaction)
             .then(
                 if (isToday && !isSelected) {
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, shape)
+                    Modifier.border(1.dp, colors.primary, shape)
                 } else {
                     Modifier
                 },
