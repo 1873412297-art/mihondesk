@@ -21,6 +21,7 @@ import mihon.companion.R
 import mihon.companion.mihonfolder.MihonFolderStatus
 import mihon.companion.sync.DriveAuthorizer
 import mihon.companion.sync.SyncStatus
+import mihon.companion.update.CompanionUpdateState
 
 data class UiMessage(@StringRes val text: Int, val args: List<Any> = emptyList())
 
@@ -37,6 +38,7 @@ data class SyncUiState(
     val signInError: UiMessage? = null,
     val packageName: String = "",
     val signingSha1: String = "",
+    val update: CompanionUpdateState = CompanionUpdateState(currentVersion = ""),
 )
 
 sealed interface SyncAction {
@@ -51,6 +53,11 @@ sealed interface SyncAction {
     data object Repull : SyncAction
     data class PickMihonFolder(val uri: Uri) : SyncAction
     data object ClearMihonFolder : SyncAction
+    data object CheckUpdates : SyncAction
+    data object DownloadUpdate : SyncAction
+    data object CancelUpdateDownload : SyncAction
+    data object InstallUpdate : SyncAction
+    data object OpenUpdateRelease : SyncAction
     data object MessageShown : SyncAction
 }
 
@@ -74,8 +81,9 @@ class SyncPresenter(
         runtime.sync.status,
         runtime.mihonFolder.status,
         runtime.library.library,
+        runtime.updates.state,
         transient,
-    ) { status, mihon, library, t ->
+    ) { status, mihon, library, update, t ->
         SyncUiState(
             status = status,
             mihon = mihon,
@@ -87,6 +95,7 @@ class SyncPresenter(
             signInError = t.signInError,
             packageName = runtime.signature.packageName,
             signingSha1 = runtime.signature.sha1,
+            update = update,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncUiState())
 
@@ -121,6 +130,11 @@ class SyncPresenter(
             }
             is SyncAction.PickMihonFolder -> busy { folders.pick(action.uri)?.let(::show) }
             SyncAction.ClearMihonFolder -> launch { folders.clear() }
+            SyncAction.CheckUpdates -> runtime.updates.checkNow()
+            SyncAction.DownloadUpdate -> runtime.updates.downloadUpdate()
+            SyncAction.CancelUpdateDownload -> runtime.updates.cancelDownload()
+            SyncAction.InstallUpdate -> runtime.updates.installDownloaded()
+            SyncAction.OpenUpdateRelease -> runtime.updates.openReleasePage()
             SyncAction.MessageShown -> transient.value = transient.value.copy(message = null)
         }
     }

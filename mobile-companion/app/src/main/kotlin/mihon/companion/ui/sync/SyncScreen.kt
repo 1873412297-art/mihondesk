@@ -62,6 +62,7 @@ fun SyncScreen(state: SyncUiState, onAction: (SyncAction) -> Unit) {
                     onExport = { exportLauncher.launch(backupFileName()) },
                 )
             }
+            item { UpdateSection(state.update, onAction) }
             item { AdvancedSection(state.deviceId, onRepull = { onAction(SyncAction.Repull) }) }
         }
         SnackbarHost(host, Modifier.align(Alignment.BottomCenter))

@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -30,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import mihon.companion.CompanionApp
 import mihon.companion.CompanionRuntime
 import mihon.companion.R
+import mihon.companion.ui.components.UpdateBanner
 import mihon.companion.ui.detail.DetailPresenter
 import mihon.companion.ui.detail.DetailScreen
 import mihon.companion.ui.history.HistoryPresenter
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
 private fun CompanionAppContent(runtime: CompanionRuntime) {
     val navigator = viewModel { AppNavigator(runtime) }
     val nav by navigator.nav.collectAsStateWithLifecycle()
+    val updateState by runtime.updates.state.collectAsStateWithLifecycle()
     BackHandler(enabled = nav.openManga != null) { navigator.back() }
     LifecycleStartEffect(navigator) {
         navigator.onForeground()
@@ -63,14 +67,22 @@ private fun CompanionAppContent(runtime: CompanionRuntime) {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { if (nav.openManga == null) BottomBar(nav.tab, navigator::select) },
     ) { padding ->
-        val modifier = Modifier.padding(padding)
         val open = nav.openManga
-        Box(modifier) {
-            when {
-                open != null -> DetailRoute(runtime, open, onBack = { navigator.back() })
-                nav.tab == Tab.Library -> LibraryRoute(runtime, navigator::open)
-                nav.tab == Tab.History -> HistoryRoute(runtime, navigator::open)
-                else -> SyncRoute(runtime)
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (open == null) {
+                UpdateBanner(
+                    state = updateState,
+                    onOpenUpdate = { navigator.select(Tab.Sync) },
+                    onDismiss = runtime.updates::dismissBanner,
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                when {
+                    open != null -> DetailRoute(runtime, open, onBack = { navigator.back() })
+                    nav.tab == Tab.Library -> LibraryRoute(runtime, navigator::open)
+                    nav.tab == Tab.History -> HistoryRoute(runtime, navigator::open)
+                    else -> SyncRoute(runtime)
+                }
             }
         }
     }

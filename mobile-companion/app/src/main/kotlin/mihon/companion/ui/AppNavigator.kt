@@ -26,8 +26,9 @@ class AppNavigator(private val runtime: CompanionRuntime) : ViewModel() {
         }
     }
 
-    /** Every time the app comes to the foreground: read Mihon's newest backup, then sync with Drive. */
+    /** Every time the app comes to the foreground: read Mihon's newest backup, sync with Drive, and check updates. */
     fun onForeground() {
+        runtime.updates.onForegroundResume()
         viewModelScope.launch {
             runtime.library.load()
             runtime.refresher.refreshOnForeground()
