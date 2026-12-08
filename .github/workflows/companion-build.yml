@@ -1,0 +1,263 @@
+name: Build Companion APK
+# Builds, tests, and packages the standalone Android companion app (`mobile-companion`).
+# Always uploads the built APKs + SHA256SUMS.txt as GitHub Actions artifacts.
+# When the 4 release-signing secrets (COMPANION_KEYSTORE_BASE64, COMPANION_KEYSTORE_PASSWORD,
+# COMPANION_KEY_ALIAS, COMPANION_KEY_PASSWORD) are configured, signs the release APK as
+# `mihondesk-companion-<ver>.apk`; otherwise publishes `mihondesk-companion-<ver>-unsigned.apk`
+# alongside the installable `mihondesk-companion-<ver>-debug.apk`.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile-companion/**'
+      - 'sync/**'
+      - 'gradle/**'
+      - '.github/workflows/companion-build.yml'
+  pull_request:
+    paths:
+      - 'mobile-companion/**'
+      - 'sync/**'
+      - 'gradle/**'
+      - '.github/workflows/companion-build.yml'
+  workflow_dispatch:
+    inputs:
+      attach_to_tag:
+        description: Optional existing GitHub Release tag (draft or published, e.g. v0.5.4) to attach the built APKs to
+        required: false
+        default: ''
+      update_notes:
+        description: When attaching to a release, update the companion section and SHA-256 in release notes
+        type: boolean
+        default: true
+      application_id:
+        description: Optional override for -Pcompanion.applicationId (defaults to app.mihondesk.companion)
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test & Build Companion APK
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
+      artifact_name: ${{ steps.stage.outputs.artifact_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17 (Android toolchain)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up JDK 21 (Gradle runtime)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Accept Android SDK licenses
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          sdkmanager=""
+          for candidate in "$sdk_root"/cmdline-tools/latest/bin/sdkmanager "$sdk_root"/cmdline-tools/*/bin/sdkmanager; do
+            if [ -x "$candidate" ]; then
+              sdkmanager="$candidate"
+              break
+            fi
+          done
+          if [ -n "$sdkmanager" ]; then
+            yes | "$sdkmanager" --sdk_root="$sdk_root" --licenses > /dev/null || true
+          else
+            echo "Warning: sdkmanager not found under $sdk_root; relying on pre-accepted licenses."
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      - name: Check format and run unit tests
+        env:
+          APP_ID: ${{ inputs.application_id }}
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          extra_args=()
+          if [ -n "$APP_ID" ]; then
+            extra_args+=("-Pcompanion.applicationId=$APP_ID")
+          fi
+          ./gradlew -p mobile-companion :app:spotlessCheck :app:testDebugUnitTest "${extra_args[@]}" --console=plain
+
+      - name: Assemble Debug and Release APKs
+        env:
+          APP_ID: ${{ inputs.application_id }}
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          extra_args=()
+          if [ -n "$APP_ID" ]; then
+            extra_args+=("-Pcompanion.applicationId=$APP_ID")
+          fi
+          ./gradlew -p mobile-companion :app:assembleDebug :app:assembleRelease "${extra_args[@]}" --console=plain
+
+      - name: Stage and sign APKs
+        id: stage
+        env:
+          KEYSTORE_B64: ${{ secrets.COMPANION_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.COMPANION_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.COMPANION_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.COMPANION_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' mobile-companion/app/build.gradle.kts | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "Could not read versionName from mobile-companion/app/build.gradle.kts"
+            exit 1
+          fi
+
+          dist_dir="mobile-companion/dist"
+          rm -rf "$dist_dir"
+          mkdir -p "$dist_dir"
+
+          debug_apk="mobile-companion/app/build/outputs/apk/debug/app-debug.apk"
+          release_apk="mobile-companion/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$debug_apk" ]; then echo "Missing $debug_apk"; exit 1; fi
+          if [ ! -f "$release_apk" ]; then echo "Missing $release_apk"; exit 1; fi
+
+          cp "$debug_apk" "$dist_dir/mihondesk-companion-${version}-debug.apk"
+
+          signed_release=false
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            apksigner="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+            if [ -z "$apksigner" ]; then
+              echo "apksigner not found under $ANDROID_HOME/build-tools"
+              exit 1
+            fi
+            keystore_path="$RUNNER_TEMP/companion-release.keystore"
+            trap 'rm -f "$keystore_path"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$keystore_path"
+            out_apk="$dist_dir/mihondesk-companion-${version}.apk"
+            "$apksigner" sign \
+              --ks "$keystore_path" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "env:KEYSTORE_PASS" \
+              --key-pass "env:KEY_PASS" \
+              --out "$out_apk" \
+              "$release_apk"
+            "$apksigner" verify --print-certs "$out_apk"
+            signed_release=true
+          else
+            cp "$release_apk" "$dist_dir/mihondesk-companion-${version}-unsigned.apk"
+            echo "Signing secrets not configured; staged unsigned release APK alongside debug APK."
+          fi
+
+          (
+            cd "$dist_dir"
+            sha256sum *.apk > SHA256SUMS.txt
+          )
+
+          artifact_name="mihondesk-companion-${version}-${GITHUB_SHA::9}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$artifact_name" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Mihondesk Companion APK ($version)"
+            echo ""
+            if [ "$signed_release" = "true" ]; then
+              echo "- Release APK signed with repository keystore."
+            else
+              echo "- Release signing secrets not configured: produced \`mihondesk-companion-${version}-unsigned.apk\` + installable \`mihondesk-companion-${version}-debug.apk\`."
+              echo "- To produce a signed release APK in CI, configure secrets: \`COMPANION_KEYSTORE_BASE64\`, \`COMPANION_KEYSTORE_PASSWORD\`, \`COMPANION_KEY_ALIAS\`, \`COMPANION_KEY_PASSWORD\`."
+            fi
+            echo ""
+            echo '```'
+            cat "$dist_dir/SHA256SUMS.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.stage.outputs.artifact_name }}
+          path: mobile-companion/dist/*
+          retention-days: 30
+
+      - name: Upload unit test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mihondesk-companion-test-reports-${{ github.sha }}
+          path: mobile-companion/app/build/reports/tests
+
+  attach:
+    name: Attach APKs to Release
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.attach_to_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download built APKs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: mobile-companion/dist
+
+      - name: Upload APKs to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.attach_to_tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(mobile-companion/dist/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "No APKs found to upload."
+            exit 1
+          fi
+          ls -lh "${apks[@]}"
+          gh release upload "$TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          keep=" $(for a in "${apks[@]}"; do printf '%s ' "$(basename "$a")"; done)"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name | select(test("^mihondesk-companion-.*\\.apk$"))' |
+            while read -r name; do
+              case "$keep" in
+                *" $name "*) ;;
+                *) echo "Removing old asset $name"; gh release delete-asset "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes ;;
+              esac
+            done
+
+      - name: Update release notes
+        if: inputs.update_notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.attach_to_tag }}
+        run: |
+          set -euo pipefail
+          begin='<!-- companion-notes:begin -->'
+          end='<!-- companion-notes:end -->'
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > body.md
+          awk -v b="$begin" -v e="$end" '$0==b{skip=1} !skip{print} $0==e{skip=0}' body.md > rest.md
+          {
+            sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' rest.md
+            printf '\n\n%s\n' "$begin"
+            cat mobile-companion/RELEASE_NOTES.md
+            printf '\n**SHA-256**\n\n```\n'
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[] | select(.name | test("^mihondesk-companion-.*\\.apk$")) | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
+            printf '```\n%s\n' "$end"
+          } > notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
