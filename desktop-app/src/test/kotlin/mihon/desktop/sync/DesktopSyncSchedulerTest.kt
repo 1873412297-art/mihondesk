@@ -3,15 +3,18 @@ package mihon.desktop.sync
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import mihon.desktop.library.db.DesktopLibraryDatabaseFactory
+import mihon.desktop.logging.DesktopLogger
 import mihon.desktop.preferences.DesktopPreferenceStore
 import mihon.desktop.preferences.DesktopPreferences
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 
 class DesktopSyncSchedulerTest {
@@ -83,6 +86,47 @@ class DesktopSyncSchedulerTest {
             scheduler.syncNow() shouldBe null
             repo.latestImportReport() shouldBe null
         } finally {
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `logs clock-skew warning only when successful sync exceeds five minute threshold`(): Unit = runBlocking {
+        val repo = DesktopLibraryDatabaseFactory.open(tempDir.resolve("sync-skew.db"))
+        val logger = DesktopLogger.init(tempDir.resolve("skew-logs"))
+        try {
+            val prefStore = DesktopPreferenceStore(tempDir.resolve("prefs-skew.properties"))
+            val scheduler = DesktopSyncScheduler(
+                preferenceStore = prefStore,
+                library = repo,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                clock = { 900_000L },
+                backend = FakeSyncBackend(
+                    run = { attempt ->
+                        when (attempt) {
+                            1 -> syncReport(success = true, maxRemoteClockSkewMs = 4 * 60_000L)
+                            2 -> syncReport(success = false, error = "fail", maxRemoteClockSkewMs = 15 * 60_000L)
+                            else -> syncReport(success = true, maxRemoteClockSkewMs = -12 * 60_000L)
+                        }
+                    },
+                ),
+            )
+            scheduler.syncNow()!!.success shouldBe true
+            scheduler.syncNow()!!.success shouldBe false
+            val beforeLargeSkew = if (Files.exists(logger.activeLogFile)) {
+                Files.readString(logger.activeLogFile)
+            } else {
+                ""
+            }
+            beforeLargeSkew shouldNotContain "Remote device clock is"
+
+            scheduler.syncNow()!!.success shouldBe true
+            val afterLargeSkew = Files.readString(logger.activeLogFile)
+            afterLargeSkew shouldContain "[WARN]"
+            afterLargeSkew shouldContain "[Sync]"
+            afterLargeSkew shouldContain "~12 min behind local clock"
+        } finally {
+            DesktopLogger.close()
             repo.close()
         }
     }

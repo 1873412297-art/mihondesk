@@ -184,6 +184,46 @@ internal fun desktopAppExceptionHandler(): kotlinx.coroutines.CoroutineException
         }
     }
 
+internal class SyncWiredServices(
+    val historyService: mihon.desktop.history.DesktopHistoryService,
+    val categoryService: mihon.desktop.category.DesktopCategoryService,
+    val syncScheduler: mihon.desktop.sync.DesktopSyncScheduler,
+)
+
+internal fun createSyncWiredServices(
+    directories: AppDirectories,
+    preferences: DesktopPreferenceStore,
+    library: SqlDelightLibraryRepository,
+    activityCenter: mihon.desktop.activity.ActivityCenter,
+    scope: CoroutineScope,
+): SyncWiredServices {
+    val syncScheduler = mihon.desktop.sync.DesktopSyncScheduler(
+        preferenceStore = preferences,
+        library = library,
+        scope = scope,
+        activityCenter = activityCenter,
+    )
+    syncScheduler.googleDrive = createGoogleDriveSync(directories, preferences, library, scope)
+    val triggerSync = { syncScheduler.requestSync() }
+    val historyService = mihon.desktop.history.DesktopHistoryService(
+        repository = library,
+        mutationPort = library,
+        scope = scope,
+        onChanged = triggerSync,
+    )
+    val categoryService = mihon.desktop.category.DesktopCategoryService(
+        repository = library,
+        mutationPort = library,
+        scope = scope,
+        onChanged = triggerSync,
+    )
+    return SyncWiredServices(
+        historyService = historyService,
+        categoryService = categoryService,
+        syncScheduler = syncScheduler,
+    )
+}
+
 internal fun createGoogleDriveSync(
     directories: AppDirectories,
     preferences: DesktopPreferenceStore,

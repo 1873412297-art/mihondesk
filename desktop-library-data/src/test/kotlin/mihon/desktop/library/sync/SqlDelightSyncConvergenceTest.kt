@@ -126,7 +126,7 @@ class SqlDelightSyncConvergenceTest {
         }
 
     @Test
-    fun `an incoming tombstone leaves local rows intact because deletion is not propagated yet`(): Unit =
+    fun `an incoming manga tombstone unfavorites the local manga while preserving its row`(): Unit =
         runBlocking {
             DesktopLibraryDatabaseFactory.open(tempDir.resolve("tombstone.db")).use { repository ->
                 val syncRepository = SqlDelightSyncLocalRepository(repository.database)
@@ -141,8 +141,10 @@ class SqlDelightSyncConvergenceTest {
 
                 result.mangaInserted shouldBe 0
                 result.mangaMerged shouldBe 0
-                // Documented boundary: physical deletion stays local until plan Phase 2.2.
-                repository.findManga(10, "/m")?.title shouldBe "M"
+                val updated = repository.findManga(10, "/m")!!
+                updated.title shouldBe "M"
+                updated.favorite shouldBe false
+                updated.lastModifiedAt shouldBe 500L
             }
         }
 

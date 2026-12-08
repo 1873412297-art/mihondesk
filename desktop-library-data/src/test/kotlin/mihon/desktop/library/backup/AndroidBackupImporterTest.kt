@@ -248,6 +248,10 @@ class AndroidBackupImporterTest {
                     trackingUrl = "existing-tracker-url",
                 ),
             )
+            // Reset seeded timestamps to 100 after seeding history/tracking (which bump sync timestamps)
+            // so the incoming backup (timestamp 200) represents a strictly newer remote state.
+            repository.updateManga(repository.findManga(42, "/manga")!!.copy(lastModifiedAt = 100))
+            repository.updateChapter(repository.findChapter(mangaId, "/chapter")!!.copy(lastModifiedAt = 100))
 
             val backup = AndroidBackup(
                 backupManga = listOf(

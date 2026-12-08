@@ -18,8 +18,9 @@ internal fun createVersionOneFixture(file: Path) {
         DesktopLibraryDatabase.Schema.create(driver)
         driver.execute(null, "DROP TABLE local_chapter_storage", 0)
         driver.execute(null, "DROP TABLE library_metadata", 0)
-        // Version 1 predates the category sync timestamps table; the fixture is built from the current schema.
+        // Version 1 predates category_sync and sync_tombstone; the fixture is built from current schema.
         driver.execute(null, "DROP TABLE category_sync", 0)
+        driver.execute(null, "DROP TABLE sync_tombstone", 0)
         driver.execute(null, "PRAGMA user_version = 1", 0)
     }
     withConnection(file) { connection ->

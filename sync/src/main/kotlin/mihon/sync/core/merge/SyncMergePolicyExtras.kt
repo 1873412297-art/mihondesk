@@ -89,13 +89,53 @@ fun SyncMergePolicy.mergeChapterRead(
         ReadIntent.Side(incoming.read, incoming.lastModifiedAt, incoming.memo.decodeToString()),
     )
 
-/** The winning side's memo with the merged read/unread times written into it. */
+/** [BookmarkIntent] applied to two wire chapters. */
+fun SyncMergePolicy.mergeChapterBookmark(
+    existing: AndroidBackupChapter,
+    incoming: AndroidBackupChapter,
+): BookmarkIntent.Merged =
+    BookmarkIntent.merge(
+        BookmarkIntent.Side(existing.bookmark, existing.lastModifiedAt, existing.memo.decodeToString()),
+        BookmarkIntent.Side(incoming.bookmark, incoming.lastModifiedAt, incoming.memo.decodeToString()),
+    )
+
+/** [ReadIntent.resolveLastPageRead] applied to two wire chapters. */
+fun SyncMergePolicy.mergeChapterLastPageRead(
+    existing: AndroidBackupChapter,
+    incoming: AndroidBackupChapter,
+    readState: ReadIntent.Merged,
+): Long = ReadIntent.resolveLastPageRead(
+    existing = ReadIntent.Side(existing.read, existing.lastModifiedAt, existing.memo.decodeToString()),
+    existingLastPageRead = existing.lastPageRead,
+    incoming = ReadIntent.Side(incoming.read, incoming.lastModifiedAt, incoming.memo.decodeToString()),
+    incomingLastPageRead = incoming.lastPageRead,
+    merged = readState,
+)
+
+/** The winning side's memo with merged read/unread and bookmark/unbookmark times written into it. */
 fun SyncMergePolicy.mergedChapterMemo(
     existing: AndroidBackupChapter,
     incoming: AndroidBackupChapter,
     incomingWins: Boolean,
     readState: ReadIntent.Merged,
-): ByteArray = ReadIntent.withMerged(
-    selectedByteArray(existing.memo, incoming.memo, incomingWins).decodeToString(),
-    readState,
+    bookmarkState: BookmarkIntent.Merged = BookmarkIntent.Merged(
+        bookmark = false,
+        bookmarkAt = 0L,
+        unbookmarkAt = 0L,
+    ),
+): ByteArray {
+    val base = selectedByteArray(existing.memo, incoming.memo, incomingWins).decodeToString()
+    val withRead = ReadIntent.withMerged(base, readState)
+    return BookmarkIntent.withMerged(withRead, bookmarkState).encodeToByteArray()
+}
+
+/** The winning side's manga memo with the newest [CategoryIntent.CATEGORIES_AT] preserved. */
+fun SyncMergePolicy.mergedMangaMemo(
+    existing: AndroidBackupManga,
+    incoming: AndroidBackupManga,
+    incomingWins: Boolean,
+): ByteArray = CategoryIntent.withMerged(
+    targetMemoJson = selectedByteArray(existing.memo, incoming.memo, incomingWins).decodeToString(),
+    existingMemoJson = existing.memo.decodeToString(),
+    incomingMemoJson = incoming.memo.decodeToString(),
 ).encodeToByteArray()

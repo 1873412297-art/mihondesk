@@ -187,16 +187,12 @@ object DesktopRuntimeFactory {
                     enabled = { preferences.load().splitTallImages },
                 ),
             )
-            val historyService = mihon.desktop.history.DesktopHistoryService(
-                repository = library,
-                mutationPort = library,
-                scope = appScope,
-            )
-            val categoryService = mihon.desktop.category.DesktopCategoryService(
-                repository = library,
-                mutationPort = library,
-                scope = appScope,
-            )
+            val activityCenter = mihon.desktop.activity.ActivityCenter()
+            val missingSourceAlerts = mihon.desktop.activity.MissingSourceAlerts()
+            val syncServices = createSyncWiredServices(directories, preferences, library, activityCenter, appScope)
+            val historyService = syncServices.historyService
+            val categoryService = syncServices.categoryService
+            val syncScheduler = syncServices.syncScheduler
             val trackerStore = DesktopTrackerStore(preferences)
             val trackerManager = DesktopTrackerManager(
                 trackersList = DesktopTrackerManager.defaultTrackers(
@@ -229,15 +225,6 @@ object DesktopRuntimeFactory {
                 defaultBackupDir = backupDir,
                 scope = appScope,
             )
-            val activityCenter = mihon.desktop.activity.ActivityCenter()
-            val missingSourceAlerts = mihon.desktop.activity.MissingSourceAlerts()
-            val syncScheduler = mihon.desktop.sync.DesktopSyncScheduler(
-                preferenceStore = preferences,
-                library = library,
-                scope = appScope,
-                activityCenter = activityCenter,
-            )
-            syncScheduler.googleDrive = createGoogleDriveSync(directories, preferences, library, appScope)
             val desktopNotificationService = mihon.desktop.platform.DesktopNotificationService(
                 enabledProvider = { preferences.load().desktopNotificationsEnabled },
                 hideContentProvider = { preferences.load().desktopNotificationsHideContent },

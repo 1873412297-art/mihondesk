@@ -14,6 +14,7 @@ data class LibraryManga(
     val dateAdded: Long = 0,
     val lastRead: Long = 0,
     val lastUpdate: Long = 0,
+    val categoryCount: Long = 0,
 )
 
 data class MangaDetails(

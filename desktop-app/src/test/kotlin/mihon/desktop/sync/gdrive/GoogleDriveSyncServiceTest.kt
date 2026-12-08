@@ -2,15 +2,20 @@ package mihon.desktop.sync.gdrive
 
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import mihon.desktop.logging.DesktopLogger
+import mihon.sync.core.model.AndroidBackupCategory
 import mihon.sync.core.model.AndroidBackupManga
 import mihon.sync.core.model.Changeset
 import mihon.sync.core.model.EntityDelta
+import mihon.sync.core.model.EntityType
+import mihon.sync.core.model.Tombstone
 import mihon.sync.engine.SyncApplyResult
 import mihon.sync.engine.SyncLocalRepository
 import mihon.sync.transport.gdrive.DriveAuthException
@@ -22,6 +27,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.UnknownHostException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -52,16 +58,31 @@ private class AuthedStore(private val inner: MemStore, private val tokens: Drive
     }
 }
 
-private class Repo(var mangas: List<AndroidBackupManga>) : SyncLocalRepository {
+private class Repo(
+    var mangas: List<AndroidBackupManga>,
+    var categories: List<AndroidBackupCategory> = emptyList(),
+    var tombstones: List<Tombstone> = emptyList(),
+    private val applyLocally: Boolean = false,
+) : SyncLocalRepository {
     val applied = mutableListOf<Changeset>()
     override suspend fun exportDelta(sinceCursor: Long) = EntityDelta(
-        mangas = mangas.filter {
-            it.lastModifiedAt >
-                sinceCursor
-        },
+        mangas = mangas.filter { it.lastModifiedAt > sinceCursor },
+        categories = categories,
     )
+    override suspend fun exportTombstones(sinceCursor: Long): List<Tombstone> =
+        tombstones.filter { it.deletedAt > sinceCursor }
+    override suspend fun categoriesFingerprint(): String =
+        categories.sortedBy { it.name }.joinToString("|") { "${it.name}:${it.order}:${it.flags}" }
     override suspend fun applyChangeset(changeset: Changeset): SyncApplyResult {
         applied += changeset
+        if (applyLocally) {
+            val byKey = mangas.associateBy { it.source to it.url }.toMutableMap()
+            changeset.upserts.mangas.forEach { byKey[it.source to it.url] = it }
+            mangas = byKey.values.toList()
+            val catsByName = categories.associateBy { it.name }.toMutableMap()
+            changeset.upserts.categories.forEach { catsByName[it.name] = it }
+            categories = catsByName.values.toList()
+        }
         return SyncApplyResult(mangaInserted = changeset.upserts.mangas.size)
     }
 }
@@ -92,6 +113,7 @@ class GoogleDriveSyncServiceTest {
             )
         },
         debounce: Long = 4_000,
+        clock: () -> Long = { now },
     ) = GoogleDriveSyncService(
         config = GoogleDriveConfig("cid", secret),
         vault = DriveTokenVault(dir.resolve("$name/tokens.bin"), Plain),
@@ -101,7 +123,7 @@ class GoogleDriveSyncServiceTest {
         authorizer = authorizer,
         refresher = refresher,
         transportFactory = { provider -> GoogleDriveTransport(AuthedStore(store, provider)) },
-        clock = { now },
+        clock = clock,
         debounceMillis = debounce,
     )
 
@@ -234,5 +256,83 @@ class GoogleDriveSyncServiceTest {
         s.state.value.lastSyncAt shouldBe 0L
         DriveTokenVault(dir.resolve("d/tokens.bin"), Plain).load() shouldBe null
         FileDriveSyncStateStore(dir.resolve("d/state.json")) { "d" }.getLastPushWatermark() shouldBe 0L
+    }
+
+    @Test
+    fun `hasLocalChanges detects tombstones and clears after pushing them`(): Unit = runBlocking {
+        val repo = Repo(emptyList())
+        val s = service("tombstone", MemStore(), repo)
+        s.signIn() shouldBe true
+        s.syncNow().shouldNotBeNull().success shouldBe true
+        s.hasLocalChanges() shouldBe false
+
+        repo.tombstones = listOf(
+            Tombstone(entityType = EntityType.CATEGORY, entityKey = "action", deletedAt = now + 50L),
+        )
+        s.hasLocalChanges() shouldBe true
+
+        val pushed = s.syncNow().shouldNotBeNull()
+        pushed.success shouldBe true
+        pushed.pushedChangeset.shouldNotBeNull().tombstones.size shouldBe 1
+        s.hasLocalChanges() shouldBe false
+    }
+
+    @Test
+    fun `echo-free pull-only sync does not false-positive hasLocalChanges`(): Unit = runBlocking {
+        val store = MemStore()
+        val phoneRepo = Repo(emptyList(), applyLocally = true)
+        val phone = service("phone-echo", store, phoneRepo)
+        phone.signIn() shouldBe true
+        phone.syncNow().shouldNotBeNull().success shouldBe true
+        phone.hasLocalChanges() shouldBe false
+
+        val desktopRepo = Repo(
+            mangas = listOf(AndroidBackupManga(source = 1L, url = "/m1", title = "M1", lastModifiedAt = now + 200L)),
+            categories = listOf(AndroidBackupCategory(name = "Action", order = 0L, lastModifiedAt = now + 200L)),
+        )
+        val desktop = service("desktop-echo", store, desktopRepo)
+        desktop.signIn() shouldBe true
+        desktop.syncNow().shouldNotBeNull().pushedChangeset.shouldNotBeNull()
+
+        val pullReport = phone.syncNow().shouldNotBeNull()
+        pullReport.success shouldBe true
+        pullReport.pulledChangesetCount shouldBe 1
+        pullReport.pushedChangeset shouldBe null
+        phoneRepo.mangas.size shouldBe 1
+        phoneRepo.categories.size shouldBe 1
+        phone.hasLocalChanges() shouldBe false
+    }
+
+    @Test
+    fun `syncNow logs clock-skew warning when remote changeset clock drifts over five minutes`(): Unit = runBlocking {
+        val store = MemStore()
+        val logger = DesktopLogger.init(dir.resolve("gdrive-skew-logs"))
+        try {
+            val skewedTime = now + 15 * 60_000L
+            val remote = service(
+                name = "remote-skewed",
+                store = store,
+                repo = Repo(
+                    listOf(AndroidBackupManga(source = 1L, url = "/m", title = "M", lastModifiedAt = skewedTime)),
+                ),
+                authorizer = { GoogleTokens("a", "r", skewedTime + 3_600_000) },
+                clock = { skewedTime },
+            )
+            remote.signIn() shouldBe true
+            remote.syncNow().shouldNotBeNull().success shouldBe true
+
+            val local = service("local-skewed", store, Repo(emptyList(), applyLocally = true), clock = { now })
+            local.signIn() shouldBe true
+            val report = local.syncNow().shouldNotBeNull()
+            report.success shouldBe true
+            report.maxRemoteClockSkewMs shouldBe 15 * 60_000L
+
+            val logText = Files.readString(logger.activeLogFile)
+            logText shouldContain "[WARN]"
+            logText shouldContain "[Sync]"
+            logText shouldContain "~15 min ahead of local clock"
+        } finally {
+            DesktopLogger.close()
+        }
     }
 }

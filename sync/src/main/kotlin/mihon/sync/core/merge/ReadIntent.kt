@@ -52,6 +52,30 @@ object ReadIntent {
         return if (side.read) maxOf(recorded, side.lastModifiedAt, 1L) else recorded
     }
 
+    /**
+     * Resolves `lastPageRead` for a chapter merge: keeps the furthest progress via [maxOf], except
+     * when a deliberate unread beat the latest read (`!merged.read && merged.unreadAt > merged.readAt`),
+     * in which case the unread-winning side supplies its `lastPageRead` (allowing a reset to 0).
+     */
+    fun resolveLastPageRead(
+        existing: Side,
+        existingLastPageRead: Long,
+        incoming: Side,
+        incomingLastPageRead: Long,
+        merged: Merged,
+    ): Long {
+        if (!merged.read && merged.unreadAt > merged.readAt) {
+            val existingUnreadAt = timeOf(existing.memoJson, UNREAD_AT)
+            val incomingUnreadAt = timeOf(incoming.memoJson, UNREAD_AT)
+            return when {
+                incomingUnreadAt > existingUnreadAt -> incomingLastPageRead
+                existingUnreadAt > incomingUnreadAt -> existingLastPageRead
+                else -> maxOf(existingLastPageRead, incomingLastPageRead)
+            }
+        }
+        return maxOf(existingLastPageRead, incomingLastPageRead)
+    }
+
     /** Records a deliberate read/unread made at [at]; times only ever grow. */
     fun stamp(memoJson: String?, read: Boolean, at: Long): String {
         val key = if (read) READ_AT else UNREAD_AT

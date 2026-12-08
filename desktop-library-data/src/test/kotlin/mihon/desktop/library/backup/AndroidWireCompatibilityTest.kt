@@ -70,7 +70,7 @@ class AndroidWireCompatibilityTest {
             read.lastPageRead shouldBe 9
             read.chapterNumber shouldBe 1.5
             read.sourceOrder shouldBe 0
-            read.lastModifiedAt shouldBe 1_700_000_000_100
+            read.lastModifiedAt shouldBe 1_700_000_000_300
 
             repository.historySnapshot().single().lastRead shouldBe 1_700_000_000_200
             repository.mangaSnapshot(manga.id)!!.categories.single().name shouldBe "Reading"
@@ -204,7 +204,7 @@ class AndroidWireCompatibilityTest {
                 lastPageRead = 9,
                 chapterNumber = 1.5f,
                 sourceOrder = 0,
-                lastModifiedAt = 1_700_000_000_100,
+                lastModifiedAt = 1_700_000_000_300,
                 memo = "{}",
             ),
             WireChapter(

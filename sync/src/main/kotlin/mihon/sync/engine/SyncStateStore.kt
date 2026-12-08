@@ -32,6 +32,7 @@ class InMemorySyncStateStore(
     private var lastPushCursor: Long = 0L,
     private var currentCursor: Long = 0L,
     private val peerPullWatermarks: MutableMap<String, Long> = mutableMapOf(),
+    private var categoriesFingerprint: String = "",
 ) : SyncStateStore {
 
     override suspend fun getDeviceId(): String = deviceId
@@ -65,4 +66,10 @@ class InMemorySyncStateStore(
 
     override suspend fun getAllPeerPullWatermarks(): Map<String, Long> =
         peerPullWatermarks.toMap()
+
+    override suspend fun getCategoriesFingerprint(): String = categoriesFingerprint
+
+    override suspend fun setCategoriesFingerprint(value: String) {
+        categoriesFingerprint = value
+    }
 }

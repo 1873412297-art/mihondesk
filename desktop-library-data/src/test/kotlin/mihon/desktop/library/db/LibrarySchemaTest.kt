@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 
 class LibrarySchemaTest {
     @Test
-    fun `schema version includes category timestamps`() {
-        DesktopLibraryDatabase.Schema.version shouldBe 5L
+    fun `schema version includes category timestamps and sync tombstones`() {
+        DesktopLibraryDatabase.Schema.version shouldBe 6L
     }
 
     @Test
@@ -30,7 +30,7 @@ class LibrarySchemaTest {
                 "manga", "chapter", "category", "manga_category", "history", "tracking",
                 "source_metadata", "preference_snapshot", "source_preference_snapshot",
                 "local_manga_entry", "local_chapter_asset", "import_report", "import_report_item",
-                "library_metadata", "local_chapter_storage",
+                "library_metadata", "local_chapter_storage", "category_sync", "sync_tombstone",
             )
         }
     }

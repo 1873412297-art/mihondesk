@@ -111,7 +111,7 @@ internal class SqlDelightLibraryMutationDelegate(
 
     override fun updateChapter(value: ChapterRecord) {
         val stored = queries.selectChapterByIdentity(value.mangaId, value.url).executeAsOneOrNull()
-        val row = value.stampReadChange(stored?.toChapterRecord(), clock())
+        val row = value.stampSyncIntents(stored?.toChapterRecord(), clock())
         queries.updateChapter(
             manga_id = row.mangaId,
             url = row.url,
@@ -131,25 +131,31 @@ internal class SqlDelightLibraryMutationDelegate(
         )
     }
 
-    override fun upsertCategory(value: CategoryRecord): Long {
+    override fun upsertCategory(value: CategoryRecord): Long = database.transactionWithResult {
         queries.insertCategory(value.name, value.flags)
         val id = checkNotNull(queries.selectCategoryByName(value.name).executeAsOneOrNull()).id
-        queries.touchCategoryTimestamp(id, System.currentTimeMillis())
-        return id
+        queries.touchCategoryTimestamp(id, clock())
+        clearCategoryTombstone(queries, value.name)
+        id
     }
 
     override fun deleteCategory(categoryId: Long) {
-        queries.deleteCategory(categoryId)
+        database.transaction {
+            deleteCategoryWithTombstone(queries, categoryId, clock())
+        }
     }
 
     override fun updateCategoryName(categoryId: Long, name: String) {
-        queries.updateCategoryName(name, categoryId)
-        queries.touchCategoryTimestamp(categoryId, System.currentTimeMillis())
+        database.transaction {
+            queries.updateCategoryName(name, categoryId)
+            queries.touchCategoryTimestamp(categoryId, clock())
+            clearCategoryTombstone(queries, name)
+        }
     }
 
     override fun updateCategoryOrder(categoryId: Long, sortOrder: Long) {
         queries.updateCategoryOrder(sortOrder, categoryId)
-        queries.touchCategoryTimestamp(categoryId, System.currentTimeMillis())
+        queries.touchCategoryTimestamp(categoryId, clock())
     }
 
     override fun linkCategory(mangaId: Long, categoryId: Long) {
@@ -166,67 +172,78 @@ internal class SqlDelightLibraryMutationDelegate(
             categoryIds.forEach { categoryId ->
                 queries.linkMangaCategory(mangaId, categoryId)
             }
+            touchMangaCategories(queries, mangaId, clock())
         }
     }
 
     override fun upsertHistory(value: HistoryRecord) {
         database.transaction {
             queries.upsertHistory(value.chapterId, value.lastRead, value.readDuration)
-            queries.touchChapterLastModified(value.chapterId, value.lastRead)
+            queries.touchChapterLastModified(last_modified_at = value.lastRead, chapter_id = value.chapterId)
+            clearHistoryTombstone(queries, value.chapterId)
         }
     }
 
     override fun deleteHistory(chapterId: Long) {
-        queries.deleteHistoryByChapterId(chapterId)
+        database.transaction {
+            deleteHistoryWithTombstone(queries, chapterId, clock())
+        }
     }
 
     override fun clearAllHistory() {
-        queries.clearAllHistory()
+        database.transaction {
+            clearAllHistoryWithTombstone(queries, clock())
+        }
     }
 
     override fun findTracking(mangaId: Long, trackerId: Long): TrackingRecord? =
         queries.selectTrackingByIdentity(mangaId, trackerId).executeAsOneOrNull()?.toTrackingRecord()
 
     override fun insertTracking(value: TrackingRecord) {
-        queries.insertTracking(
-            manga_id = value.mangaId,
-            tracker_id = value.trackerId,
-            remote_id = value.remoteId,
-            library_id = value.libraryId,
-            title = value.title,
-            last_chapter_read = value.lastChapterRead,
-            total_chapters = value.totalChapters,
-            score = value.score,
-            status = value.status,
-            started_reading_date = value.startedReadingDate,
-            finished_reading_date = value.finishedReadingDate,
-            private = value.private,
-            tracking_url = value.trackingUrl,
-        )
-        queries.touchMangaLastModified(value.mangaId, System.currentTimeMillis())
+        database.transaction {
+            queries.insertTracking(
+                manga_id = value.mangaId,
+                tracker_id = value.trackerId,
+                remote_id = value.remoteId,
+                library_id = value.libraryId,
+                title = value.title,
+                last_chapter_read = value.lastChapterRead,
+                total_chapters = value.totalChapters,
+                score = value.score,
+                status = value.status,
+                started_reading_date = value.startedReadingDate,
+                finished_reading_date = value.finishedReadingDate,
+                private = value.private,
+                tracking_url = value.trackingUrl,
+            )
+            touchTrackingUpsert(queries, value.mangaId, value.trackerId, clock())
+        }
     }
 
     override fun updateTracking(value: TrackingRecord) {
-        queries.updateTracking(
-            remote_id = value.remoteId,
-            library_id = value.libraryId,
-            title = value.title,
-            last_chapter_read = value.lastChapterRead,
-            total_chapters = value.totalChapters,
-            score = value.score,
-            status = value.status,
-            started_reading_date = value.startedReadingDate,
-            finished_reading_date = value.finishedReadingDate,
-            private = value.private,
-            tracking_url = value.trackingUrl,
-            id = value.id,
-        )
-        queries.touchMangaLastModified(value.mangaId, System.currentTimeMillis())
+        database.transaction {
+            queries.updateTracking(
+                remote_id = value.remoteId,
+                library_id = value.libraryId,
+                title = value.title,
+                last_chapter_read = value.lastChapterRead,
+                total_chapters = value.totalChapters,
+                score = value.score,
+                status = value.status,
+                started_reading_date = value.startedReadingDate,
+                finished_reading_date = value.finishedReadingDate,
+                private = value.private,
+                tracking_url = value.trackingUrl,
+                id = value.id,
+            )
+            touchTrackingUpsert(queries, value.mangaId, value.trackerId, clock())
+        }
     }
 
     override fun deleteTracking(mangaId: Long, trackerId: Long) {
-        queries.deleteTracking(mangaId, trackerId)
-        queries.touchMangaLastModified(mangaId, System.currentTimeMillis())
+        database.transaction {
+            deleteTrackingWithTombstone(queries, mangaId, trackerId, clock())
+        }
     }
 
     override fun upsertSource(value: SourceRecord) {

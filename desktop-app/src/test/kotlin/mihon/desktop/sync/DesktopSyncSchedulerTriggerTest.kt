@@ -17,7 +17,13 @@ import mihon.sync.engine.SyncReport
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 
-internal fun syncReport(success: Boolean, error: String? = null, pulled: Int = 0, inserted: Int = 0) = SyncReport(
+internal fun syncReport(
+    success: Boolean,
+    error: String? = null,
+    pulled: Int = 0,
+    inserted: Int = 0,
+    maxRemoteClockSkewMs: Long = 0L,
+) = SyncReport(
     success = success,
     pulledChangesetCount = pulled,
     mangaInserted = inserted,
@@ -27,6 +33,7 @@ internal fun syncReport(success: Boolean, error: String? = null, pulled: Int = 0
     categoriesLinked = 0,
     pushedChangeset = null,
     errorMessage = error,
+    maxRemoteClockSkewMs = maxRemoteClockSkewMs,
 )
 
 internal class FakeSyncBackend(

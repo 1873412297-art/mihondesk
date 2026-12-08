@@ -86,7 +86,12 @@ class SqlDelightSyncLocalRepository(
         val localDeviceId = localDeviceId()
 
         val exportedMangas = allTargetMangas.map { manga ->
-            val chapters = queries.selectChaptersForManga(manga.id).executeAsList().map { it.toChapterRecord() }
+            val allChapters = queries.selectChaptersForManga(manga.id).executeAsList().map { it.toChapterRecord() }
+            val chapters = if (sinceCursor > 0L) {
+                allChapters.filter { it.lastModifiedAt > sinceCursor }
+            } else {
+                allChapters
+            }
             val backupChapters = chapters.map { ch ->
                 val chapMemoJson = if (localDeviceId.isNotBlank() &&
                     SyncMergePolicy.extractDeviceIdFromMemoJson(ch.memoJson).isBlank()
@@ -211,7 +216,16 @@ class SqlDelightSyncLocalRepository(
         )
     }
 
-    override suspend fun exportTombstones(sinceCursor: Long): List<Tombstone> = emptyList()
+    override suspend fun exportTombstones(sinceCursor: Long): List<Tombstone> = withContext(Dispatchers.IO) {
+        queries.selectTombstonesSince(sinceCursor).executeAsList().mapNotNull { row ->
+            val entityType = EntityType.entries.firstOrNull { it.name == row.entity_type } ?: return@mapNotNull null
+            Tombstone(
+                entityType = entityType,
+                entityKey = row.entity_key,
+                deletedAt = row.deleted_at,
+            )
+        }
+    }
 
     override suspend fun applyChangeset(changeset: Changeset): SyncApplyResult =
         applyChangesetInternal(changeset)

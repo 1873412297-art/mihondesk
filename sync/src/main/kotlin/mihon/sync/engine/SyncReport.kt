@@ -23,6 +23,7 @@ data class SyncReport(
     val overriddenItems: List<SyncOverriddenItem> = emptyList(),
     val errorMessage: String? = null,
     val durationMs: Long = 0L,
+    val maxRemoteClockSkewMs: Long = 0L,
 ) {
     val totalChanged: Int get() = mangaInserted + mangaMerged + chapterInserted + chapterMerged + categoriesLinked
 }

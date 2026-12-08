@@ -2,7 +2,6 @@ package mihon.desktop.history
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +27,7 @@ class DesktopHistoryService(
     private val repository: LibraryRepository,
     private val mutationPort: LibraryMutationPort,
     private val scope: CoroutineScope,
+    private val onChanged: () -> Unit = {},
 ) {
     private val queryFlow = MutableStateFlow("")
 
@@ -57,6 +57,7 @@ class DesktopHistoryService(
     fun deleteItem(chapterId: Long) {
         scope.launch(Dispatchers.IO) {
             mutationPort.deleteHistory(chapterId)
+            onChanged()
         }
     }
 
@@ -69,12 +70,14 @@ class DesktopHistoryService(
                     readDuration = item.readDuration,
                 ),
             )
+            onChanged()
         }
     }
 
     fun clearAll() {
         scope.launch(Dispatchers.IO) {
             mutationPort.clearAllHistory()
+            onChanged()
         }
     }
 }

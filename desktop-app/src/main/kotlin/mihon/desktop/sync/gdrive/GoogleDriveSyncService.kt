@@ -161,6 +161,7 @@ class GoogleDriveSyncService(
             }
         }
         if (report.success) {
+            mihon.desktop.sync.logRemoteClockSkewWarning(report)
             val now = clock()
             val pushed = if (report.pushedChangeset != null) 1 else 0
             val summary = "↓${report.pulledChangesetCount} ↑$pushed · ${report.totalChanged}"

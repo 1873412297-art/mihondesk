@@ -7,6 +7,8 @@ import mihon.desktop.library.model.ChapterRecord
 import mihon.desktop.library.model.HistoryRecord
 import mihon.desktop.library.model.MangaRecord
 import mihon.desktop.library.model.TrackingRecord
+import mihon.sync.core.merge.BookmarkIntent
+import mihon.sync.core.merge.CategoryIntent
 import mihon.sync.core.merge.ReadIntent
 import mihon.sync.core.merge.SyncMergePolicy
 import mihon.sync.core.merge.earliestNonzero
@@ -91,7 +93,11 @@ object BackupMergePolicy {
             version = maxOf(existing.version, incoming.version),
             notes = SyncMergePolicy.selectedString(existing.notes, incoming.notes, incomingWins),
             initialized = selected.initialized,
-            memoJson = SyncMergePolicy.selectedString(existing.memoJson, incoming.memoJson, incomingWins),
+            memoJson = CategoryIntent.withMerged(
+                targetMemoJson = SyncMergePolicy.selectedString(existing.memoJson, incoming.memoJson, incomingWins),
+                existingMemoJson = existing.memoJson,
+                incomingMemoJson = incoming.memoJson,
+            ),
         )
     }
 
@@ -114,27 +120,35 @@ object BackupMergePolicy {
             incomingDeviceId = effIncomingDeviceId,
         )
         val selected = if (incomingWins) incoming else existing
-        val readState = ReadIntent.merge(
-            ReadIntent.Side(existing.read, existing.lastModifiedAt, existing.memoJson),
-            ReadIntent.Side(incoming.read, incoming.lastModifiedAt, incoming.memoJson),
+        val existingReadSide = ReadIntent.Side(existing.read, existing.lastModifiedAt, existing.memoJson)
+        val incomingReadSide = ReadIntent.Side(incoming.read, incoming.lastModifiedAt, incoming.memoJson)
+        val readState = ReadIntent.merge(existingReadSide, incomingReadSide)
+        val bookmarkState = BookmarkIntent.merge(
+            BookmarkIntent.Side(existing.bookmark, existing.lastModifiedAt, existing.memoJson),
+            BookmarkIntent.Side(incoming.bookmark, incoming.lastModifiedAt, incoming.memoJson),
         )
+        val mergedLastPageRead = ReadIntent.resolveLastPageRead(
+            existing = existingReadSide,
+            existingLastPageRead = existing.lastPageRead,
+            incoming = incomingReadSide,
+            incomingLastPageRead = incoming.lastPageRead,
+            merged = readState,
+        )
+        val baseMemo = SyncMergePolicy.selectedString(existing.memoJson, incoming.memoJson, incomingWins)
+        val mergedMemo = BookmarkIntent.withMerged(ReadIntent.withMerged(baseMemo, readState), bookmarkState)
         return existing.copy(
             name = SyncMergePolicy.selectedString(existing.name, incoming.name, incomingWins),
             scanlator = SyncMergePolicy.selectedNullableString(existing.scanlator, incoming.scanlator, incomingWins),
-            // Read: furthest progress unless a later deliberate unread (ReadIntent). Bookmarks stay OR.
             read = readState.read,
-            bookmark = existing.bookmark || incoming.bookmark,
-            lastPageRead = maxOf(existing.lastPageRead, incoming.lastPageRead),
+            bookmark = bookmarkState.bookmark,
+            lastPageRead = mergedLastPageRead,
             dateFetch = maxOf(existing.dateFetch, incoming.dateFetch),
             dateUpload = maxOf(existing.dateUpload, incoming.dateUpload),
             chapterNumber = selected.chapterNumber,
             sourceOrder = selected.sourceOrder,
             lastModifiedAt = maxOf(existing.lastModifiedAt, incoming.lastModifiedAt),
             version = maxOf(existing.version, incoming.version),
-            memoJson = ReadIntent.withMerged(
-                SyncMergePolicy.selectedString(existing.memoJson, incoming.memoJson, incomingWins),
-                readState,
-            ),
+            memoJson = mergedMemo,
         )
     }
 

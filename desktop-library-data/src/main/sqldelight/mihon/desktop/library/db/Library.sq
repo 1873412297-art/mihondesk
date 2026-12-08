@@ -170,6 +170,13 @@ CREATE TABLE library_metadata (
   value TEXT NOT NULL
 );
 
+CREATE TABLE sync_tombstone (
+  entity_type TEXT NOT NULL,
+  entity_key TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  PRIMARY KEY (entity_type, entity_key)
+);
+
 CREATE INDEX chapter_manga_order ON chapter(manga_id, source_order DESC, chapter_number DESC, id DESC);
 CREATE INDEX history_last_read ON history(last_read DESC);
 CREATE INDEX manga_title ON manga(title COLLATE NOCASE);
@@ -182,7 +189,10 @@ SELECT manga.*, COUNT(chapter.id) AS chapter_count,
        COALESCE(SUM(CASE WHEN chapter.bookmark = 1 THEN 1 ELSE 0 END), 0) AS bookmark_count,
        COUNT(local_chapter_asset.chapter_id) AS downloaded_count,
        COALESCE(MAX(history.last_read), 0) AS last_read,
-       COALESCE(MAX(chapter.date_fetch), 0) AS last_update
+       COALESCE(MAX(chapter.date_fetch), 0) AS last_update,
+       (SELECT COUNT(*) FROM manga_category mc
+        JOIN category c ON c.id = mc.category_id
+        WHERE mc.manga_id = manga.id AND c.id > 0 AND TRIM(c.name) != '') AS category_count
 FROM manga LEFT JOIN chapter ON chapter.manga_id = manga.id
 LEFT JOIN local_chapter_asset ON local_chapter_asset.chapter_id = chapter.id
 LEFT JOIN history ON history.chapter_id = chapter.id
@@ -462,6 +472,12 @@ SELECT category_id, last_modified_at FROM category_sync;
 selectCategoryByName:
 SELECT * FROM category WHERE name = ? COLLATE NOCASE;
 
+selectCategoryById:
+SELECT * FROM category WHERE id = ?;
+
+selectMangaIdsForCategory:
+SELECT manga_id FROM manga_category WHERE category_id = ?;
+
 linkMangaCategory:
 INSERT INTO manga_category(manga_id, category_id) VALUES (?, ?)
 ON CONFLICT(manga_id, category_id) DO NOTHING;
@@ -495,6 +511,12 @@ WHERE id = :chapter_id;
 touchMangaLastModified:
 UPDATE manga
 SET last_modified_at = MAX(last_modified_at, :last_modified_at)
+WHERE id = :manga_id;
+
+updateMangaMemoAndLastModified:
+UPDATE manga
+SET memo_json = :memo_json,
+    last_modified_at = MAX(last_modified_at, :last_modified_at)
 WHERE id = :manga_id;
 
 updateCategoryFlags:
@@ -703,7 +725,10 @@ SELECT manga.*, COUNT(chapter.id) AS chapter_count,
        COALESCE(SUM(CASE WHEN chapter.bookmark = 1 THEN 1 ELSE 0 END), 0) AS bookmark_count,
        COUNT(local_chapter_asset.chapter_id) AS downloaded_count,
        COALESCE(MAX(history.last_read), 0) AS last_read,
-       COALESCE(MAX(chapter.date_fetch), 0) AS last_update
+       COALESCE(MAX(chapter.date_fetch), 0) AS last_update,
+       (SELECT COUNT(*) FROM manga_category mc
+        JOIN category c ON c.id = mc.category_id
+        WHERE mc.manga_id = manga.id AND c.id > 0 AND TRIM(c.name) != '') AS category_count
 FROM manga
 JOIN manga_category ON manga_category.manga_id = manga.id
 LEFT JOIN chapter ON chapter.manga_id = manga.id
@@ -761,3 +786,43 @@ SELECT name, value FROM library_metadata WHERE name LIKE :prefix;
 upsertMetadata:
 INSERT INTO library_metadata(name, value) VALUES (?, ?)
 ON CONFLICT(name) DO UPDATE SET value = excluded.value;
+
+upsertTombstone:
+INSERT INTO sync_tombstone(entity_type, entity_key, deleted_at)
+VALUES (:entity_type, :entity_key, :deleted_at)
+ON CONFLICT(entity_type, entity_key) DO UPDATE SET
+  deleted_at = MAX(sync_tombstone.deleted_at, excluded.deleted_at);
+
+deleteTombstone:
+DELETE FROM sync_tombstone
+WHERE entity_type = :entity_type AND entity_key = :entity_key;
+
+selectTombstoneByKey:
+SELECT deleted_at FROM sync_tombstone
+WHERE entity_type = :entity_type AND entity_key = :entity_key;
+
+selectTombstonesSince:
+SELECT entity_type, entity_key, deleted_at
+FROM sync_tombstone
+WHERE deleted_at > :since_cursor
+ORDER BY deleted_at ASC, entity_type ASC, entity_key ASC;
+
+selectHistoryIdentityByChapterId:
+SELECT manga.source_id AS source_id, manga.url AS manga_url, chapter.url AS chapter_url
+FROM history
+JOIN chapter ON chapter.id = history.chapter_id
+JOIN manga ON manga.id = chapter.manga_id
+WHERE history.chapter_id = ? AND manga.source_id != 0;
+
+selectAllHistoryIdentities:
+SELECT manga.source_id AS source_id, manga.url AS manga_url, chapter.url AS chapter_url
+FROM history
+JOIN chapter ON chapter.id = history.chapter_id
+JOIN manga ON manga.id = chapter.manga_id
+WHERE manga.source_id != 0;
+
+selectChapterIdentityById:
+SELECT manga.source_id AS source_id, manga.url AS manga_url, chapter.url AS chapter_url
+FROM chapter
+JOIN manga ON manga.id = chapter.manga_id
+WHERE chapter.id = ? AND manga.source_id != 0;

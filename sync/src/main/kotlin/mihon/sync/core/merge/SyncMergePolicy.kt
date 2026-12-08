@@ -166,7 +166,7 @@ object SyncMergePolicy {
             version = maxOf(existing.version, incoming.version),
             notes = selectedString(existing.notes, incoming.notes, incomingWins),
             initialized = selected.initialized,
-            memo = selectedByteArray(existing.memo, incoming.memo, incomingWins),
+            memo = mergedMangaMemo(existing, incoming, incomingWins),
         )
     }
 
@@ -186,20 +186,20 @@ object SyncMergePolicy {
         )
         val selected = if (incomingWins) incoming else existing
         val readState = mergeChapterRead(existing, incoming)
+        val bookmarkState = mergeChapterBookmark(existing, incoming)
         return existing.copy(
             name = selectedString(existing.name, incoming.name, incomingWins),
             scanlator = selectedNullableString(existing.scanlator, incoming.scanlator, incomingWins),
-            // Read: furthest progress unless a later deliberate unread (ReadIntent). Bookmarks stay OR.
             read = readState.read,
-            bookmark = existing.bookmark || incoming.bookmark,
-            lastPageRead = maxOf(existing.lastPageRead, incoming.lastPageRead),
+            bookmark = bookmarkState.bookmark,
+            lastPageRead = mergeChapterLastPageRead(existing, incoming, readState),
             dateFetch = maxOf(existing.dateFetch, incoming.dateFetch),
             dateUpload = maxOf(existing.dateUpload, incoming.dateUpload),
             chapterNumber = selected.chapterNumber,
             sourceOrder = selected.sourceOrder,
             lastModifiedAt = maxOf(existing.lastModifiedAt, incoming.lastModifiedAt),
             version = maxOf(existing.version, incoming.version),
-            memo = mergedChapterMemo(existing, incoming, incomingWins, readState),
+            memo = mergedChapterMemo(existing, incoming, incomingWins, readState, bookmarkState),
         )
     }
 

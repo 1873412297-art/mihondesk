@@ -351,4 +351,30 @@ class DesktopLibraryDatabaseMigrationTest {
             queryString(connection, "SELECT title FROM manga WHERE id = 1") shouldBe "Preserved Manga"
         }
     }
+
+    @Test
+    fun `version five database upgrades to create sync_tombstone without losing data`() {
+        val file = tempDir.resolve("upgrade-v5.db")
+        JdbcSqliteDriver("jdbc:sqlite:${file.toAbsolutePath()}").use { driver ->
+            DesktopLibraryDatabase.Schema.create(driver)
+            driver.execute(null, "DROP TABLE sync_tombstone", 0)
+            driver.execute(null, "PRAGMA user_version = 5", 0)
+        }
+        withConnection(file) { connection ->
+            connection.execute("INSERT INTO manga(source_id, url, title) VALUES (9, '/v5', 'V5 Manga')")
+            connection.execute("INSERT INTO category(name, sort_order) VALUES ('V5 Cat', 0)")
+            hasTable(connection, "sync_tombstone") shouldBe false
+        }
+
+        DesktopLibraryDatabaseFactory.open(file).use { repository ->
+            repository.librarySnapshot().single().title shouldBe "V5 Manga"
+            repository.categoriesSnapshot().single().name shouldBe "V5 Cat"
+            repository.checkIntegrity() shouldBe listOf("ok")
+        }
+
+        withConnection(file) { connection ->
+            userVersion(connection) shouldBe DesktopLibraryDatabase.Schema.version
+            hasTable(connection, "sync_tombstone") shouldBe true
+        }
+    }
 }

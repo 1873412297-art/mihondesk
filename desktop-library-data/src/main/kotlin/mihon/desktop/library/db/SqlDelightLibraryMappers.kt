@@ -25,6 +25,7 @@ internal fun SelectLibrary.toModel() = LibraryManga(
     dateAdded = date_added,
     lastRead = last_read,
     lastUpdate = last_update,
+    categoryCount = category_count,
 )
 
 internal fun SelectLibraryByCategory.toModel() = LibraryManga(
@@ -41,6 +42,7 @@ internal fun SelectLibraryByCategory.toModel() = LibraryManga(
     dateAdded = date_added,
     lastRead = last_read,
     lastUpdate = last_update,
+    categoryCount = category_count,
 )
 
 internal fun Manga.toDetails(categories: List<CategoryRecord>) = MangaDetails(

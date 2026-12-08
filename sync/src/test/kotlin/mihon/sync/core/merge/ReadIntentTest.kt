@@ -77,4 +77,77 @@ class ReadIntentTest {
         ReadIntent.timeOf(merged.memo.decodeToString(), ReadIntent.UNREAD_AT) shouldBe 200
         SyncMergePolicy.mergeChapter(existing = unread, incoming = read).read shouldBe false
     }
+
+    @Test
+    fun `deliberate unread after read resets lastPageRead to unread-winning side in both merge orders`() {
+        val read = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = true,
+            lastPageRead = 24,
+            lastModifiedAt = 100,
+            memo = ReadIntent.stamp("{}", read = true, at = 100).encodeToByteArray(),
+        )
+        val unread = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = false,
+            lastPageRead = 0,
+            lastModifiedAt = 200,
+            memo = ReadIntent.stamp("{}", read = false, at = 200).encodeToByteArray(),
+        )
+
+        val forward = SyncMergePolicy.mergeChapter(existing = read, incoming = unread)
+        forward.read shouldBe false
+        forward.lastPageRead shouldBe 0L
+
+        val reverse = SyncMergePolicy.mergeChapter(existing = unread, incoming = read)
+        reverse.read shouldBe false
+        reverse.lastPageRead shouldBe 0L
+    }
+
+    @Test
+    fun `normal read progress and re-read after unread take maxOf lastPageRead`() {
+        val ch1 = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = false,
+            lastPageRead = 7,
+            lastModifiedAt = 100,
+        )
+        val ch2 = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = false,
+            lastPageRead = 14,
+            lastModifiedAt = 120,
+        )
+        SyncMergePolicy.mergeChapter(existing = ch1, incoming = ch2).lastPageRead shouldBe 14L
+
+        val unread = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = false,
+            lastPageRead = 0,
+            lastModifiedAt = 200,
+            memo = ReadIntent.stamp("{}", read = false, at = 200).encodeToByteArray(),
+        )
+        val reRead = AndroidBackupChapter(
+            url = "c",
+            name = "c",
+            read = true,
+            lastPageRead = 18,
+            lastModifiedAt = 300,
+            memo = ReadIntent.stamp("{}", read = true, at = 300).encodeToByteArray(),
+        )
+        val merged = SyncMergePolicy.mergeChapter(existing = unread, incoming = reRead)
+        merged.read shouldBe true
+        merged.lastPageRead shouldBe 18L
+
+        // Partial reading after a shared unread timestamp keeps maxOf progress.
+        val unreadProgress = unread.copy(lastPageRead = 5, lastModifiedAt = 250)
+        val mergedPartial = SyncMergePolicy.mergeChapter(existing = unread, incoming = unreadProgress)
+        mergedPartial.read shouldBe false
+        mergedPartial.lastPageRead shouldBe 5L
+    }
 }

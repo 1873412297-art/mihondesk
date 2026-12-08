@@ -4,10 +4,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mihon.desktop.library.reader.ReaderLibraryPort
 import mihon.desktop.library.reader.ReaderOnlineChapter
+import mihon.desktop.library.sync.TombstoneKeys
 import mihon.reader.session.ProgressWriteResult
 import mihon.reader.session.ReaderProgressUpdate
 import mihon.reader.source.ChapterDirection
 import mihon.reader.source.ReaderChapterAsset
+import mihon.sync.core.model.EntityType
 import java.nio.file.Path
 
 internal class SqlDelightReaderDelegate(
@@ -77,6 +79,16 @@ internal class SqlDelightReaderDelegate(
                     chapter_id = update.chapterId,
                     last_modified_at = now,
                 )
+                queries.selectChapterIdentityById(update.chapterId).executeAsOneOrNull()?.let { identity ->
+                    queries.deleteTombstone(
+                        entity_type = EntityType.HISTORY.name,
+                        entity_key = TombstoneKeys.history(
+                            identity.source_id,
+                            identity.manga_url,
+                            identity.chapter_url,
+                        ),
+                    )
+                }
             }
             acceptedReaderProgress[update.chapterId] = incoming
             ProgressWriteResult.APPLIED

@@ -2,7 +2,6 @@ package mihon.desktop.category
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
@@ -17,6 +16,7 @@ class DesktopCategoryService(
     private val repository: LibraryRepository,
     private val mutationPort: LibraryMutationPort,
     private val scope: CoroutineScope,
+    private val onChanged: () -> Unit = {},
 ) {
     val categories: StateFlow<List<DesktopCategory>> = repository.observeCategories()
         .map { records ->
@@ -34,6 +34,7 @@ class DesktopCategoryService(
         if (trimmed.isBlank()) return
         scope.launch(Dispatchers.IO) {
             mutationPort.upsertCategory(CategoryRecord(name = trimmed))
+            onChanged()
         }
     }
 
@@ -42,24 +43,28 @@ class DesktopCategoryService(
         if (trimmed.isBlank()) return
         scope.launch(Dispatchers.IO) {
             mutationPort.updateCategoryName(categoryId, trimmed)
+            onChanged()
         }
     }
 
     fun reorderCategory(categoryId: Long, newOrder: Long) {
         scope.launch(Dispatchers.IO) {
             mutationPort.updateCategoryOrder(categoryId, newOrder)
+            onChanged()
         }
     }
 
     fun deleteCategory(categoryId: Long) {
         scope.launch(Dispatchers.IO) {
             mutationPort.deleteCategory(categoryId)
+            onChanged()
         }
     }
 
     fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {
         scope.launch(Dispatchers.IO) {
             mutationPort.setMangaCategories(mangaId, categoryIds)
+            onChanged()
         }
     }
 }

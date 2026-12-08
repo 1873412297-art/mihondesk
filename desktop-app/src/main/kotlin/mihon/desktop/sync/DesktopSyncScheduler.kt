@@ -164,6 +164,9 @@ class DesktopSyncScheduler(
         }
         if (report.success) {
             center?.succeed(SYNC_ACTIVITY_ID)
+            if (drive !is GoogleDriveSyncService) {
+                logRemoteClockSkewWarning(report)
+            }
         } else {
             center?.fail(SYNC_ACTIVITY_ID, report.errorMessage ?: "Sync failed")
         }
@@ -250,4 +253,19 @@ class DesktopSyncScheduler(
         }
         preferenceStore.updatePreferences { it.copy(lastSyncEpochMillis = now, lastSyncMessage = summary) }
     }
+}
+
+internal const val CLOCK_SKEW_WARNING_THRESHOLD_MS = 5 * 60_000L
+
+internal fun logRemoteClockSkewWarning(report: SyncReport) {
+    if (!report.success) return
+    val skewMs = report.maxRemoteClockSkewMs
+    if (kotlin.math.abs(skewMs) <= CLOCK_SKEW_WARNING_THRESHOLD_MS) return
+    val skewMinutes = kotlin.math.abs(skewMs) / 60_000L
+    val direction = if (skewMs > 0L) "ahead of" else "behind"
+    mihon.desktop.logging.DesktopLogger.warn(
+        "Sync",
+        "Remote device clock is ~$skewMinutes min $direction local clock (${skewMs}ms); " +
+            "check system clocks to avoid LWW merge anomalies",
+    )
 }
