@@ -2,6 +2,14 @@
 
 这里记录 mihondesk Windows 版的更新。安装包与完整发布说明见 [GitHub Releases](https://github.com/1873412297-art/mihondesk/releases)。继承自 Android 上游的历史日志保留在 [Mihon 更新日志](docs/upstream/MIHON_CHANGELOG.md)。
 
+## [0.5.4](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.4)
+
+- **同步更可靠**：新增删除记录，分类与书签按最新操作合并，只拉取不再回传未改动数据，并在对端时钟偏差过大时给出警告；
+- **扩展兼容**：补全 `android.graphics` 图像兼容层；
+- **图源浏览**：保留图源浏览状态，支持镜像切换与探测，区分 HTTP 4xx / 5xx 失败；
+- **书架与窗口**：新增“未分类”筛选，详情页可选择分类，记住窗口大小位置，鼠标侧键后退；
+- **名称统一**：应用显示名统一为 Mihondesk（数据目录不变）。
+
 ## [0.5.3](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.3)
 
 - **阅读器无缝跳章与零闪烁过渡**：条漫滑到底自动跳下一章（滑到顶自动回上一章并贴底对齐），单页/双页/条漫全模式取消章节间阻塞过渡提示直接跳转；切章与方向键翻页不再弹出上下信息栏；通过首屏多图并发预解码、100% 不透明推入动画及按章节 ID 锁定过渡，消除切章闪烁；
