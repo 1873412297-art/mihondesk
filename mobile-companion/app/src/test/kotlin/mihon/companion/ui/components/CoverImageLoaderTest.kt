@@ -1,17 +1,14 @@
 package mihon.companion.ui.components
 
 import io.kotest.matchers.shouldBe
-import okhttp3.Call
-import okhttp3.Connection
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
-import java.util.concurrent.TimeUnit
 
 class CoverImageLoaderTest {
     @Test
@@ -35,12 +32,12 @@ class CoverImageLoaderTest {
     @Test
     fun `interceptor adds browser headers and origin Referer`() {
         val seen = mutableListOf<Request>()
-        val chain = FakeChain(Request.Builder().url("https://cdn.example.com/cover.jpg").build()) { request ->
+        val response = executeWithInterceptor(
+            Request.Builder().url("https://cdn.example.com/cover.jpg").build(),
+        ) { request ->
             seen += request
             responseFor(request, code = 200)
         }
-
-        val response = CoverHeaderInterceptor().intercept(chain)
 
         response.code shouldBe 200
         seen.size shouldBe 1
@@ -52,7 +49,9 @@ class CoverImageLoaderTest {
     @Test
     fun `interceptor retries once without Referer when synthetic Referer gets 403`() {
         val seen = mutableListOf<Request>()
-        val chain = FakeChain(Request.Builder().url("https://s3.example.com/cover.jpg").build()) { request ->
+        val response = executeWithInterceptor(
+            Request.Builder().url("https://s3.example.com/cover.jpg").build(),
+        ) { request ->
             seen += request
             if (request.header("Referer") != null) {
                 responseFor(request, code = 403)
@@ -60,8 +59,6 @@ class CoverImageLoaderTest {
                 responseFor(request, code = 200)
             }
         }
-
-        val response = CoverHeaderInterceptor().intercept(chain)
 
         response.code shouldBe 200
         seen.size shouldBe 2
@@ -71,22 +68,28 @@ class CoverImageLoaderTest {
     }
 
     @Test
-    fun `interceptor preserves explicit Referer and does not retry on 404`() {
+    fun `interceptor preserves explicit Referer and does not retry when Referer was caller-supplied`() {
         val seen = mutableListOf<Request>()
         val requestWithReferer = Request.Builder()
             .url("https://cdn.example.com/missing.jpg")
             .header("Referer", "https://site.example.com/")
             .build()
-        val chain = FakeChain(requestWithReferer) { request ->
+        val response = executeWithInterceptor(requestWithReferer) { request ->
             seen += request
             responseFor(request, code = 403)
         }
 
-        val response = CoverHeaderInterceptor().intercept(chain)
-
         response.code shouldBe 403
         seen.size shouldBe 1
         seen.single().header("Referer") shouldBe "https://site.example.com/"
+    }
+
+    private fun executeWithInterceptor(request: Request, handler: (Request) -> Response): Response {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(CoverHeaderInterceptor())
+            .addInterceptor { chain -> handler(chain.request()) }
+            .build()
+        return client.newCall(request).execute()
     }
 
     private fun responseFor(request: Request, code: Int): Response = Response.Builder()
@@ -96,20 +99,4 @@ class CoverImageLoaderTest {
         .message(if (code == 200) "OK" else "Error")
         .body("ok".toResponseBody("image/jpeg".toMediaType()))
         .build()
-
-    private class FakeChain(
-        private val initial: Request,
-        private val handler: (Request) -> Response,
-    ) : Interceptor.Chain {
-        override fun request(): Request = initial
-        override fun proceed(request: Request): Response = handler(request)
-        override fun connection(): Connection? = null
-        override fun call(): Call = error("unused")
-        override fun connectTimeoutMillis(): Int = 0
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = 0
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 0
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-    }
 }
