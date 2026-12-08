@@ -8,7 +8,7 @@ $updater = Join-Path $repository 'scripts/mihondesk-updater.ps1'
 $results = [Collections.Generic.List[object]]::new()
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $source = Join-Path $root 'Probe.cs'
-$probe = Join-Path $root 'mihondesk.exe'
+$probe = Join-Path $root 'Mihondesk.exe'
 @'
 using System;
 using System.IO;
@@ -41,7 +41,7 @@ public class Probe {
                 Thread.Sleep(Timeout.Infinite);
             }
         }
-        Console.WriteLine("mihondesk 0.2.18 (Windows x64)");
+        Console.WriteLine("Mihondesk 0.2.18 (Windows x64)");
         return 0;
     }
 }
@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Probe compilation failed' }
 function New-Fixture([string]$Name, [string]$Mode = '') {
     $directory = Join-Path $root $Name
     $target = Join-Path $directory ("installed " + [char]0x4e2d + [char]0x6587 + "'s app")
-    $payload = Join-Path $directory 'payload/mihondesk'
+    $payload = Join-Path $directory 'payload/Mihondesk'
     New-Item -ItemType Directory -Path $target,$payload,(Join-Path $target 'data/nested') -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $target '.portable'), '')
     [IO.File]::WriteAllText((Join-Path $target 'MihonW.exe'), 'original application')
@@ -86,8 +86,8 @@ try {
     foreach ($scenario in @('success', 'cancel', 'bad-identity', 'failed-exit', 'rollback', 'timeout', 'invalid-commit')) {
     Test-Case "application handoff $scenario" {
         $fixture = New-Fixture "handoff-$scenario" $(if ($scenario -eq 'rollback') { 'fail' } else { '' })
-        Copy-Item -LiteralPath $probe -Destination (Join-Path $fixture.Target 'mihondesk.exe')
-        $caller = Start-Process -FilePath (Join-Path $fixture.Target 'mihondesk.exe') -ArgumentList '--hold' -PassThru -WindowStyle Hidden
+        Copy-Item -LiteralPath $probe -Destination (Join-Path $fixture.Target 'Mihondesk.exe')
+        $caller = Start-Process -FilePath (Join-Path $fixture.Target 'Mihondesk.exe') -ArgumentList '--hold' -PassThru -WindowStyle Hidden
         $runner = $null
         try {
             $deadline = [DateTime]::UtcNow.AddSeconds(10)
@@ -156,7 +156,7 @@ try {
     Test-Case 'successful replacement preserves complete old installation and data' {
         $fixture = New-Fixture 'success'
         & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -NoRestart
-        if ((Get-FileHash -LiteralPath (Join-Path $fixture.Target 'mihondesk.exe')).Hash -ne (Get-FileHash -LiteralPath $probe).Hash) { throw 'New executable not installed' }
+        if ((Get-FileHash -LiteralPath (Join-Path $fixture.Target 'Mihondesk.exe')).Hash -ne (Get-FileHash -LiteralPath $probe).Hash) { throw 'New executable not installed' }
         if ([IO.File]::ReadAllText((Join-Path $fixture.Target 'data/nested/keep.txt')) -ne 'private profile') { throw 'New installation lost profile' }
         $backups = @(Get-ChildItem -LiteralPath $fixture.Directory -Directory -Force -Filter '.mihon-rollback-*')
         if ($backups.Count -ne 1) { throw 'Missing full rollback directory' }
@@ -185,7 +185,7 @@ try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::Open($fixture.Zip, [IO.Compression.ZipArchiveMode]::Update)
         try {
-            $entry = $archive.CreateEntry('mihondesk/../../escaped.txt')
+            $entry = $archive.CreateEntry('Mihondesk/../../escaped.txt')
             $writer = [IO.StreamWriter]::new($entry.Open())
             try { $writer.Write('escaped') } finally { $writer.Dispose() }
         } finally { $archive.Dispose() }
@@ -221,7 +221,7 @@ try {
             while (-not (Test-Path -LiteralPath $pidFile) -and -not $runner.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
             if (-not (Test-Path -LiteralPath $pidFile)) { throw 'Post-swap validation probe did not start' }
             $child = Get-Process -Id ([int][IO.File]::ReadAllText($pidFile))
-            if ($child.Path -ne (Join-Path $fixture.Target 'mihondesk.exe')) { throw 'Unexpected probe process path' }
+            if ($child.Path -ne (Join-Path $fixture.Target 'Mihondesk.exe')) { throw 'Unexpected probe process path' }
             $journals = @(Get-ChildItem -LiteralPath $fixture.Directory -Force -Filter '.mihon-update-*.json')
             if ($journals.Count -ne 1) { throw 'No durable recovery journal before validation' }
             Assert-Fails { & $updater -TargetDir $fixture.Target -Recover } 'Another portable update'
@@ -232,7 +232,7 @@ try {
             $savedJournal = [IO.File]::ReadAllBytes($journals[0].FullName)
             $journal = [Text.Encoding]::UTF8.GetString($savedJournal) | ConvertFrom-Json
             if ($interruptionPhase -eq 'between-renames') {
-                $candidate = Join-Path $fixture.Directory ".mihon-stage-$($journal.id)/mihondesk"
+                $candidate = Join-Path $fixture.Directory ".mihon-stage-$($journal.id)/Mihondesk"
                 foreach ($owned in @($candidate, $fixture.Target)) {
                     if (-not [IO.Path]::GetFullPath($owned).StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe fixture move' }
                 }

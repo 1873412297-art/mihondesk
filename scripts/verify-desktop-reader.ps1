@@ -268,11 +268,11 @@ exit $process.ExitCode
     }
     Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $verificationLogRoot 'reader-fixture-manifest.json')
 
-    $launcher = Join-Path $repoRoot 'desktop-app\build\compose\binaries\main\app\mihondesk\mihondesk.exe'
+    $launcher = Join-Path $repoRoot 'desktop-app\build\compose\binaries\main\app\Mihondesk\Mihondesk.exe'
     if (-not (Test-Path -LiteralPath $launcher)) {
         throw "Packaged launcher was not created at $launcher"
     }
-    $runtimeRelease = Join-Path $repoRoot 'desktop-app\build\compose\binaries\main\app\mihondesk\runtime\release'
+    $runtimeRelease = Join-Path $repoRoot 'desktop-app\build\compose\binaries\main\app\Mihondesk\runtime\release'
     $runtimeReleaseContents = Get-Content -Raw -LiteralPath $runtimeRelease
     $javaVersionMatch = [regex]::Match($runtimeReleaseContents, '(?m)^JAVA_VERSION="(?<version>[^"]+)"\r?$')
     if (-not $javaVersionMatch.Success -or -not [regex]::IsMatch($javaVersionMatch.Groups['version'].Value, '^21(?:\.|$)')) {
@@ -345,9 +345,9 @@ exit $process.ExitCode
 }
 
 if (-not $verificationPassed) {
-    throw 'mihondesk desktop reader verification did not reach its completion gate.'
+    throw 'Mihondesk desktop reader verification did not reach its completion gate.'
 }
 if (Test-Path -LiteralPath $temporaryRoot) {
     throw "Reader verifier root still exists after cleanup: $temporaryRoot"
 }
-Write-Host 'mihondesk desktop reader verification passed.'
+Write-Host 'Mihondesk desktop reader verification passed.'

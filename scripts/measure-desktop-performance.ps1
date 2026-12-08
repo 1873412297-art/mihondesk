@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $rootProcess = Get-Process -Id $ProcessId -ErrorAction Stop
 $expectedPath = $rootProcess.Path
 $expectedCreatedUtc = $rootProcess.StartTime.ToUniversalTime()
-if ([IO.Path]::GetFileName($expectedPath) -ne 'mihondesk.exe') { throw 'Target must be a running mihondesk executable' }
+if ([IO.Path]::GetFileName($expectedPath) -ne 'Mihondesk.exe') { throw 'Target must be a running Mihondesk executable' }
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
 $runName = 'process-memory-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')

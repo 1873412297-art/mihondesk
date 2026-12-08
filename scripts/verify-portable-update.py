@@ -47,7 +47,7 @@ def main():
     expected_hash = sha256(archive)
     updater = output / "mihondesk-updater.ps1"
     with zipfile.ZipFile(archive) as package:
-        updater.write_bytes(package.read("mihondesk/mihondesk-updater.ps1"))
+        updater.write_bytes(package.read("Mihondesk/mihondesk-updater.ps1"))
     assert sha256(updater) == sha256(Path(__file__).with_name("mihondesk-updater.ps1"))
     events = []
 
@@ -67,7 +67,7 @@ def main():
         shutil.copytree(image, target)
         (target / ".portable").write_text("", encoding="utf-8")
         (target / "original-installation.txt").write_text("retain original program", encoding="utf-8")
-        executable = target / "mihondesk.exe"
+        executable = target / "Mihondesk.exe"
         profile = target / "data"
         run(f"{scenario}-seed", [str(executable), f"--data-dir={profile}", "--list-library-json"])
         database = profile / "database/library.db"

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'SilentlyContinue'
 
-Write-Host "Unregistering mihondesk file associations..." -ForegroundColor Cyan
+Write-Host "Unregistering Mihondesk file associations..." -ForegroundColor Cyan
 
 # Remove ProgIDs
 Remove-Item -Path "HKCU:\Software\Classes\MihonW.Backup" -Recurse -Force
@@ -20,4 +20,4 @@ if ($curr -eq "MihonW.Comic") {
     Remove-Item -Path "HKCU:\Software\Classes\.cbz" -Recurse -Force
 }
 
-Write-Host "mihondesk file associations removed from HKCU." -ForegroundColor Green
+Write-Host "Mihondesk file associations removed from HKCU." -ForegroundColor Green

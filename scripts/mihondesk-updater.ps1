@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$TargetDir,
     [Parameter(Mandatory, ParameterSetName = 'Update')][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedSha256,
     [Parameter(Mandatory, ParameterSetName = 'Recover')][switch]$Recover,
-    [string]$ExecutableName = 'mihondesk.exe',
+    [string]$ExecutableName = 'Mihondesk.exe',
     [switch]$NoRestart,
     [Parameter(ParameterSetName = 'Update')][string]$HandoffToken = '',
     [Parameter(ParameterSetName = 'Update')][long]$CallerStartMillis = 0

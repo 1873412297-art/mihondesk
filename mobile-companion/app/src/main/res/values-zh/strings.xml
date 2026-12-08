@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">mihondesk 伴侣</string>
+    <string name="app_name">Mihondesk 伴侣</string>
     <string name="nav_library">书架</string>
     <string name="nav_history">最近</string>
     <string name="nav_sync">同步</string>
@@ -8,7 +8,7 @@
     <string name="library_search">搜索书架</string>
     <string name="library_search_clear">清除搜索</string>
     <string name="library_empty_title">书架还是空的</string>
-    <string name="library_empty_body">到「同步」页选择 Mihon 数据目录，或登录 Google 账号同步 mihondesk 桌面端的书架。</string>
+    <string name="library_empty_body">到「同步」页选择 Mihon 数据目录，或登录 Google 账号同步 Mihondesk 桌面端的书架。</string>
     <string name="library_no_match">没有匹配的漫画</string>
     <string name="category_all">全部</string>
     <string name="library_pending">%1$d 项本机修改待上传</string>
@@ -46,7 +46,7 @@
     <string name="sync_result">拉取 %1$d 个变更集 · 新增 %2$d 部 · 更新 %3$d 部</string>
     <string name="sync_auto">自动同步</string>
     <string name="sync_auto_desc">联网时约每小时同步一次</string>
-    <string name="sync_drive_note">数据保存在 Google Drive 中仅本应用可见的隐藏文件夹，与电脑上的 mihondesk 共用。</string>
+    <string name="sync_drive_note">数据保存在 Google Drive 中仅本应用可见的隐藏文件夹，与电脑上的 Mihondesk 共用。</string>
     <string name="sync_section_account">Google Drive</string>
     <string name="sync_section_mihon">Mihon 备份</string>
     <string name="sync_section_advanced">高级</string>

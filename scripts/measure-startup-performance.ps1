@@ -9,7 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $exePath = (Resolve-Path -LiteralPath $Executable).Path
-if ([IO.Path]::GetFileName($exePath) -ne 'mihondesk.exe') { throw 'Expected packaged mihondesk.exe' }
+if ([IO.Path]::GetFileName($exePath) -ne 'Mihondesk.exe') { throw 'Expected packaged Mihondesk.exe' }
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $outputRoot) { throw 'Use a new output directory for each run' }
 New-Item -ItemType Directory -Path $outputRoot | Out-Null

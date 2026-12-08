@@ -10,7 +10,7 @@ $executablePath = (Resolve-Path -LiteralPath $Executable).Path
 $fixturePath = (Resolve-Path -LiteralPath $FixtureDirectory).Path
 $outputPath = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $outputPath) { throw 'Use a new output directory for each run' }
-if ([IO.Path]::GetFileName($executablePath) -ne 'mihondesk.exe') { throw 'Expected packaged mihondesk.exe' }
+if ([IO.Path]::GetFileName($executablePath) -ne 'Mihondesk.exe') { throw 'Expected packaged Mihondesk.exe' }
 New-Item -ItemType Directory -Path $outputPath | Out-Null
 $appJar = @(Get-ChildItem (Join-Path (Split-Path $executablePath) 'app') -Filter 'desktop-app-*.jar')
 if ($appJar.Count -ne 1) { throw 'Expected one packaged application JAR' }

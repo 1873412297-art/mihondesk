@@ -85,5 +85,5 @@ jobs:
         with:
           name: mihondesk-reader-failure-${{ github.sha }}
           path: |
-            desktop-app/build/compose/binaries/main/app/mihondesk/mihondesk.exe
+            desktop-app/build/compose/binaries/main/app/Mihondesk/Mihondesk.exe
             desktop-app/build/verification/reader

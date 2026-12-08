@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">mihondesk Companion</string>
+    <string name="app_name">Mihondesk Companion</string>
     <string name="nav_library">Library</string>
     <string name="nav_history">Recent</string>
     <string name="nav_sync">Sync</string>
@@ -8,7 +8,7 @@
     <string name="library_search">Search library</string>
     <string name="library_search_clear">Clear search</string>
     <string name="library_empty_title">Your library is empty</string>
-    <string name="library_empty_body">Open Sync to choose Mihon’s folder, or sign in with Google to bring in your mihondesk library.</string>
+    <string name="library_empty_body">Open Sync to choose Mihon’s folder, or sign in with Google to bring in your Mihondesk library.</string>
     <string name="library_no_match">Nothing matches</string>
     <string name="category_all">All</string>
     <string name="library_pending">%1$d local changes not uploaded</string>
@@ -46,7 +46,7 @@
     <string name="sync_result">Pulled %1$d changesets · %2$d new · %3$d updated</string>
     <string name="sync_auto">Automatic sync</string>
     <string name="sync_auto_desc">About once an hour while online</string>
-    <string name="sync_drive_note">Data lives in a hidden Google Drive folder only this app can see, shared with mihondesk on your computer.</string>
+    <string name="sync_drive_note">Data lives in a hidden Google Drive folder only this app can see, shared with Mihondesk on your computer.</string>
     <string name="sync_section_account">Google Drive</string>
     <string name="sync_section_mihon">Mihon backup</string>
     <string name="sync_section_advanced">Advanced</string>

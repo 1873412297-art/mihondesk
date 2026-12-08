@@ -78,17 +78,17 @@ jobs:
 
       - name: Verify clean application image
         shell: pwsh
-        run: .\scripts\verify-release-clean.ps1 -ImagePath "desktop-app/build/releases/$env:VERSION/app-image/mihondesk"
+        run: .\scripts\verify-release-clean.ps1 -ImagePath "desktop-app/build/releases/$env:VERSION/app-image/Mihondesk"
 
       - name: Verify MSI package (2A static gate)
         shell: pwsh
-        run: .\scripts\verify-msi-package.ps1 -MsiPath "desktop-app/build/releases/$env:VERSION/mihondesk-$env:VERSION.msi"
+        run: .\scripts\verify-msi-package.ps1 -MsiPath "desktop-app/build/releases/$env:VERSION/Mihondesk-$env:VERSION.msi"
 
       - name: Portable smoke test (isolated directory)
         shell: pwsh
         run: >-
           .\scripts\verify-desktop-clean-machine.ps1
-          -PortableZip "desktop-app/build/releases/$env:VERSION/mihondesk-$env:VERSION-windows-x64-portable.zip"
+          -PortableZip "desktop-app/build/releases/$env:VERSION/Mihondesk-$env:VERSION-windows-x64-portable.zip"
           -SkipBuild
 
       - name: Portable updater fault injection (2B)
@@ -122,7 +122,7 @@ jobs:
             $global:LASTEXITCODE = 0
           }
           gh release create "v$env:VERSION" @files --repo $env:GITHUB_REPOSITORY --draft `
-            --target $env:GITHUB_SHA --title "mihondesk $env:VERSION" --notes-file release-notes.md
+            --target $env:GITHUB_SHA --title "Mihondesk $env:VERSION" --notes-file release-notes.md
           if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 
       - name: Upload build evidence
@@ -167,6 +167,6 @@ jobs:
           shopt -s nullglob
           dmgs=(desktop-app/build/compose/binaries/main/dmg/*.dmg)
           if [ ${#dmgs[@]} -ne 1 ]; then echo "Expected one DMG, found ${#dmgs[@]}"; exit 1; fi
-          target="mihondesk-${VERSION}-macos-arm64.dmg"
+          target="Mihondesk-${VERSION}-macos-arm64.dmg"
           cp "${dmgs[0]}" "$target"
           gh release upload "v${VERSION}" "$target" --repo "$GITHUB_REPOSITORY"

@@ -268,7 +268,7 @@ compose.desktop {
         nativeDistributions {
             appResourcesRootDir.set(distributionResourcesRoot)
             targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg)
-            packageName = "mihondesk"
+            packageName = "Mihondesk"
             // jpackage's macOS bundler rejects a leading zero in app-version; the app's own
             // version resource remains desktopVersion (desktop-version.txt).
             packageVersion = if (System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)) {
@@ -276,8 +276,8 @@ compose.desktop {
             } else {
                 desktopVersion
             }
-            description = "mihondesk manga reader"
-            vendor = "mihondesk"
+            description = "Mihondesk manga reader"
+            vendor = "Mihondesk"
             licenseFile.set(rootProject.file("LICENSE"))
             // Every module here must be reachable at runtime: jdeps on the packaged app jar reports
             // jdk.httpserver (WebView broker), java.net.http (jsoup) and jdk.dynalink (script engines)
@@ -306,7 +306,7 @@ compose.desktop {
                 perUserInstall = false
                 menu = true
                 shortcut = true
-                menuGroup = "mihondesk"
+                menuGroup = "Mihondesk"
                 upgradeUuid = "07E02BEA-9179-4E54-A1AF-CFC185C91398"
             }
 
@@ -327,7 +327,7 @@ if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = t
         val angleLibraries = listOf("libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll")
         inputs.files(angleLibraries.map { browserBin.get().file(it) })
         doLast {
-            val appDirectory = layout.buildDirectory.dir("compose/binaries/main/app/mihondesk/app").get().asFile
+            val appDirectory = layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk/app").get().asFile
             angleLibraries.forEach { name ->
                 val source = browserBin.get().file(name).asFile
                 check(source.isFile && source.length() > 0) { "Packaged ANGLE dependency missing: $source" }
@@ -349,7 +349,7 @@ val verifyCleanDistribution by tasks.registering(Exec::class) {
         "-File",
         rootProject.file("scripts/verify-release-clean.ps1").absolutePath,
         "-ImagePath",
-        layout.buildDirectory.dir("compose/binaries/main/app/mihondesk").get().asFile.absolutePath,
+        layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk").get().asFile.absolutePath,
     )
 }
 
@@ -365,7 +365,7 @@ val verifyRuntimeModules by tasks.registering(Exec::class) {
         "-File",
         rootProject.file("scripts/verify-runtime-modules.ps1").absolutePath,
         "-ImagePath",
-        layout.buildDirectory.dir("compose/binaries/main/app/mihondesk").get().asFile.absolutePath,
+        layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk").get().asFile.absolutePath,
     )
 }
 
@@ -381,7 +381,7 @@ val verifyReleaseRuntimeModules by tasks.registering(Exec::class) {
         "-File",
         rootProject.file("scripts/verify-runtime-modules.ps1").absolutePath,
         "-ImagePath",
-        layout.buildDirectory.dir("compose/binaries/main-release/app/mihondesk").get().asFile.absolutePath,
+        layout.buildDirectory.dir("compose/binaries/main-release/app/Mihondesk").get().asFile.absolutePath,
     )
 }
 
@@ -408,13 +408,13 @@ val packagePortableZip by tasks.registering(Zip::class) {
     group = "compose desktop"
     description = "Packages the portable distribution as a standalone ZIP archive"
 
-    archiveBaseName.set("mihondesk")
+    archiveBaseName.set("Mihondesk")
     archiveClassifier.set("windows-x64-portable")
     archiveVersion.set(desktopVersion)
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
 
-    from(layout.buildDirectory.dir("compose/binaries/main/app/mihondesk")) {
-        into("mihondesk")
+    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) {
+        into("Mihondesk")
     }
 
     val markerFile = layout.buildDirectory.file("compose/tmp/portable/.portable")
@@ -424,11 +424,11 @@ val packagePortableZip by tasks.registering(Zip::class) {
         file.writeText("")
     }
     from(markerFile) {
-        into("mihondesk")
+        into("Mihondesk")
     }
 
     from(rootProject.file("scripts/mihondesk-updater.ps1")) {
-        into("mihondesk")
+        into("Mihondesk")
     }
 }
 
@@ -445,23 +445,23 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
             val format = if (name == "packageMsi") "msi" else "exe"
             val output = layout.buildDirectory.dir("compose/binaries/main/$format").get().asFile
             output.mkdirs()
-            val artifact = File(output, "mihondesk-$desktopVersion.$format")
+            val artifact = File(output, "Mihondesk-$desktopVersion.$format")
             if (artifact.exists()) check(artifact.delete()) { "Cannot replace previous $artifact" }
             val arguments = listOf(
                 File(installerJavaHome, "bin/jpackage.exe").absolutePath,
                 "--type", format,
                 "--app-image",
                 layout.buildDirectory.dir(
-                    "compose/binaries/main/app/mihondesk",
+                    "compose/binaries/main/app/Mihondesk",
                 ).get().asFile.absolutePath,
                 "--dest", output.absolutePath,
-                "--name", "mihondesk", "--app-version", desktopVersion,
-                "--vendor", "mihondesk", "--description", "mihondesk manga reader for Windows",
+                "--name", "Mihondesk", "--app-version", desktopVersion,
+                "--vendor", "Mihondesk", "--description", "Mihondesk manga reader for Windows",
                 "--icon", project.file("src/main/resources/icon.ico").absolutePath,
                 "--resource-dir", project.file("packaging/windows").absolutePath,
                 "--license-file", rootProject.file("LICENSE").absolutePath,
                 "--win-dir-chooser", "--win-menu", "--win-shortcut",
-                "--win-menu-group", "mihondesk", "--win-upgrade-uuid", "07E02BEA-9179-4E54-A1AF-CFC185C91398",
+                "--win-menu-group", "Mihondesk", "--win-upgrade-uuid", "07E02BEA-9179-4E54-A1AF-CFC185C91398",
             )
             val process = ProcessBuilder(arguments).inheritIO()
             val environment = process.environment()
@@ -479,9 +479,9 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
     description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest"
     dependsOn("packageMsi", "packageExe", packagePortableZip)
     into(layout.buildDirectory.dir("releases/$desktopVersion"))
-    from(layout.buildDirectory.dir("compose/binaries/main/app/mihondesk")) { into("app-image/mihondesk") }
-    from(layout.buildDirectory.dir("compose/binaries/main/msi")) { include("mihondesk-$desktopVersion.msi") }
-    from(layout.buildDirectory.dir("compose/binaries/main/exe")) { include("mihondesk-$desktopVersion.exe") }
+    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
+    from(layout.buildDirectory.dir("compose/binaries/main/msi")) { include("Mihondesk-$desktopVersion.msi") }
+    from(layout.buildDirectory.dir("compose/binaries/main/exe")) { include("Mihondesk-$desktopVersion.exe") }
     from(packagePortableZip.flatMap { it.archiveFile })
     from(rootProject.file("desktop-version.txt"))
     from(generatedVersionResources) { include("mihon-build-info.properties") }
@@ -503,8 +503,8 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
             digest.digest().joinToString("") { "%02x".format(it) } + "  " +
                 root.relativize(file.toPath()).toString().replace('\\', '/')
         }.toList()
-        check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
-        check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
+        check(lines.any { it.endsWith("Mihondesk-$desktopVersion.msi") }) { "MSI missing" }
+        check(lines.any { it.endsWith("Mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
         manifest.writeText(lines.joinToString("\n", postfix = "\n"))
     }
 }

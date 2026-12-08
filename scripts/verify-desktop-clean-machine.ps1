@@ -12,7 +12,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'packagePortableZip failed' }
 }
 if (-not $PortableZip) {
-    $PortableZip = Join-Path $PSScriptRoot "../desktop-app/build/compose/binaries/main/portable/mihondesk-$expectedVersion-windows-x64-portable.zip"
+    $PortableZip = Join-Path $PSScriptRoot "../desktop-app/build/compose/binaries/main/portable/Mihondesk-$expectedVersion-windows-x64-portable.zip"
 }
 $portableZip = (Resolve-Path -LiteralPath $PortableZip).Path
 Write-Host "Found portable zip: $portableZip ($((Get-Item $portableZip).Length / 1MB) MB)" -ForegroundColor Green
@@ -26,8 +26,8 @@ Write-Host "`n2. Extracting to clean-machine sandbox: $sandboxDir" -ForegroundCo
 try {
     Expand-Archive -Path $portableZip -DestinationPath $sandboxDir -Force
 
-$appDir = Join-Path $sandboxDir "mihondesk"
-$exePath = Join-Path $appDir "mihondesk.exe"
+$appDir = Join-Path $sandboxDir "Mihondesk"
+$exePath = Join-Path $appDir "Mihondesk.exe"
 $portableMarker = Join-Path $appDir ".portable"
 
 if (-not (Test-Path $exePath)) {
@@ -48,7 +48,7 @@ if ($versionProcess.ExitCode -ne 0) {
 }
 $versionStr = Get-Content -LiteralPath $versionOutput -Raw
 Write-Host "Output: $versionStr" -ForegroundColor DarkGray
-if ($versionStr -notmatch [regex]::Escape("mihondesk $expectedVersion")) {
+if ($versionStr -notmatch [regex]::Escape("Mihondesk $expectedVersion")) {
     throw "Output did not match expected version string!"
 }
 Write-Host "--version verified successfully." -ForegroundColor Green
@@ -62,7 +62,7 @@ if ($helpProcess.ExitCode -ne 0) {
     throw "mihondesk --help exited with non-zero code: $($helpProcess.ExitCode)"
 }
 $helpStr = Get-Content -LiteralPath $helpOutput -Raw
-if ($helpStr -notmatch "mihondesk - Manga Reader for Windows") {
+if ($helpStr -notmatch "Mihondesk - Manga Reader for Windows") {
     throw "Output did not match expected help text!"
 }
 Write-Host "--help verified successfully." -ForegroundColor Green
