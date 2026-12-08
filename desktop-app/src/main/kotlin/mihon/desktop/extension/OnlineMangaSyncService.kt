@@ -42,6 +42,44 @@ class OnlineMangaSyncService(
     ): Long = syncOnlineManga(sourceId, manga, forceRefresh, addToLibrary = true)
 
     /**
+     * Adds an online manga to the library and optionally assigns [categoryIds]. When the manga has
+     * already been prepared in the local database (such as from an open detail page), flips
+     * [MangaRecord.favorite] locally without re-fetching remote details or chapters.
+     */
+    suspend fun addToLibraryWithCategories(
+        sourceId: Long,
+        manga: SManga,
+        categoryIds: List<Long>? = null,
+    ): Long = withContext(Dispatchers.IO) {
+        val cachedId = libraryRepository.transaction {
+            val existing = libraryRepository.findManga(sourceId, manga.url)
+            if (existing == null || !existing.initialized) return@transaction null
+            val now = System.currentTimeMillis()
+            if (!existing.favorite) {
+                libraryRepository.updateManga(
+                    existing.copy(
+                        favorite = true,
+                        dateAdded = existing.dateAdded.takeIf { it > 0L } ?: now,
+                        lastModifiedAt = now,
+                        favoriteModifiedAt = now,
+                    ),
+                )
+            }
+            if (categoryIds != null) {
+                libraryRepository.setMangaCategories(existing.id, categoryIds)
+            }
+            existing.id
+        }
+        if (cachedId != null) return@withContext cachedId
+
+        val mangaId = addOrUpdateOnlineManga(sourceId, manga)
+        if (categoryIds != null) {
+            libraryRepository.setMangaCategories(mangaId, categoryIds)
+        }
+        mangaId
+    }
+
+    /**
      * Persists the stable manga/chapter rows required by the reader without adding the manga to
      * the library or assigning categories. Existing library membership is preserved.
      */

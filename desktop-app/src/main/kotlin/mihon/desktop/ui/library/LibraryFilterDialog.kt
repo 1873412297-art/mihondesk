@@ -119,6 +119,14 @@ fun LibraryFilterDialog(
                             onClick = { onFilterChange(filterState.copy(bookmarked = filterState.bookmarked.next())) },
                             testTag = "filter-bookmarked",
                         )
+                        TriStateChipRow(
+                            label = strings.libraryFilterUncategorized,
+                            state = filterState.uncategorized,
+                            onClick = {
+                                onFilterChange(filterState.copy(uncategorized = filterState.uncategorized.next()))
+                            },
+                            testTag = "filter-uncategorized",
+                        )
 
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(

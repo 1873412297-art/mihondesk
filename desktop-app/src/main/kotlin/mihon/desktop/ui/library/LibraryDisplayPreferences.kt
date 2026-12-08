@@ -29,6 +29,7 @@ internal class LibraryDisplayPreferences(private val preferences: DesktopPrefere
             started = parseTriState(initialPrefs?.libraryFilterStarted),
             completed = parseTriState(initialPrefs?.libraryFilterCompleted),
             bookmarked = parseTriState(initialPrefs?.libraryFilterBookmarked),
+            uncategorized = parseTriState(initialPrefs?.libraryFilterUncategorized),
         ),
     )
 
@@ -76,6 +77,7 @@ internal class LibraryDisplayPreferences(private val preferences: DesktopPrefere
             setProperty("library.filter_started", filters.started.name)
             setProperty("library.filter_completed", filters.completed.name)
             setProperty("library.filter_bookmarked", filters.bookmarked.name)
+            setProperty("library.filter_uncategorized", filters.uncategorized.name)
         }
     }
 

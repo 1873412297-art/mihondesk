@@ -31,7 +31,7 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val settingsThemeAmoledSubtitle = "Use pure black (#000000) for background and surfaces in dark mode"
     override val settingsSplashEveryLaunchTitle = "Play startup animation on every launch"
     override val settingsSplashEveryLaunchSubtitle =
-        "Briefly shows the mihondesk mark at startup so you can tell the app started normally. " +
+        "Briefly shows the Mihondesk mark at startup so you can tell the app started normally. " +
             "Click or press any key to skip"
     override fun appThemeName(theme: DesktopAppTheme) = when (theme) {
         DesktopAppTheme.DEFAULT -> "MihonDesk Ink (Default)"
@@ -105,21 +105,21 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val gdriveErrCorrupt = "Drive sync data is damaged; Sync now rebuilds it from this device."
     override val gdriveErrUnknown = "Sync failed due to an unexpected error."
     override val settingsBackupDescription =
-        "mihondesk produces full Android-compatible ProtoBuf .tachibk backups (gzipped) containing your library, categories, reading history, tracking records, and preferences."
+        "Mihondesk produces full Android-compatible ProtoBuf .tachibk backups (gzipped) containing your library, categories, reading history, tracking records, and preferences."
     override val settingsExportBackupButton = "Export Backup (.tachibk)"
     override val settingsImportBackupButton = "Import Backup (.tachibk)"
     override val syncNever = "Never synced"
     override val runInBackgroundTitle = "Keep running in background after closing"
     override val systemTitleBarTitle = "Use system title bar"
     override val systemTitleBarSummary =
-        "Show the classic Windows title bar instead of the mihondesk title bar. Applies after restarting. High-contrast themes always use the system title bar."
+        "Show the classic Windows title bar instead of the Mihondesk title bar. Applies after restarting. High-contrast themes always use the system title bar."
     override val titleBarSystemMenu = "Window menu"
     override val runInBackgroundSummary =
         "Close button hides the window to the system tray; quit from the tray menu"
-    override val trayShow = "Show mihondesk"
+    override val trayShow = "Show Mihondesk"
     override val trayQuit = "Quit"
-    override val trayHiddenTitle = "mihondesk"
-    override val trayHiddenHint = "mihondesk is running in the background. Click the tray icon to show."
+    override val trayHiddenTitle = "Mihondesk"
+    override val trayHiddenHint = "Mihondesk is running in the background. Click the tray icon to show."
     override val settingsDiagnosticsTitle = "Database & System Diagnostics"
     override val settingsRunIntegrityCheck = "Run Integrity Check"
     override val settingsExportDiagnosticBundle = "Export Diagnostic Bundle (.zip)"
@@ -128,8 +128,8 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override fun settingsJavaInfo(info: String) = "Java Runtime: $info"
     override fun settingsLogFilesCount(count: Int) = "Log Files Count: $count"
     override fun settingsBundleExportedTo(path: String) = "Diagnostic bundle exported to: $path"
-    override val aboutTitle = "About mihondesk"
-    override val aboutSubtitle = "mihondesk desktop edition"
+    override val aboutTitle = "About Mihondesk"
+    override val aboutSubtitle = "Mihondesk desktop edition"
     override fun aboutVersion(version: String) = "Version: $version"
     override val aboutRuntime = "Runtime: Java ${System.getProperty("java.version")} / Compose Desktop"
     override val aboutDatabase = "Database: SQLite with SQLDelight (Driver: SingleConnectionSqliteDriver)"

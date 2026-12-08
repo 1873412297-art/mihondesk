@@ -39,9 +39,10 @@ data class LibraryFilterState(
     val started: TriStateFilter = TriStateFilter.Disabled,
     val completed: TriStateFilter = TriStateFilter.Disabled,
     val bookmarked: TriStateFilter = TriStateFilter.Disabled,
+    val uncategorized: TriStateFilter = TriStateFilter.Disabled,
 ) {
     val activeCount: Int
-        get() = listOf(unread, downloaded, started, completed, bookmarked)
+        get() = listOf(unread, downloaded, started, completed, bookmarked, uncategorized)
             .count { it != TriStateFilter.Disabled }
 
     val hasActiveFilters: Boolean

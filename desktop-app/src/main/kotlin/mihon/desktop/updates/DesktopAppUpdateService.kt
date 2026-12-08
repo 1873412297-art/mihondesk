@@ -69,8 +69,8 @@ class DesktopAppUpdateService(
                 val matchedAsset =
                     findBestAsset(
                         release.assets.filter {
-                            it.name.startsWith("mihondesk-${release.version}.") ||
-                                it.name.startsWith("mihondesk-${release.version}-") ||
+                            it.name.startsWith("mihondesk-${release.version}.", ignoreCase = true) ||
+                                it.name.startsWith("mihondesk-${release.version}-", ignoreCase = true) ||
                                 it.name.startsWith("MihonW-${release.version}.") ||
                                 it.name.startsWith("MihonW-${release.version}-")
                         },
@@ -308,10 +308,10 @@ class DesktopAppUpdateService(
 
         fun findBestAsset(assets: List<AppReleaseAsset>, mode: DistributionMode): AppReleaseAsset? = when (mode) {
             DistributionMode.Portable -> assets.singleOrNull {
-                Regex("(?:mihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+-windows-x64-portable\\.zip").matches(it.name)
+                Regex("(?:[Mm]ihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+-windows-x64-portable\\.zip").matches(it.name)
             }
             DistributionMode.Installed -> assets.singleOrNull {
-                Regex("(?:mihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+\\.exe").matches(it.name)
+                Regex("(?:[Mm]ihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+\\.exe").matches(it.name)
             }
         }
 
@@ -331,7 +331,7 @@ class DesktopAppUpdateService(
 
         private fun defaultFetchText(url: String): String {
             val connection = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
-            connection.setRequestProperty("User-Agent", "mihondesk/$CURRENT_VERSION")
+            connection.setRequestProperty("User-Agent", "Mihondesk/$CURRENT_VERSION")
             connection.connectTimeout = 10000
             connection.readTimeout = 10000
             try {
@@ -350,7 +350,7 @@ class DesktopAppUpdateService(
 
         private fun defaultDownloadStream(url: String): InputStream {
             val connection = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
-            connection.setRequestProperty("User-Agent", "mihondesk/$CURRENT_VERSION")
+            connection.setRequestProperty("User-Agent", "Mihondesk/$CURRENT_VERSION")
             connection.connectTimeout = 15000
             connection.readTimeout = 30000
             return try {
@@ -371,7 +371,7 @@ class DesktopAppUpdateService(
 
         private fun defaultResumeStream(url: String, offset: Long): InputStream? {
             val connection = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
-            connection.setRequestProperty("User-Agent", "mihondesk/$CURRENT_VERSION")
+            connection.setRequestProperty("User-Agent", "Mihondesk/$CURRENT_VERSION")
             connection.setRequestProperty("Range", "bytes=$offset-")
             connection.connectTimeout = 15000
             connection.readTimeout = 30000

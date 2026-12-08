@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import mihon.desktop.category.DesktopCategory
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
+import mihon.desktop.category.SYSTEM_UNCATEGORIZED_CATEGORY
 import mihon.desktop.library.model.LibraryManga
 import mihon.desktop.library.repository.LibraryRepository
 
@@ -48,9 +49,10 @@ internal class LibraryGridState(
     private val categories: Flow<List<DesktopCategory>> = repository.observeCategories()
         .map { records ->
             // The Mihon schema seeds a nameless system "Default" category (_id 0); it is not a user tab.
-            listOf(SYSTEM_ALL_CATEGORY) + records.filter { it.id > 0 && it.name.isNotBlank() }.map {
-                DesktopCategory(id = it.id, name = it.name, order = it.sortOrder, flags = it.flags)
-            }
+            listOf(SYSTEM_ALL_CATEGORY, SYSTEM_UNCATEGORIZED_CATEGORY) +
+                records.filter { it.id > 0 && it.name.isNotBlank() }.map {
+                    DesktopCategory(id = it.id, name = it.name, order = it.sortOrder, flags = it.flags)
+                }
         }
         .flowOn(ioDispatcher)
 
@@ -59,7 +61,14 @@ internal class LibraryGridState(
         selectedCategoryId,
     ) { _, catId -> catId }
         .flatMapLatest { catId ->
-            flow { emitAll(repository.observeLibrary(catId)) }
+            flow {
+                val sourceFlow = if (catId == SYSTEM_UNCATEGORIZED_CATEGORY.id) {
+                    repository.observeLibrary(null).map { items -> items.filter { it.categoryCount == 0L } }
+                } else {
+                    repository.observeLibrary(catId)
+                }
+                emitAll(sourceFlow)
+            }
                 .map<List<LibraryManga>, RepositoryState>(RepositoryState::Loaded)
                 .onStart { emit(RepositoryState.Loading) }
                 .catch { error ->

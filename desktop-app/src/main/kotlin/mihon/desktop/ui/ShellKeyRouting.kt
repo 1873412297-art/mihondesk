@@ -213,10 +213,10 @@ private fun dispatchShellShortcut(ctx: AppShellContext, action: ShellShortcutAct
             }
         }
         ShellShortcutAction.NavigateBack -> {
-            if (session.showShortcutsHelp) {
-                session.showShortcutsHelp = false
-            } else {
-                navigator.back()
+            when {
+                session.showShortcutsHelp -> session.showShortcutsHelp = false
+                session.showCommandPalette -> session.showCommandPalette = false
+                else -> navigator.back()
             }
         }
         ShellShortcutAction.ShowShortcutsHelp -> {

@@ -22,6 +22,7 @@ internal val DownloadFailureReason.title: UiText
         DownloadFailureReason.STORAGE_ACCESS -> UiText.FailureStorage
         DownloadFailureReason.MISSING_FILES -> UiText.FailureMissing
         DownloadFailureReason.REGISTRATION -> UiText.FailureRegistration
+        DownloadFailureReason.SERVER_ERROR -> UiText.FailureServerError
         DownloadFailureReason.HTTP -> UiText.FailureHttp
         DownloadFailureReason.UNKNOWN -> UiText.FailureUnknown
     }
@@ -43,6 +44,7 @@ internal val DownloadFailureReason.hint: UiText
         DownloadFailureReason.STORAGE_FULL -> UiText.HintSpace
         DownloadFailureReason.STORAGE_ACCESS -> UiText.HintStorage
         DownloadFailureReason.MISSING_FILES -> UiText.HintMissing
+        DownloadFailureReason.SERVER_ERROR -> UiText.HintServerError
         DownloadFailureReason.HTTP, DownloadFailureReason.REGISTRATION, DownloadFailureReason.UNKNOWN ->
             UiText.HintRetry
     }

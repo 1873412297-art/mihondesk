@@ -35,6 +35,24 @@ class DesktopAppUpdateServiceTest {
     }
 
     @Test
+    fun `updates resolve capitalized Mihondesk distribution assets`(): Unit = runBlocking {
+        val service = DesktopAppUpdateService(
+            currentVersion = "0.5.3",
+            fetchText = {
+                """{"tag_name":"v0.5.4","assets":[
+                    {"name":"Mihondesk-0.5.4.exe","browser_download_url":"https://example.com/app.exe"},
+                    {"name":"Mihondesk-0.5.4-windows-x64-portable.zip","browser_download_url":"https://example.com/app.zip"}
+                ]}"""
+            },
+        )
+
+        val result = service.checkForUpdates().shouldBeInstanceOf<UpdateCheckResult.UpdateAvailable>()
+        result.matchedAsset?.name shouldBe "Mihondesk-0.5.4.exe"
+        DesktopAppUpdateService.findBestAsset(result.release.assets, DistributionMode.Portable)?.name shouldBe
+            "Mihondesk-0.5.4-windows-x64-portable.zip"
+    }
+
+    @Test
     fun `current version matches the Windows distribution version`() {
         DesktopAppUpdateService.CURRENT_VERSION shouldBe System.getProperty("mihon.desktop.expectedVersion")
     }

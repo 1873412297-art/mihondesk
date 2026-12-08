@@ -13,8 +13,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mihon.desktop.category.DesktopCategory
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
+import mihon.desktop.category.initialCategorySelection
+import mihon.desktop.category.selectableUserCategories
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
+import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.track.DesktopTrackerManager
 import mihon.desktop.track.toDesktopTrackRecord
 import mihon.desktop.track.toTrackingRecord
@@ -32,10 +35,32 @@ internal fun MangaOrganizationDialogs(
     libraryState: LibraryUiState,
     categories: List<DesktopCategory>,
 ) {
+    val session = ctx.session
+    DesktopBackHandler(enabled = session.isManageCategoriesDialogOpen) {
+        session.isManageCategoriesDialogOpen = false
+        true
+    }
+    DesktopBackHandler(enabled = session.isEditMangaCategoriesDialogOpen) {
+        session.isEditMangaCategoriesDialogOpen = false
+        true
+    }
+    DesktopBackHandler(enabled = session.isAddToLibraryCategoryDialogOpen) {
+        session.isAddToLibraryCategoryDialogOpen = false
+        true
+    }
+    DesktopBackHandler(enabled = session.isTrackingDialogOpen) {
+        session.isTrackingDialogOpen = false
+        true
+    }
+    DesktopBackHandler(enabled = session.pendingMangaOrganizationAction != null) {
+        session.pendingMangaOrganizationAction = null
+        true
+    }
     ManageCategoriesHost(ctx, libraryState, categories)
     EditCategoriesHost(ctx, mangaDetailState, categories)
+    AddToLibraryCategoriesHost(ctx, mangaDetailState, categories)
     TrackingHost(ctx, mangaDetailState)
-    ctx.session.pendingMangaOrganizationAction?.let {
+    session.pendingMangaOrganizationAction?.let {
         OrganizationConfirmation(ctx, it)
     }
 }
@@ -49,11 +74,33 @@ private fun EditCategoriesHost(
     val manga = detail.manga
     val service = ctx.runtime.categoryService
     if (!ctx.session.isEditMangaCategoriesDialogOpen || manga == null || service == null) return
+    val userCategories = selectableUserCategories(categories)
     EditMangaCategoriesDialog(
-        allCategories = categories.sortedBy { it.order },
-        assignedCategoryIds = manga.categories.map { it.id }.toSet(),
+        allCategories = userCategories,
+        assignedCategoryIds = initialCategorySelection(manga.categories.map { it.id }, userCategories),
         onDismiss = { ctx.session.isEditMangaCategoriesDialogOpen = false },
         onSave = { service.setMangaCategories(manga.id, it) },
+    )
+}
+
+@Composable
+private fun AddToLibraryCategoriesHost(
+    ctx: AppShellContext,
+    detail: MangaDetailUiState,
+    categories: List<DesktopCategory>,
+) {
+    val manga = detail.manga
+    if (!ctx.session.isAddToLibraryCategoryDialogOpen || manga == null) return
+    val userCategories = selectableUserCategories(categories)
+    val strings = LocalStrings.current
+    EditMangaCategoriesDialog(
+        allCategories = userCategories,
+        assignedCategoryIds = initialCategorySelection(manga.categories.map { it.id }, userCategories),
+        confirmLabel = strings.mangaDetailAddToLibrary,
+        onDismiss = { ctx.session.isAddToLibraryCategoryDialogOpen = false },
+        onSave = { selectedIds ->
+            commitDetailFavorite(ctx, favorite = true, categoryIds = selectedIds)
+        },
     )
 }
 

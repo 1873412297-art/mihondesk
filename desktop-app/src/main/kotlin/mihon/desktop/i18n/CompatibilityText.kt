@@ -13,9 +13,9 @@ enum class CompatibilityText(val english: String, val simplified: String, val tr
     RenderOpenGl("OpenGL", "OpenGL", "OpenGL"),
     RenderSoftware("Software (compatibility)", "软件（兼容模式）", "軟體（相容模式）"),
     RenderRestart(
-        "Restart mihondesk to use the new renderer.",
-        "重启 mihondesk 后使用新的渲染器。",
-        "重新啟動 mihondesk 後使用新的繪製器。",
+        "Restart Mihondesk to use the new renderer.",
+        "重启 Mihondesk 后使用新的渲染器。",
+        "重新啟動 Mihondesk 後使用新的繪製器。",
     ),
     DohTitle("DNS over HTTPS", "DNS over HTTPS（加密 DNS）", "DNS over HTTPS（加密 DNS）"),
     DohSummary(

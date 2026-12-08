@@ -86,7 +86,7 @@ class DesktopTray(
             synchronized(this) {
                 if (trayIcon == null) return@invokeLater
                 // The icon is shared with the notification services, so only detach the menu and click action.
-                SharedTrayIcon.configure("mihondesk", popup = null, onAction = null)
+                SharedTrayIcon.configure("Mihondesk", popup = null, onAction = null)
                 trayIcon = null
             }
         }

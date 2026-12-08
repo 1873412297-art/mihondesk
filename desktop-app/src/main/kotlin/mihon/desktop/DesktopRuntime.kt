@@ -129,6 +129,8 @@ class DesktopRuntime(
     val appUpdateService: mihon.desktop.updates.DesktopAppUpdateService =
         mihon.desktop.updates.DesktopAppUpdateService(),
     val appUpdateInstaller: mihon.desktop.updates.AppUpdateInstaller? = null,
+    val browseSourceSessionStore: mihon.desktop.ui.browse.BrowseSourceSessionStore =
+        mihon.desktop.ui.browse.BrowseSourceSessionStore(directories.cache.resolve("browse-source-sessions.json")),
     private val deferredServices: () -> Unit = {},
 ) : AutoCloseable {
     private val deferredServicesStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -191,6 +193,11 @@ class DesktopRuntime(
             }
             try {
                 closeReaderServices()
+            } catch (error: Throwable) {
+                failure = failure.append(error)
+            }
+            try {
+                browseSourceSessionStore.close()
             } catch (error: Throwable) {
                 failure = failure.append(error)
             }

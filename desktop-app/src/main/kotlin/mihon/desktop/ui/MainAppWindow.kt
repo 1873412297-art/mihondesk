@@ -52,7 +52,7 @@ class MainWindowHost internal constructor(
     val customTitleBar: WindowDecorations.CustomTitleBar?,
     val customTitleBarEnabled: Boolean,
 ) {
-    var title by mutableStateOf("mihondesk")
+    var title by mutableStateOf("Mihondesk")
     var icon by mutableStateOf<Painter?>(null)
     var onCloseRequest: () -> Unit = {}
     var onPreviewKeyEvent: (KeyEvent) -> Boolean = { false }
@@ -108,12 +108,15 @@ fun ApplicationScope.MainAppWindow(
     Window(
         onCloseRequest = { host?.onCloseRequest?.invoke() ?: onCloseDuringStartup() },
         state = windowState,
-        title = activeHost?.title ?: "mihondesk",
+        title = activeHost?.title ?: "Mihondesk",
         icon = activeHost?.icon ?: bootIcon,
         onPreviewKeyEvent = { event -> host?.onPreviewKeyEvent?.invoke(event) ?: false },
         onKeyEvent = { event -> host?.onKeyEvent?.invoke(event) ?: false },
     ) {
-        SideEffect { window.minimumSize = java.awt.Dimension(960, 640) }
+        LaunchedEffect(window) {
+            val minSize = java.awt.Dimension(960, 640)
+            if (window.minimumSize != minSize) window.minimumSize = minSize
+        }
         val dark = resolveDarkTheme(preferences.themeMode)
         val customTitleBar = remember(window) {
             if (customTitleBarEnabled) JbrTitleBar.install(window, dark) else null
@@ -162,7 +165,7 @@ fun ApplicationScope.MainAppWindow(
                             MihonTitleBar(
                                 frame = window,
                                 titleBar = customTitleBar,
-                                title = "mihondesk",
+                                title = "Mihondesk",
                                 icon = bootIcon,
                                 iconDescription = strings.titleBarSystemMenu,
                             )

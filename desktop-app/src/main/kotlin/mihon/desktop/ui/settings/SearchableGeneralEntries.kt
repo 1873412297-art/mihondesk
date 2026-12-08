@@ -34,7 +34,7 @@ private fun searchableGeneralEntriesPart1(strings: DesktopStrings): List<Searcha
         id = "general-app-info",
         section = SettingsSection.General,
         title = strings.settingsAppInfoTitle,
-        subtitle = "mihondesk, version, platform",
+        subtitle = "Mihondesk, version, platform",
         keywords = listOf("version", "platform", "about", "info", "build", "版本", "平台", "关于", "應用資訊"),
     ),
     SearchableSettingEntry(

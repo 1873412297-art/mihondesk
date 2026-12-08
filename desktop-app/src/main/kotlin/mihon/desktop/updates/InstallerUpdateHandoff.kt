@@ -20,7 +20,7 @@ class InstallerUpdateHandoff(
     private val caller: ProcessHandle = ProcessHandle.current(),
     private val windowsDirectory: Path? = System.getenv("WINDIR")?.let(Path::of),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    launcherName: String = "mihondesk.exe",
+    launcherName: String = "Mihondesk.exe",
     private val startHelper: (List<String>) -> Unit = { command ->
         ProcessBuilder(command)
             .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))

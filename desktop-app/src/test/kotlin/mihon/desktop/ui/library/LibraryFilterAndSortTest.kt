@@ -239,6 +239,9 @@ class LibraryFilterAndSortTest {
         onNodeWithTag("filter-unread").assertExists()
         onNodeWithTag("filter-unread").performClick()
         currentFilters.unread shouldBe TriStateFilter.Include
+        onNodeWithTag("filter-uncategorized").assertExists()
+        onNodeWithTag("filter-uncategorized").performClick()
+        currentFilters.uncategorized shouldBe TriStateFilter.Include
 
         // Switch to Sort tab
         onNodeWithTag("filter-tab-sort").performClick()
@@ -254,6 +257,34 @@ class LibraryFilterAndSortTest {
         dismissed shouldBe true
     }
 
+    @Test
+    fun `uncategorized tri-state filter includes only uncategorized or categorized manga`(): Unit = runBlocking {
+        val rows = MutableStateFlow(
+            listOf(
+                manga(1, "Loose Manga", unread = 2, chapters = 5, categoryCount = 0),
+                manga(2, "Organized Manga", unread = 2, chapters = 5, categoryCount = 2),
+                manga(3, "Another Loose", unread = 0, chapters = 3, categoryCount = 0),
+            ),
+        )
+        val presenter = LibraryPresenter(FilterTestFakeRepository { rows }, scope)
+        presenter.awaitState { !it.loading && it.items.size == 3 }
+
+        presenter.setFilterState(LibraryFilterState(uncategorized = TriStateFilter.Include))
+        val uncategorizedOnly = presenter.awaitState { it.filterState.uncategorized == TriStateFilter.Include }
+        uncategorizedOnly.items.map { it.title }.shouldContainExactly("Loose Manga", "Another Loose")
+        uncategorizedOnly.filterState.activeCount shouldBe 1
+
+        presenter.setFilterState(LibraryFilterState(uncategorized = TriStateFilter.Exclude))
+        val categorizedOnly = presenter.awaitState { it.filterState.uncategorized == TriStateFilter.Exclude }
+        categorizedOnly.items.map { it.title }.shouldContainExactly("Organized Manga")
+
+        presenter.setFilterState(categorizedOnly.filterState.reset())
+        val resetState = presenter.awaitState { !it.filterState.hasActiveFilters }
+        resetState.items.size shouldBe 3
+
+        presenter.close()
+    }
+
     private suspend fun LibraryPresenter.awaitState(predicate: (LibraryUiState) -> Boolean): LibraryUiState =
         withTimeout(5_000) { state.first(predicate) }
 
@@ -262,6 +293,7 @@ class LibraryFilterAndSortTest {
         title: String,
         unread: Int,
         chapters: Int,
+        categoryCount: Long = 0,
     ) = LibraryManga(
         id = id,
         sourceId = 100 + id,
@@ -271,6 +303,7 @@ class LibraryFilterAndSortTest {
         chapterCount = chapters.toLong(),
         unreadCount = unread.toLong(),
         author = null,
+        categoryCount = categoryCount,
     )
 }
 

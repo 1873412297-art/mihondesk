@@ -129,8 +129,13 @@ internal suspend fun DesktopSourceManager.setSourcePreferenceInternal(sourceId: 
         throw IllegalArgumentException("Source preference '$key' is read-only")
     }
 
-    registerSourcePreferenceValueDomains(sourceId, listOf(value))
-    if (sourceId in remotePreferenceSupport && processManager != null) {
+    val domainCandidates = buildList {
+        add(value)
+        definition.options.firstOrNull { it.value == value }?.label?.takeIf { it.isNotBlank() }?.let(::add)
+    }
+    registerSourcePreferenceValueDomains(sourceId, domainCandidates)
+    val isRemote = sourceId in remotePreferenceSupport && processManager != null
+    if (isRemote) {
         val remoteValue = definition.type.toSourcePreferenceValueDto(value)
         withLoadedExtensionSource(sourceId) { proc ->
             proc.setSourcePreference(sourceId, key, remoteValue)
@@ -143,6 +148,27 @@ internal suspend fun DesktopSourceManager.setSourcePreferenceInternal(sourceId: 
     }
 
     writeProperty(sourcePreferenceKey(sourceId, key), value)
+    if (isRemote && isMirrorLikePreferenceChange(definition, value)) {
+        reloadExtensionPackageForSource(sourceId)
+    }
+    incrementSourcePreferenceRevision(sourceId)
+}
+
+internal suspend fun DesktopSourceManager.reloadExtensionPackageForSource(sourceId: Long) {
+    val pkg = ownerPackageForSource(sourceId) ?: return
+    if (processManager == null || preferenceStore == null) return
+    try {
+        unloadExtension(pkg)
+        ensureSourceLoaded(sourceId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        DesktopLogger.warn(
+            "SourceManager",
+            "Failed to reload extension '$pkg' after mirror preference change for source $sourceId",
+            error,
+        )
+    }
 }
 
 internal suspend fun DesktopSourceManager.loadRemoteSourcePreferences(sourceId: Long): SourcePreferencesSnapshot? {

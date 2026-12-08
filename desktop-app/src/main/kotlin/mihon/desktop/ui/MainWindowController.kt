@@ -16,6 +16,7 @@ import mihon.desktop.reader.window.ReaderWindowController
 import mihon.desktop.reader.window.ReaderWindowEscape
 import mihon.desktop.window.DisplayLayout
 import mihon.desktop.window.WindowPlacement
+import mihon.desktop.window.WindowPlacementTracker
 import java.awt.EventQueue
 import java.awt.Frame
 import androidx.compose.ui.window.WindowPlacement as ComposeWindowPlacement
@@ -27,26 +28,72 @@ internal class MainWindowController(
     val screen: DisplayLayout,
     savedPlacement: WindowPlacement,
     private val preferenceStore: DesktopPreferenceStore,
+    private val layoutProvider: () -> DisplayLayout = DisplayLayout::current,
 ) {
+    private val placementTracker = WindowPlacementTracker(savedPlacement, screen)
+
     var composeWindow: ComposeWindow? by mutableStateOf(null)
     var readerWindowMode by mutableStateOf(ReaderWindowMode.NORMAL)
         private set
-    var readerWindowController = ReaderWindowController(savedPlacement)
+    var readerWindowController = ReaderWindowController(placementTracker.currentPlacement)
         private set
 
-    fun resetReaderWindow(savedPlacement: WindowPlacement) {
-        readerWindowController = ReaderWindowController(savedPlacement)
-    }
-
-    fun currentWindowPlacement(): WindowPlacement = composeWindow?.let { window ->
-        WindowPlacement(
+    fun recordLiveBounds(): WindowPlacement? {
+        val window = composeWindow ?: return null
+        val extendedState = window.extendedState
+        val isIconified = (extendedState and Frame.ICONIFIED) != 0 || windowState.isMinimized
+        val isMaximized = (extendedState and Frame.MAXIMIZED_BOTH) != 0 ||
+            windowState.placement == ComposeWindowPlacement.Maximized
+        val inTransientMode = readerWindowMode != ReaderWindowMode.NORMAL ||
+            windowState.placement == ComposeWindowPlacement.Fullscreen
+        val live = WindowPlacement(
             x = window.x,
             y = window.y,
             width = window.width,
             height = window.height,
-            maximized = window.extendedState and Frame.MAXIMIZED_BOTH != 0,
+            maximized = isMaximized,
         )
-    } ?: readerWindowController.normalBounds
+        val changed = placementTracker.record(
+            bounds = live,
+            isVisible = window.isVisible,
+            isIconified = isIconified,
+            inTransientMode = inTransientMode,
+            layout = layoutProvider(),
+        )
+        if (!inTransientMode) {
+            readerWindowController.syncNormalBounds(placementTracker.currentPlacement)
+        }
+        return changed
+    }
+
+    /** Records an external/synthetic bounds update (useful for tests without a native AWT frame). */
+    internal fun recordBounds(
+        bounds: WindowPlacement,
+        isVisible: Boolean = true,
+        isIconified: Boolean = false,
+    ): WindowPlacement? {
+        val inTransientMode = readerWindowMode != ReaderWindowMode.NORMAL ||
+            windowState.placement == ComposeWindowPlacement.Fullscreen
+        val changed = placementTracker.record(
+            bounds = bounds,
+            isVisible = isVisible,
+            isIconified = isIconified,
+            inTransientMode = inTransientMode,
+            layout = layoutProvider(),
+        )
+        if (!inTransientMode) {
+            readerWindowController.syncNormalBounds(placementTracker.currentPlacement)
+        }
+        return changed
+    }
+
+    fun trackedWindowPlacement(): WindowPlacement =
+        layoutProvider().sanitize(placementTracker.currentPlacement)
+
+    fun currentWindowPlacement(): WindowPlacement {
+        recordLiveBounds()
+        return placementTracker.currentPlacement
+    }
 
     fun applyReaderWindowMode(mode: ReaderWindowMode) {
         readerWindowMode = mode
@@ -54,10 +101,17 @@ internal class MainWindowController(
             ReaderWindowMode.FULLSCREEN -> windowState.placement = ComposeWindowPlacement.Fullscreen
             ReaderWindowMode.BORDERLESS -> windowState.placement = ComposeWindowPlacement.Floating
             ReaderWindowMode.NORMAL -> {
-                val bounds = screen.sanitize(readerWindowController.normalBounds)
-                windowState.placement = ComposeWindowPlacement.Floating
-                windowState.position = WindowPosition(bounds.x.dp, bounds.y.dp)
-                windowState.size = DpSize(bounds.width.dp, bounds.height.dp)
+                val restore = layoutProvider().sanitize(readerWindowController.restorePlacement)
+                val normal = restore.normalBounds()
+                if (restore.maximized) {
+                    windowState.position = WindowPosition(normal.x.dp, normal.y.dp)
+                    windowState.size = DpSize(normal.width.dp, normal.height.dp)
+                    windowState.placement = ComposeWindowPlacement.Maximized
+                } else {
+                    windowState.placement = ComposeWindowPlacement.Floating
+                    windowState.position = WindowPosition(normal.x.dp, normal.y.dp)
+                    windowState.size = DpSize(normal.width.dp, normal.height.dp)
+                }
             }
         }
         val settingsStore = DesktopReaderSettingsStore(preferenceStore)
@@ -65,7 +119,9 @@ internal class MainWindowController(
     }
 
     fun transitionReaderWindow(mode: ReaderWindowMode) {
-        readerWindowController.transition(mode, currentWindowPlacement())
+        if (readerWindowController.mode == mode && readerWindowMode == mode) return
+        val current = currentWindowPlacement()
+        readerWindowController.transition(mode, current)
         applyReaderWindowMode(mode)
     }
 

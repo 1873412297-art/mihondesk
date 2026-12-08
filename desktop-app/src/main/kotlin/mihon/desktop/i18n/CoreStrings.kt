@@ -43,6 +43,7 @@ interface CoreStrings {
     val libraryFilterStarted: String
     val libraryFilterCompleted: String
     val libraryFilterBookmarked: String
+    val libraryFilterUncategorized: String
     val librarySortDefault: String
     val librarySortAlphabetical: String
     val librarySortLastRead: String

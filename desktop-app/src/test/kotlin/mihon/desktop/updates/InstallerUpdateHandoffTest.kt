@@ -71,7 +71,7 @@ class InstallerUpdateHandoffTest {
         // Single quotes in a path are doubled inside a PowerShell literal, never left to expand.
         script shouldContain "Start-Process -FilePath '${installer.toString().replace("'", "''")}' -PassThru -Wait"
         script shouldContain "if (\$setup.ExitCode -in 0, 3010) { Start-Process -FilePath '"
-        script shouldContain root.resolve("app").resolve("mihondesk.exe").toString()
+        script shouldContain root.resolve("app").resolve("Mihondesk.exe").toString()
     }
 
     @Test

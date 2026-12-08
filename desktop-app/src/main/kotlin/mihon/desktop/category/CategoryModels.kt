@@ -12,3 +12,9 @@ val SYSTEM_ALL_CATEGORY = DesktopCategory(
     name = "All",
     order = -1L,
 )
+
+val SYSTEM_UNCATEGORIZED_CATEGORY = DesktopCategory(
+    id = -2L,
+    name = "Uncategorized",
+    order = -2L,
+)

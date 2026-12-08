@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
+import mihon.desktop.category.SYSTEM_UNCATEGORIZED_CATEGORY
 import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
@@ -204,7 +205,11 @@ internal fun LibraryPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     items(state.categories, key = { it.id }) { cat ->
-                        val label = if (cat.id == SYSTEM_ALL_CATEGORY.id) strings.libraryAllCategory else cat.name
+                        val label = when (cat.id) {
+                            SYSTEM_ALL_CATEGORY.id -> strings.libraryAllCategory
+                            SYSTEM_UNCATEGORIZED_CATEGORY.id -> strings.libraryFilterUncategorized
+                            else -> cat.name
+                        }
                         val isSelected = cat.id == state.selectedCategoryId
                         val totalCount = if (isSelected) state.items.size else null
                         val unreadCount = if (isSelected) state.items.sumOf { it.unreadCount }.toInt() else 0

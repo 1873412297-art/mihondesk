@@ -288,8 +288,11 @@ class LibraryPresenter(
 
     fun resetSelectedMangaInfo() = detailActions.resetSelectedMangaInfo()
 
-    fun setDetailFavorite(favorite: Boolean, onResult: (Boolean) -> Unit = {}) =
-        detailActions.setDetailFavorite(favorite, onResult)
+    fun setDetailFavorite(
+        favorite: Boolean,
+        categoryIds: List<Long>? = null,
+        onResult: (Boolean) -> Unit = {},
+    ) = detailActions.setDetailFavorite(favorite, categoryIds, onResult)
 
     fun setQuery(value: String) = commands.setQuery(value)
 

@@ -18,7 +18,7 @@ internal fun sourceNetworkFailureText(failure: NetworkFailure): String {
         NetworkFailureKind.WEB_VERIFICATION -> strings.text(UiText.NetworkFailureWebVerification)
         NetworkFailureKind.AUTHENTICATION_REQUIRED -> strings.text(UiText.NetworkFailureAuthRequired)
         NetworkFailureKind.RATE_LIMITED -> strings.text(UiText.NetworkFailureRateLimited)
-        else -> failure.kind.downloadFailureReason().let {
+        else -> failure.downloadFailureReason().let {
             "${strings.text(it.title)}\n${strings.text(it.hint)}"
         }
     }

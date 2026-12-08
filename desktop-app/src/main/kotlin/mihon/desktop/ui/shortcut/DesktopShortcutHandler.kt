@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package mihon.desktop.ui.shortcut
 
+import androidx.compose.ui.awt.awtEventOrNull
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -29,10 +32,13 @@ enum class ShellShortcutAction {
 }
 
 object DesktopShortcutMatcher {
+    private const val VK_BROWSER_BACK = 0xA6
+    private val HARDWARE_BACK_KEYS = setOf(Key.Back, Key.NavigatePrevious)
+
     /**
      * Resolves a shell shortcut through the (possibly user-customised) [bindings]. Plain keys without
      * Ctrl/Alt (Backspace, Esc, ?) are ignored while a text field has focus so typing stays typing;
-     * function keys such as F5 still work there.
+     * function keys such as F5 and hardware browser-back keys still work there.
      */
     fun matchAction(
         key: Key,
@@ -45,6 +51,8 @@ object DesktopShortcutMatcher {
         bindings: KeyBindingMap<ShellShortcutAction> = DesktopKeyBindings.defaultGlobal,
     ): ShellShortcutAction? {
         if (type != KeyEventType.KeyDown) return null
+        val noModifiers = !isCtrlPressed && !isAltPressed && !isShiftPressed && !isMetaPressed
+        if (noModifiers && key in HARDWARE_BACK_KEYS) return ShellShortcutAction.NavigateBack
         val chord = KeyChord(
             key = key,
             ctrl = isCtrlPressed || isMetaPressed,
@@ -61,6 +69,8 @@ object DesktopShortcutMatcher {
         bindings: KeyBindingMap<ShellShortcutAction> = DesktopKeyBindings.defaultGlobal,
     ): ShellShortcutAction? {
         if (event.type != KeyEventType.KeyDown) return null
+        val noModifiers = !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.isMetaPressed
+        if (noModifiers && isHardwareBackEvent(event)) return ShellShortcutAction.NavigateBack
         return matchAction(
             key = event.key,
             type = event.type,
@@ -73,12 +83,19 @@ object DesktopShortcutMatcher {
         )
     }
 
-    /** Keys a focused element may legitimately consume (typing, deleting, Esc): no Ctrl/Alt, not an F-key. */
+    /** Keys a focused element may legitimately consume (typing, deleting, Esc): no Ctrl/Alt, not an F-key or browser back. */
     fun isPlainKey(event: KeyEvent): Boolean =
-        isPlainKey(event.key, event.isCtrlPressed || event.isMetaPressed, event.isAltPressed)
+        !isHardwareBackEvent(event) &&
+            isPlainKey(event.key, event.isCtrlPressed || event.isMetaPressed, event.isAltPressed)
 
     fun isPlainKey(key: Key, ctrl: Boolean, alt: Boolean): Boolean =
-        !ctrl && !alt && key !in BindableKeys.functionKeys
+        !ctrl && !alt && key !in BindableKeys.functionKeys && key !in HARDWARE_BACK_KEYS
+
+    private fun isHardwareBackEvent(event: KeyEvent): Boolean {
+        if (event.key in HARDWARE_BACK_KEYS) return true
+        val awtKey = event.awtEventOrNull ?: return false
+        return awtKey.keyCode == VK_BROWSER_BACK || awtKey.extendedKeyCode == VK_BROWSER_BACK
+    }
 
     /**
      * Window preview pass: only modifier/function-key chords, which must work everywhere. Plain keys are

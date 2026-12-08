@@ -52,7 +52,7 @@ fun DesktopLockScreen(
     onUnlock: (String) -> Boolean,
     onForgotPinConfirmed: () -> Unit,
     modifier: Modifier = Modifier,
-    appName: String = "mihondesk",
+    appName: String = "Mihondesk",
 ) {
     val strings = LocalStrings.current
     var pin by remember { mutableStateOf("") }

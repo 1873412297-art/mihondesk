@@ -38,7 +38,7 @@ class PortableUpdateHandoffIntegrationTest {
         Files.writeString(target.resolve("old-program-sentinel"), "old program")
         val profile = Files.createDirectories(target.resolve("data"))
         Files.writeString(profile.resolve("profile-sentinel"), "preserved private profile")
-        val exe = target.resolve("mihondesk.exe")
+        val exe = target.resolve("Mihondesk.exe")
         val caller = ProcessBuilder(
             exe.toString(),
         ).redirectErrorStream(true).redirectOutput(root.resolve("caller.log").toFile()).start()
@@ -145,7 +145,7 @@ class PortableUpdateHandoffIntegrationTest {
         val stage = Files.list(root).use { paths ->
             paths.filter { it.fileName.toString().startsWith(".mihon-stage-") }.toList().single()
         }
-        val candidateApp = stage.resolve("mihondesk/app")
+        val candidateApp = stage.resolve("Mihondesk/app")
         val jar = Files.list(candidateApp).use { paths ->
             paths.filter {
                 it.fileName.toString().startsWith("desktop-app-") &&
@@ -184,7 +184,7 @@ class PortableUpdateHandoffIntegrationTest {
             if (owner.value.toLong() == pid) {
                 val title = CharArray(256)
                 val length = User32.INSTANCE.GetWindowText(window, title, title.size)
-                if (String(title, 0, length) == "mihondesk") result = window
+                if (String(title, 0, length) == "Mihondesk") result = window
             }
             true
         }, null)

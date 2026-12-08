@@ -137,13 +137,13 @@ import java.awt.Toolkit
 import java.io.File
 import androidx.compose.ui.window.WindowPlacement as ComposeWindowPlacement
 
-/** "mihondesk — <manga> — <chapter>" style title of the main window for [destination]. */
+/** "Mihondesk — <manga> — <chapter>" style title of the main window for [destination]. */
 internal fun mainWindowTitle(
     destination: DesktopRoute,
     mangaDetailState: mihon.desktop.ui.library.MangaDetailUiState,
     strings: mihon.desktop.i18n.DesktopStrings,
 ): String {
-    val prefix = "mihondesk"
+    val prefix = "Mihondesk"
     return when (destination) {
         is DesktopDestination.Reader -> {
             val matchedChapter = mangaDetailState.allChapters

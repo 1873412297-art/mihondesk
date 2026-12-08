@@ -19,7 +19,7 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
     UiText.ShortcutCommandPalette to "Command palette",
     UiText.NotificationLibraryOne to "{0}: {1} new chapters · {2}",
     UiText.NotificationLibraryHidden to "{0} new chapters in your library",
-    UiText.TrayNewChapters to "mihondesk — {0} new chapters",
+    UiText.TrayNewChapters to "Mihondesk — {0} new chapters",
     UiText.HomeToday to "Today's updates",
     UiText.HomeHide to "Hide",
     UiText.HomeShow to "Today & continue reading",
@@ -101,7 +101,7 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
     UiText.AppUpdateReady to "Update package verified and ready",
     UiText.AppUpdateFolder to "Open folder",
     UiText.AppUpdateManual to
-        "Close mihondesk before installing. For portable packages, follow the recovery-enabled updater instructions in the release documentation.",
+        "Close Mihondesk before installing. For portable packages, follow the recovery-enabled updater instructions in the release documentation.",
     UiText.AppUpdateOpenFailed to "Could not open this location. Check your default browser or file manager.",
     UiText.PortableUpdatePendingTitle to "Update in progress",
     UiText.PortableUpdatePending to
@@ -109,10 +109,10 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
         "following the portable recovery instructions. Keep the update journal and rollback directories.\n\nApplication folder:\n{0}",
     UiText.UpgradeFailedTitle to "Unable to upgrade library",
     UiText.UpgradeSnapshotFailed to "The recovery snapshot could not be saved. The database upgrade has not started. " +
-        "Check free disk space and write access to this folder, then reopen mihondesk:\n\n{0}",
+        "Check free disk space and write access to this folder, then reopen Mihondesk:\n\n{0}",
     UiText.UpgradeMigrationFailed to
         "The database upgrade did not complete. Keep the existing data folder and recovery snapshot. " +
-        "Close mihondesk before restoring data; do not delete the database to bypass this error.",
+        "Close Mihondesk before restoring data; do not delete the database to bypass this error.",
     UiText.UpgradeRecoveryLocation to "Recovery snapshot:\n{0}",
     UiText.RestoreReading to "Reading backup…",
     UiText.RestoreValidating to "Checking backup…",
@@ -180,6 +180,7 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
     UiText.FailureStorage to "Cannot write to the download folder",
     UiText.FailureMissing to "Downloaded files are missing or damaged",
     UiText.FailureRegistration to "Cannot register offline chapter",
+    UiText.FailureServerError to "Source server error",
     UiText.FailureHttp to "Website request failed",
     UiText.FailureUnknown to "Request could not be completed",
     UiText.HintNetwork to "Retry later. If it persists, check your network and proxy settings.",
@@ -196,6 +197,8 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
     UiText.HintSpace to "Free up space on the download drive, then retry.",
     UiText.HintStorage to "Check folder permissions and whether the drive is connected, then retry.",
     UiText.HintMissing to "Reconnect the original drive if needed. Retry to restore missing pages.",
+    UiText.HintServerError to
+        "The source website returned a server error. Retry later, or switch mirrors in extension settings if available.",
     UiText.HintRetry to "Retry once. If it still fails, copy the error details when reporting the issue.",
     UiText.SourceOrderNumber to "Source #{0}",
     UiText.MoreReaderActions to "More reader actions",

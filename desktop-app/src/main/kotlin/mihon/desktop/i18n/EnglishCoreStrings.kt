@@ -4,7 +4,7 @@ import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.ui.browse.ExtensionInstallFailure
 
 internal object EnglishCoreStrings : CoreStrings {
-    override val appName = "mihondesk"
+    override val appName = "Mihondesk"
     override fun destinationLabel(destination: DesktopDestination): String = destination.label
     override fun destinationShortLabel(destination: DesktopDestination): String = destination.shortLabel
     override val libraryTitle = "Library"
@@ -39,6 +39,7 @@ internal object EnglishCoreStrings : CoreStrings {
     override val libraryFilterStarted = "Started"
     override val libraryFilterCompleted = "Completed"
     override val libraryFilterBookmarked = "Bookmarked"
+    override val libraryFilterUncategorized = "Uncategorized"
     override val librarySortDefault = "Default"
     override val librarySortAlphabetical = "Alphabetical"
     override val librarySortLastRead = "Last Read"

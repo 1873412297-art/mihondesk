@@ -14,9 +14,20 @@ class ReaderWindowController(
         private set
     var normalBounds: WindowPlacement = initialNormalBounds.normalBounds()
         private set
+    var restorePlacement: WindowPlacement = initialNormalBounds
+        private set
+
+    @Synchronized
+    fun syncNormalBounds(bounds: WindowPlacement) {
+        if (mode == ReaderWindowMode.NORMAL) {
+            restorePlacement = bounds
+            normalBounds = bounds.normalBounds()
+        }
+    }
 
     @Synchronized
     fun restore(mode: ReaderWindowMode, normalBounds: WindowPlacement) {
+        this.restorePlacement = normalBounds
         this.normalBounds = normalBounds.normalBounds()
         this.mode = mode
     }
@@ -26,6 +37,7 @@ class ReaderWindowController(
         if (mode == ReaderWindowMode.NORMAL &&
             target != ReaderWindowMode.NORMAL
         ) {
+            restorePlacement = currentBounds
             normalBounds = currentBounds.normalBounds()
         }
         mode = target

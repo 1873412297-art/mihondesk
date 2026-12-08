@@ -65,13 +65,13 @@ fun ApplicationScope.MihonDesktopApp(
                 // macOS expects a system menu bar even when the window uses the native title bar.
                 if (DesktopPlatform.isMac) {
                     MenuBar {
-                        Menu("mihondesk") {
-                            Item("About mihondesk") { app.navigator.navigate(DesktopDestination.About) }
+                        Menu("Mihondesk") {
+                            Item("About Mihondesk") { app.navigator.navigate(DesktopDestination.About) }
                             Item("Settings…", shortcut = KeyShortcut(Key.Comma, meta = true)) {
                                 app.navigator.navigate(DesktopDestination.Settings)
                             }
                             Separator()
-                            Item("Quit mihondesk", shortcut = KeyShortcut(Key.Q, meta = true)) {
+                            Item("Quit Mihondesk", shortcut = KeyShortcut(Key.Q, meta = true)) {
                                 window.close(true)
                             }
                         }

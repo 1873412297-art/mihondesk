@@ -118,7 +118,7 @@ class ReaderRouteNavigationTest {
             mangaDetailState = MangaDetailUiState(),
             strings = strings,
         )
-        unloadedTitle shouldBe "mihondesk"
+        unloadedTitle shouldBe "Mihondesk"
 
         val mismatchedTitle = mainWindowTitle(
             destination = DesktopDestination.Reader(9494L),
@@ -128,7 +128,7 @@ class ReaderRouteNavigationTest {
             ),
             strings = strings,
         )
-        mismatchedTitle shouldBe "mihondesk"
+        mismatchedTitle shouldBe "Mihondesk"
 
         val loadedTitle = mainWindowTitle(
             destination = DesktopDestination.Reader(9494L),
@@ -139,6 +139,6 @@ class ReaderRouteNavigationTest {
             ),
             strings = strings,
         )
-        loadedTitle shouldBe "mihondesk — 测试漫画 — 第 2 话 标题"
+        loadedTitle shouldBe "Mihondesk — 测试漫画 — 第 2 话 标题"
     }
 }

@@ -38,6 +38,7 @@ data class DesktopPreferences(
     val libraryFilterStarted: String = "Disabled",
     val libraryFilterCompleted: String = "Disabled",
     val libraryFilterBookmarked: String = "Disabled",
+    val libraryFilterUncategorized: String = "Disabled",
     val downloadStoragePath: String = "",
     val downloadParallelCount: Int = 3,
     val downloadPageParallelCount: Int = 5,

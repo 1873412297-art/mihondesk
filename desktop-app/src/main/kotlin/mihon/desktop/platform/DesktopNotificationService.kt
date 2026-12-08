@@ -45,7 +45,7 @@ class DesktopNotificationService(
     ) {
         if (!enabledProvider()) return
 
-        val visibleMessage = if (hideContentProvider()) "Open mihondesk to view details" else message
+        val visibleMessage = if (hideContentProvider()) "Open Mihondesk to view details" else message
         val event = DesktopNotificationEvent(title = title, message = visibleMessage, type = type)
         _notifications.value = event
 

@@ -41,6 +41,7 @@ import mihon.desktop.ui.common.LocalSearchFocusRequester
 import mihon.desktop.ui.common.LocalSnackbarHostState
 import mihon.desktop.ui.common.LocalTextInputTracker
 import mihon.desktop.ui.common.TextInputTracker
+import mihon.desktop.ui.shortcut.ShortcutCaptureState
 import mihon.desktop.ui.splash.StartupHandoff
 import mihon.desktop.updates.AppUpdatePresenter
 
@@ -57,10 +58,27 @@ internal fun FrameWindowScope.AppWindowContent(
     host: MainWindowHost?,
 ) {
     val state = app.state
-    SideEffect {
-        windowController.composeWindow = window
-        window.minimumSize = java.awt.Dimension(960, 640)
+    SideEffect { windowController.composeWindow = window }
+    LaunchedEffect(window) {
+        val minSize = java.awt.Dimension(960, 640)
+        if (window.minimumSize != minSize) window.minimumSize = minSize
     }
+    ObserveWindowPlacementPersistence(window, windowController, app, runtime)
+    val mouseBackGuard = remember(window) { MouseBackDispatchGuard() }
+    InstallWindowMouseBackNavigation(
+        window = window,
+        guard = mouseBackGuard,
+        enabled = {
+            !app.lock.isLocked.value &&
+                !ShortcutCaptureState.active &&
+                (
+                    app.navigator.current !is DesktopDestination.Reader ||
+                        app.state.showShortcutsHelp ||
+                        app.state.showCommandPalette
+                    )
+        },
+        onBack = { navigateShellBack(ctx, app.searchFocus) },
+    )
     val dark = resolveDarkTheme(state.preferences.themeMode)
     val customTitleBar = host?.customTitleBar ?: remember(window) {
         if (mihon.desktop.platform.DesktopTitleBarPolicy.useCustomTitleBar(
@@ -97,7 +115,9 @@ internal fun FrameWindowScope.AppWindowContent(
             }
         },
     ) {
-        AppProviders(app, runtime) { AppLockedContent(app, ctx, live, runtime, windowController, appUpdatePresenter) }
+        AppProviders(app, runtime, mouseBackGuard) {
+            AppLockedContent(app, ctx, live, runtime, windowController, appUpdatePresenter)
+        }
     }
 }
 
@@ -129,7 +149,12 @@ private fun FrameWindowScope.AppTitleBar(
 }
 
 @Composable
-private fun AppProviders(app: AppSession, runtime: DesktopRuntime, content: @Composable () -> Unit) {
+private fun AppProviders(
+    app: AppSession,
+    runtime: DesktopRuntime,
+    mouseBackGuard: MouseBackDispatchGuard,
+    content: @Composable () -> Unit,
+) {
     val tracker = remember { TextInputTracker { app.textInputFocused.set(it) } }
     ProvideDesktopStrings(app.state.preferences.language) {
         CompositionLocalProvider(
@@ -139,6 +164,7 @@ private fun AppProviders(app: AppSession, runtime: DesktopRuntime, content: @Com
             LocalSnackbarHostState provides app.snackbar,
             LocalSearchFocusRequester provides app.searchFocus,
             LocalTextInputTracker provides tracker,
+            LocalMouseBackGuard provides mouseBackGuard,
             content = content,
         )
     }
@@ -162,7 +188,10 @@ private fun AppLockedContent(
                     app.lock.recordActivity()
                 }
             }
-        }.navigateBackOnMouseBack(enabled = { !app.lock.isLocked.value }) { navigateShellBack(ctx, app.searchFocus) }
+        }.navigateBackOnMouseBack(
+            enabled = { !app.lock.isLocked.value && !ShortcutCaptureState.active },
+            allowConsumed = { app.navigator.current !is DesktopDestination.Reader },
+        ) { navigateShellBack(ctx, app.searchFocus) }
             .dragAndDropTarget(
                 shouldStartDragAndDrop = { event ->
                     app.navigator.current == DesktopDestination.Library && event.dragData() is DragData.FilesList
@@ -208,6 +237,7 @@ private fun AppDestinationRoute(
             app.state.isManageCategoriesDialogOpen = false
             app.state.isEditMangaCategoriesDialogOpen = false
         }
+        app.state.isAddToLibraryCategoryDialogOpen = false
     }
     OnlineMangaCacheRetention(destination, live.mangaDetailState, runtime)
     val backupState by app.backup.state.collectAsState()

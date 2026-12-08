@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
+import mihon.desktop.category.selectableUserCategories
+import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.ui.closeOnMouseBack
 import mihon.desktop.ui.common.LocalSpacing
 import kotlin.math.roundToInt
@@ -148,6 +150,15 @@ fun LibraryScreen(
         onCoverLoadFailed = onCoverLoadFailed,
     )
     val scrollStates = remember { LibraryScrollStates() }
+    RegisterLibraryBackHandlers(
+        state = state,
+        standaloneDetails = standaloneDetails,
+        onBackFromDetail = onBackFromDetail,
+        onDeselectAll = onDeselectAll,
+        onBatchCloseCategoryDialog = onBatchCloseCategoryDialog,
+        onCloseFilterDialog = onCloseFilterDialog,
+        onDuplicateDismiss = onDuplicateDismiss,
+    )
     BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("library-screen")) {
         val selected = state.selectedMangaId != null
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -292,7 +303,7 @@ fun LibraryScreen(
         // Batch Category Dialog
         if (state.isBatchCategoryDialogOpen) {
             BatchCategorySelectionDialog(
-                categories = state.categories.filter { it.id != SYSTEM_ALL_CATEGORY.id },
+                categories = selectableUserCategories(state.categories),
                 onDismiss = onBatchCloseCategoryDialog,
                 onConfirm = onBatchSetCategories,
             )
@@ -308,6 +319,39 @@ fun LibraryScreen(
                 onMigrate = onDuplicateMigrate,
             )
         }
+    }
+}
+
+/** Registers LIFO back handlers so mouse Back / Alt+Left / Backspace dismiss dialogs, selection, then details. */
+@Composable
+private fun RegisterLibraryBackHandlers(
+    state: LibraryUiState,
+    standaloneDetails: Boolean,
+    onBackFromDetail: () -> Unit,
+    onDeselectAll: () -> Unit,
+    onBatchCloseCategoryDialog: () -> Unit,
+    onCloseFilterDialog: () -> Unit,
+    onDuplicateDismiss: () -> Unit,
+) {
+    DesktopBackHandler(enabled = state.selectedMangaId != null && !standaloneDetails) {
+        onBackFromDetail()
+        true
+    }
+    DesktopBackHandler(enabled = state.selectionState.isAnySelected) {
+        onDeselectAll()
+        true
+    }
+    DesktopBackHandler(enabled = state.isBatchCategoryDialogOpen) {
+        onBatchCloseCategoryDialog()
+        true
+    }
+    DesktopBackHandler(enabled = state.isFilterDialogOpen) {
+        onCloseFilterDialog()
+        true
+    }
+    DesktopBackHandler(enabled = state.duplicateDialog != null) {
+        onDuplicateDismiss()
+        true
     }
 }
 

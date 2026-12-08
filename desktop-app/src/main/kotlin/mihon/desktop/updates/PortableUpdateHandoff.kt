@@ -45,7 +45,7 @@ class PortableUpdateHandoff(
         while (true) {
             val parent = owner.parent().orElse(null) ?: break
             val command = parent.info().command().orElse(null)?.let(Path::of)?.toAbsolutePath()?.normalize()
-            if (command != target.resolve("mihondesk.exe")) break
+            if (command != target.resolve("Mihondesk.exe")) break
             owner = parent
         }
         return owner
@@ -58,7 +58,7 @@ class PortableUpdateHandoff(
             listOf(PortableLayout.LEGACY_MARKER, PortableLayout.MARKER)
                 .any { Files.isRegularFile(target.resolve(it), NOFOLLOW_LINKS) } &&
             caller.info().command().orElse(null)?.let(Path::of)?.toAbsolutePath()?.normalize() ==
-            target.resolve("mihondesk.exe") &&
+            target.resolve("Mihondesk.exe") &&
             caller.info().startInstant().isPresent
 
     override fun lastOutcome(): AppUpdateOutcome? = runCatching {

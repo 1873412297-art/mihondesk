@@ -4,7 +4,7 @@ import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.ui.browse.ExtensionInstallFailure
 
 internal object TraditionalChineseCoreStrings : CoreStrings {
-    override val appName = "mihondesk"
+    override val appName = "Mihondesk"
     override fun destinationLabel(destination: DesktopDestination): String = when (destination) {
         DesktopDestination.Library -> "書架"
         DesktopDestination.Updates -> "更新"
@@ -57,6 +57,7 @@ internal object TraditionalChineseCoreStrings : CoreStrings {
     override val libraryFilterStarted = "開始閱讀"
     override val libraryFilterCompleted = "已完結"
     override val libraryFilterBookmarked = "已加書籤"
+    override val libraryFilterUncategorized = "未分類"
     override val librarySortDefault = "預設"
     override val librarySortAlphabetical = "字母順序"
     override val librarySortLastRead = "最後閱讀"

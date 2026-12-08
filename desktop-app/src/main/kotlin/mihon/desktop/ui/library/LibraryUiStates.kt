@@ -2,6 +2,7 @@ package mihon.desktop.ui.library
 
 import mihon.desktop.category.DesktopCategory
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
+import mihon.desktop.category.SYSTEM_UNCATEGORIZED_CATEGORY
 import mihon.desktop.extension.MissingSourceInfo
 import mihon.desktop.library.model.LibraryChapter
 import mihon.desktop.library.model.LibraryManga
@@ -14,7 +15,7 @@ data class LibraryUiState(
     val items: List<LibraryManga> = emptyList(),
     val selectedMangaId: Long? = null,
     val errorMessage: String? = null,
-    val categories: List<DesktopCategory> = listOf(SYSTEM_ALL_CATEGORY),
+    val categories: List<DesktopCategory> = listOf(SYSTEM_ALL_CATEGORY, SYSTEM_UNCATEGORIZED_CATEGORY),
     val selectedCategoryId: Long = SYSTEM_ALL_CATEGORY.id,
     val displayMode: LibraryDisplayMode = LibraryDisplayMode.ComfortableGrid,
     val gridSize: Float = 180f,

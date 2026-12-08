@@ -244,7 +244,11 @@ internal class MangaDetailMutations(
         resetMangaInfo(id)
     }
 
-    fun setDetailFavorite(favorite: Boolean, onResult: (Boolean) -> Unit = {}) {
+    fun setDetailFavorite(
+        favorite: Boolean,
+        categoryIds: List<Long>? = null,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         val mangaId = detailMangaId()
         if (mangaId == null) {
             onResult(false)
@@ -252,23 +256,40 @@ internal class MangaDetailMutations(
         }
         scope.launch(ioDispatcher) {
             val success = runSuspendCatching {
-                val record = repository.allMangaSnapshot().firstOrNull { it.id == mangaId }
-                    ?: return@runSuspendCatching false
-                if (record.favorite == favorite) return@runSuspendCatching true
-                val now = System.currentTimeMillis()
-                mutationPort?.updateManga(
-                    record.copy(
-                        favorite = favorite,
-                        dateAdded = if (favorite) record.dateAdded.takeIf { it > 0L } ?: now else 0L,
-                        lastModifiedAt = now,
-                        favoriteModifiedAt = now,
-                    ),
-                ) ?: return@runSuspendCatching false
-                onChanged()
-                onLibraryChanged()
-                true
+                applyFavoriteUpdate(mangaId, favorite, categoryIds)
             }.getOrDefault(false)
             scope.launch { onResult(success) }
         }
+    }
+
+    private fun applyFavoriteUpdate(
+        mangaId: Long,
+        favorite: Boolean,
+        categoryIds: List<Long>?,
+    ): Boolean {
+        val port = mutationPort ?: return false
+        val record = repository.allMangaSnapshot().firstOrNull { it.id == mangaId } ?: return false
+        val favoriteChanged = record.favorite != favorite
+        if (favoriteChanged) {
+            val now = System.currentTimeMillis()
+            val addedAt = if (favorite) record.dateAdded.takeIf { it > 0L } ?: now else 0L
+            port.updateManga(
+                record.copy(
+                    favorite = favorite,
+                    dateAdded = addedAt,
+                    lastModifiedAt = now,
+                    favoriteModifiedAt = now,
+                ),
+            )
+        }
+        val shouldAssignCategories = favorite && categoryIds != null
+        if (shouldAssignCategories) {
+            port.setMangaCategories(mangaId, categoryIds)
+        }
+        if (favoriteChanged || shouldAssignCategories) {
+            onChanged()
+            onLibraryChanged()
+        }
+        return true
     }
 }

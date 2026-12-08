@@ -50,6 +50,7 @@ private fun Properties.readLibrary(into: DesktopPreferences): DesktopPreferences
     libraryFilterStarted = getProperty("library.filter_started") ?: "Disabled",
     libraryFilterCompleted = getProperty("library.filter_completed") ?: "Disabled",
     libraryFilterBookmarked = getProperty("library.filter_bookmarked") ?: "Disabled",
+    libraryFilterUncategorized = getProperty("library.filter_uncategorized") ?: "Disabled",
 )
 
 private fun Properties.readDownloads(into: DesktopPreferences): DesktopPreferences = into.copy(
@@ -197,6 +198,7 @@ private fun Properties.writeLibrary(preferences: DesktopPreferences) {
     setProperty("library.filter_started", preferences.libraryFilterStarted)
     setProperty("library.filter_completed", preferences.libraryFilterCompleted)
     setProperty("library.filter_bookmarked", preferences.libraryFilterBookmarked)
+    setProperty("library.filter_uncategorized", preferences.libraryFilterUncategorized)
     setProperty(
         "library.auto_download_new",
         preferences.autoDownloadNewChapters.toString(),

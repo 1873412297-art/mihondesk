@@ -2,12 +2,18 @@ package mihon.desktop.download
 
 import kotlinx.serialization.Serializable
 import mihon.desktop.extension.SourceHttpException
+import mihon.extension.ipc.NetworkFailure
 import mihon.extension.ipc.NetworkFailureKind
 import mihon.extension.ipc.findNetworkFailure
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.AccessDeniedException
 import javax.net.ssl.SSLException
+
+private val HTTP_429_REGEX = Regex("""\bhttp(?:\s+error)?\s+429\b""")
+private val HTTP_AUTH_REGEX = Regex("""\bhttp(?:\s+error)?\s+(?:401|403)\b""")
+private val HTTP_5XX_REGEX = Regex("""\bhttp(?:\s+error)?\s+5[0-9]{2}\b""")
+private val HTTP_4XX_REGEX = Regex("""\bhttp(?:\s+error)?\s+4[0-9]{2}\b""")
 
 /** Stable queue metadata; explanations belong to the UI, original diagnostics remain untouched. */
 @Serializable
@@ -30,6 +36,7 @@ enum class DownloadFailureReason {
     STORAGE_ACCESS,
     MISSING_FILES,
     REGISTRATION,
+    SERVER_ERROR,
     HTTP,
     UNKNOWN,
 }
@@ -49,15 +56,26 @@ fun NetworkFailureKind.downloadFailureReason(): DownloadFailureReason = when (th
     NetworkFailureKind.INVALID_REQUEST -> DownloadFailureReason.UNKNOWN
 }
 
+fun NetworkFailure.downloadFailureReason(): DownloadFailureReason = when {
+    kind != NetworkFailureKind.HTTP_ERROR -> kind.downloadFailureReason()
+    statusCode == 429 -> DownloadFailureReason.RATE_LIMITED
+    statusCode == 401 || statusCode == 403 -> DownloadFailureReason.AUTHENTICATION
+    statusCode in 500..599 -> DownloadFailureReason.SERVER_ERROR
+    else -> DownloadFailureReason.HTTP
+}
+
 fun classifyDownloadFailure(error: Throwable): DownloadFailureReason {
-    error.findNetworkFailure()?.let { return it.kind.downloadFailureReason() }
+    error.findNetworkFailure()?.let { return it.downloadFailureReason() }
     val chain = generateSequence(error) { it.cause }.take(16).toList()
     chain.filterIsInstance<SourceHttpException>().firstOrNull()?.let {
-        return it.kind?.downloadFailureReason() ?: when (it.code) {
+        val statusReason = when (it.code) {
             429 -> DownloadFailureReason.RATE_LIMITED
             401, 403 -> DownloadFailureReason.AUTHENTICATION
+            in 500..599 -> DownloadFailureReason.SERVER_ERROR
             else -> DownloadFailureReason.HTTP
         }
+        return it.kind?.takeIf { kind -> kind != NetworkFailureKind.HTTP_ERROR }?.downloadFailureReason()
+            ?: statusReason
     }
     return when {
         chain.any { it is SSLException } -> DownloadFailureReason.TLS
@@ -90,10 +108,10 @@ fun classifyDownloadFailure(message: String?): DownloadFailureReason {
         "proxy:" in text -> DownloadFailureReason.PROXY
         "connection refused" in text || "connection reset" in text || "connection interrupted" in text ->
             DownloadFailureReason.CONNECTION
-        "http 429" in text || "rate_limited" in text -> DownloadFailureReason.RATE_LIMITED
+        HTTP_429_REGEX.containsMatchIn(text) || "rate_limited" in text -> DownloadFailureReason.RATE_LIMITED
         "web_verification" in text -> DownloadFailureReason.WEB_VERIFICATION
         "site_blocked" in text -> DownloadFailureReason.SITE_BLOCKED
-        "http 401" in text || "http 403" in text || "authentication_required" in text ||
+        HTTP_AUTH_REGEX.containsMatchIn(text) || "authentication_required" in text ||
             "website denied access" in text || "网站拒绝访问" in text || "網站拒絕存取" in text ->
             DownloadFailureReason.AUTHENTICATION
         "page list is empty" in text -> DownloadFailureReason.EMPTY_CHAPTER
@@ -103,7 +121,8 @@ fun classifyDownloadFailure(message: String?): DownloadFailureReason {
         "accessdeniedexception" in text -> DownloadFailureReason.STORAGE_ACCESS
         "files are missing or corrupt" in text -> DownloadFailureReason.MISSING_FILES
         "could not be registered for offline" in text -> DownloadFailureReason.REGISTRATION
-        Regex("\\bhttp [45][0-9]{2}\\b").containsMatchIn(text) -> DownloadFailureReason.HTTP
+        HTTP_5XX_REGEX.containsMatchIn(text) -> DownloadFailureReason.SERVER_ERROR
+        HTTP_4XX_REGEX.containsMatchIn(text) -> DownloadFailureReason.HTTP
         else -> DownloadFailureReason.UNKNOWN
     }
 }

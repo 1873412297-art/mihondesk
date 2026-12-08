@@ -21,7 +21,6 @@ internal fun MainShellRoute(
         state = shellState(ctx, destination, live),
         actions = shellActions(ctx, live, appUpdatePresenter, upcomingPresenter, updatesRowOverrides),
     )
-    ChapterWebViewDialog(ctx)
     if (destination is DesktopDestination.MangaDetails) {
         DesktopBackHandler {
             ctx.libraryPresenter.selectManga(null)
@@ -31,10 +30,15 @@ internal fun MainShellRoute(
     if (destination == DesktopDestination.Upcoming) {
         DesktopBackHandler { ctx.navigator.pop() }
     }
+    ChapterWebViewDialog(ctx)
 }
 
 @Composable
 private fun ChapterWebViewDialog(ctx: AppShellContext) {
+    DesktopBackHandler(enabled = ctx.session.chapterWebViewRequest != null) {
+        ctx.session.chapterWebViewRequest = null
+        true
+    }
     ctx.session.chapterWebViewRequest?.let { (source, url) ->
         mihon.desktop.ui.browse.SourceWebPageDialog(
             runtime = ctx.runtime,

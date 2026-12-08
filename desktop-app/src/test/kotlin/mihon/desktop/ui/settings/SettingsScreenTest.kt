@@ -253,7 +253,7 @@ class SettingsScreenTest {
         }
 
         onNodeWithTag("about-screen").assertExists()
-        onNodeWithText("About mihondesk").assertExists()
+        onNodeWithText("About Mihondesk").assertExists()
         onNodeWithText("Licensed under the Apache License, Version 2.0.").assertExists()
     }
 
@@ -294,7 +294,7 @@ class SettingsScreenTest {
         }
 
         onNodeWithTag("about-screen").assertExists()
-        onNodeWithText("关于 mihondesk").assertExists()
+        onNodeWithText("关于 Mihondesk").assertExists()
         onNodeWithText("开源许可证").assertExists()
     }
 

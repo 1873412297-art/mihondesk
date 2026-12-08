@@ -55,7 +55,7 @@ internal fun reportUnexpectedStartupFailure(error: Throwable, interactive: Boole
             append(error.message ?: error::class.java.name)
             append("\n\nSee the mihon.log file in the application log directory for details.")
         }
-        runCatching { showDatabaseUpgradeMessage("mihondesk could not start", message) }
+        runCatching { showDatabaseUpgradeMessage("Mihondesk could not start", message) }
             .onFailure {
                 mihon.desktop.logging.DesktopLogger.warn("Startup", "Unable to show startup error dialog", it)
             }

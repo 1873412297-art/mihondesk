@@ -45,7 +45,7 @@ class InstallerUpdateHandoffWindowsTest {
         val folder = Files.createDirectories(root.resolve("it's 中文 \$(whoami)"))
         val setup = Files.copy(windows.resolve("System32").resolve(standIn), folder.resolve("mihondesk-9.9.0.exe"))
         val app = Files.createDirectories(folder.resolve("app"))
-        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("mihondesk.exe"))
+        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("Mihondesk.exe"))
         // prepare() creates this folder before the helper ever runs.
         val state = Files.createDirectories(folder.resolve("state"))
         val handoff = InstallerUpdateHandoff(app, state, windowsDirectory = windows)
@@ -68,7 +68,7 @@ class InstallerUpdateHandoffWindowsTest {
         val folder = Files.createDirectories(root.resolve("race"))
         val setup = Files.copy(windows.resolve("System32/whoami.exe"), folder.resolve("mihondesk-9.9.0.exe"))
         val app = Files.createDirectories(folder.resolve("app"))
-        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("mihondesk.exe"))
+        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("Mihondesk.exe"))
         val state = Files.createDirectories(folder.resolve("state"))
         val handoff = InstallerUpdateHandoff(app, state, windowsDirectory = windows)
         val caller = ProcessBuilder(

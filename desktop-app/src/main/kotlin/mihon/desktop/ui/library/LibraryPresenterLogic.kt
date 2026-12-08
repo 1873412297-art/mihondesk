@@ -45,6 +45,12 @@ internal fun matchesFilters(manga: LibraryManga, filters: LibraryFilterState): B
         TriStateFilter.Exclude -> if (manga.bookmarkCount > 0L) return false
         TriStateFilter.Disabled -> Unit
     }
+    // 6. Uncategorized (not assigned to any user category)
+    when (filters.uncategorized) {
+        TriStateFilter.Include -> if (manga.categoryCount > 0L) return false
+        TriStateFilter.Exclude -> if (manga.categoryCount == 0L) return false
+        TriStateFilter.Disabled -> Unit
+    }
     return true
 }
 

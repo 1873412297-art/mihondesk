@@ -1,20 +1,14 @@
 package mihon.desktop.ui.browse
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,16 +20,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,35 +32,28 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.desktop.download.DownloadFailureReason
+import mihon.desktop.download.classifyDownloadFailure
+import mihon.desktop.download.downloadFailureReason
 import mihon.desktop.extension.builtin.isLocalSource
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
-import mihon.desktop.ui.common.DesktopTooltipBox
-import mihon.extension.model.SourceDescriptor
-import mihon.extension.source.model.Filter
+import mihon.desktop.navigation.DesktopBackHandler
+import mihon.desktop.ui.common.ErrorDetails
+import mihon.desktop.ui.common.FailureExplanation
+import mihon.extension.ipc.NetworkFailure
 import mihon.extension.source.model.FilterList
 import mihon.extension.source.model.SManga
 
@@ -95,8 +75,16 @@ fun BrowseSourceScreen(
     onImportLocal: () -> Unit = {},
     onOpenWebPage: (() -> Unit)? = null,
     onToggleLibrary: ((SManga) -> Unit)? = null,
+    initialScrollIndex: Int = 0,
+    initialScrollOffset: Int = 0,
+    onScrollPositionChange: (Int, Int) -> Unit = { _, _ -> },
+    onOpenPreferences: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
+    DesktopBackHandler(enabled = state.isFilterDialogOpen) {
+        onCloseFilters()
+        true
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp).testTag("browse-source-screen")) {
         // Header
@@ -154,19 +142,12 @@ fun BrowseSourceScreen(
                 onValueChange = onQueryChange,
                 shape = RoundedCornerShape(14.dp),
                 leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = strings.text(UiText.ClearSearch),
-                            )
+                            Icon(Icons.Rounded.Close, contentDescription = strings.text(UiText.ClearSearch))
                         }
                     }
                 },
@@ -186,17 +167,11 @@ fun BrowseSourceScreen(
                 onClick = onSearch,
                 modifier = Modifier.testTag("source-search-btn"),
                 enabled = !state.isLoading,
-            ) {
-                Text(strings.browseSearchButton)
-            }
+            ) { Text(strings.browseSearchButton) }
             if (state.filterList.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = onOpenFilters,
-                    modifier = Modifier.testTag("source-filter-btn"),
-                ) {
-                    val count = state.activeFilterCount
-                    Text(strings.browseFiltersButton(count))
+                OutlinedButton(onClick = onOpenFilters, modifier = Modifier.testTag("source-filter-btn")) {
+                    Text(strings.browseFiltersButton(state.activeFilterCount))
                 }
             }
             if (onOpenWebPage != null) {
@@ -205,62 +180,30 @@ fun BrowseSourceScreen(
                     Text(strings.browseOpenWebsite)
                 }
             }
-        }
-
-        // Error message
-        state.errorMessage?.let { error ->
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        state.networkFailure?.let {
-                            Text(sourceNetworkFailureText(it), color = MaterialTheme.colorScheme.error)
-                        }
-                            ?: mihon.desktop.ui.common.FailureExplanation(
-                                mihon.desktop.download.classifyDownloadFailure(error),
-                            )
-                        mihon.desktop.ui.common.ErrorDetails(error, "source-error")
-                        if (onOpenWebPage != null && suggestsWebVerification(error, state.networkFailure)) {
-                            Text(strings.text(mihon.desktop.i18n.UiText.HintWebVerificationAction))
-                            OutlinedButton(
-                                onClick = onOpenWebPage,
-                                modifier = Modifier.testTag("source-verify-webview"),
-                            ) { Text(strings.text(mihon.desktop.i18n.UiText.SourceVerifyInWebView)) }
-                        }
-                    }
-                    Button(onClick = onRetry) { Text(strings.libraryRetry) }
+            if (onOpenPreferences != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(onClick = onOpenPreferences, modifier = Modifier.testTag("source-preferences-btn")) {
+                    Text(strings.text(UiText.SourceOpenSettings))
                 }
             }
         }
 
-        // Auto load more when scrolling near bottom
-        val gridState = rememberLazyGridState()
-        val shouldLoadMore by remember {
-            derivedStateOf {
-                val layoutInfo = gridState.layoutInfo
-                val totalItems = layoutInfo.totalItemsCount
-                if (totalItems == 0) return@derivedStateOf false
-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                lastVisible >= totalItems - 4 ||
-                    (lastVisible >= totalItems - 1 && layoutInfo.visibleItemsInfo.size == totalItems)
-            }
+        // Error message
+        state.errorMessage?.let { error ->
+            SourceErrorBanner(
+                error = error,
+                networkFailure = state.networkFailure,
+                onOpenWebPage = onOpenWebPage,
+                onOpenPreferences = onOpenPreferences,
+                onRetry = onRetry,
+            )
         }
 
-        LaunchedEffect(shouldLoadMore, state.hasNextPage, state.isLoading, state.isLoadingMore, state.errorMessage) {
-            if (shouldLoadMore && state.hasNextPage && !state.isLoading && !state.isLoadingMore &&
-                state.errorMessage == null
-            ) {
-                onLoadMore()
-            }
-        }
+        val gridState = rememberLazyGridState(
+            initialFirstVisibleItemIndex = initialScrollIndex,
+            initialFirstVisibleItemScrollOffset = initialScrollOffset,
+        )
+        ObserveSourceGridScroll(gridState, state, onLoadMore, onScrollPositionChange)
 
         // Main Grid or Loading
         if (state.isLoading) {
@@ -293,10 +236,7 @@ fun BrowseSourceScreen(
                         color = MaterialTheme.colorScheme.outline,
                     )
                     if (state.source.isLocalSource()) {
-                        Button(
-                            onClick = onImportLocal,
-                            modifier = Modifier.testTag("local-source-import-btn"),
-                        ) {
+                        Button(onClick = onImportLocal, modifier = Modifier.testTag("local-source-import-btn")) {
                             Text(strings.libraryImportLocal)
                         }
                     }
@@ -328,10 +268,7 @@ fun BrowseSourceScreen(
 
                 if (state.isLoadingMore) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         }
                     }
@@ -341,10 +278,7 @@ fun BrowseSourceScreen(
 
         // Pagination Controls
         if (state.mangas.isNotEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -359,9 +293,7 @@ fun BrowseSourceScreen(
                             onClick = { if (state.page > 1) onPageChange(state.page - 1) },
                             enabled = state.page > 1 && !state.isLoading && !state.isLoadingMore,
                             modifier = Modifier.testTag("prev-page-btn"),
-                        ) {
-                            Text(strings.browsePrevPage)
-                        }
+                        ) { Text(strings.browsePrevPage) }
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
                             text = "${strings.browsePageNumber(state.page)} (${state.mangas.size})",
@@ -370,16 +302,10 @@ fun BrowseSourceScreen(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         OutlinedButton(
-                            onClick = {
-                                if (state.hasNextPage) {
-                                    onPageChange(state.page + 1)
-                                }
-                            },
+                            onClick = { if (state.hasNextPage) onPageChange(state.page + 1) },
                             enabled = state.hasNextPage && !state.isLoading && !state.isLoadingMore,
                             modifier = Modifier.testTag("next-page-btn"),
-                        ) {
-                            Text(strings.browseNextPage)
-                        }
+                        ) { Text(strings.browseNextPage) }
                     }
                 }
             }
@@ -391,10 +317,82 @@ fun BrowseSourceScreen(
                 defaultFilterList = state.defaultFilterList ?: state.filterList,
                 onDismissRequest = onCloseFilters,
                 onReset = onResetFilters,
-                onApply = { applied ->
-                    onApplyFilters(applied)
-                },
+                onApply = onApplyFilters,
             )
         }
+    }
+}
+
+private val MIRROR_SWITCH_REASONS = setOf(
+    DownloadFailureReason.SERVER_ERROR,
+    DownloadFailureReason.TIMEOUT,
+    DownloadFailureReason.CONNECTION,
+    DownloadFailureReason.OFFLINE,
+    DownloadFailureReason.TLS,
+    DownloadFailureReason.SITE_BLOCKED,
+    DownloadFailureReason.HTTP,
+    DownloadFailureReason.RATE_LIMITED,
+)
+
+internal fun shouldOfferMirrorSwitch(errorMessage: String?, networkFailure: NetworkFailure?): Boolean {
+    if (errorMessage == null && networkFailure == null) return false
+    val reason = networkFailure?.downloadFailureReason() ?: classifyDownloadFailure(errorMessage)
+    return reason in MIRROR_SWITCH_REASONS
+}
+
+@Composable
+private fun SourceErrorBanner(
+    error: String,
+    networkFailure: NetworkFailure?,
+    onOpenWebPage: (() -> Unit)?,
+    onOpenPreferences: (() -> Unit)?,
+    onRetry: () -> Unit,
+) {
+    val webVerifyAction = onOpenWebPage?.takeIf { suggestsWebVerification(error, networkFailure) }
+    val mirrorSwitchAction = onOpenPreferences?.takeIf { shouldOfferMirrorSwitch(error, networkFailure) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                if (networkFailure != null) {
+                    Text(sourceNetworkFailureText(networkFailure), color = MaterialTheme.colorScheme.error)
+                } else {
+                    FailureExplanation(classifyDownloadFailure(error))
+                }
+                ErrorDetails(error, "source-error")
+                if (webVerifyAction != null) Text(LocalStrings.current.text(UiText.HintWebVerificationAction))
+            }
+            SourceErrorActions(webVerifyAction, mirrorSwitchAction, onRetry)
+        }
+    }
+}
+
+@Composable
+private fun SourceErrorActions(
+    onWebVerify: (() -> Unit)?,
+    onSwitchMirror: (() -> Unit)?,
+    onRetry: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onWebVerify != null) {
+            OutlinedButton(onClick = onWebVerify, modifier = Modifier.testTag("source-verify-webview")) {
+                Text(strings.text(UiText.SourceVerifyInWebView))
+            }
+        }
+        if (onSwitchMirror != null) {
+            OutlinedButton(onClick = onSwitchMirror, modifier = Modifier.testTag("source-error-switch-mirror")) {
+                Text(strings.text(UiText.SourceSwitchMirror))
+            }
+        }
+        Button(onClick = onRetry) { Text(strings.libraryRetry) }
     }
 }

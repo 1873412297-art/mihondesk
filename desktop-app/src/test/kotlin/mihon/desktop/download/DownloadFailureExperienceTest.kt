@@ -59,6 +59,33 @@ class DownloadFailureExperienceTest {
         classifyDownloadFailure(SourceHttpException(429)) shouldBe DownloadFailureReason.RATE_LIMITED
         classifyDownloadFailure(SourceHttpException(403, kind = NetworkFailureKind.SITE_BLOCKED)) shouldBe
             DownloadFailureReason.SITE_BLOCKED
+        classifyDownloadFailure(SourceHttpException(500)) shouldBe DownloadFailureReason.SERVER_ERROR
+        classifyDownloadFailure(SourceHttpException(503, kind = NetworkFailureKind.HTTP_ERROR)) shouldBe
+            DownloadFailureReason.SERVER_ERROR
+        NetworkFailure(NetworkFailureKind.HTTP_ERROR, 500, "www.cdnutc.cc").downloadFailureReason() shouldBe
+            DownloadFailureReason.SERVER_ERROR
+        NetworkFailure(NetworkFailureKind.HTTP_ERROR, 429, "api.example").downloadFailureReason() shouldBe
+            DownloadFailureReason.RATE_LIMITED
+        NetworkFailure(NetworkFailureKind.HTTP_ERROR, 403, "api.example").downloadFailureReason() shouldBe
+            DownloadFailureReason.AUTHENTICATION
+        NetworkFailure(NetworkFailureKind.HTTP_ERROR, 404, "api.example").downloadFailureReason() shouldBe
+            DownloadFailureReason.HTTP
+    }
+
+    @Test
+    fun `tachiyomi HttpException messages classify 5xx, 429, 401, 403, and 4xx accurately`() {
+        classifyDownloadFailure("HttpException: HTTP error 500 at keiyoushi.a.v.a") shouldBe
+            DownloadFailureReason.SERVER_ERROR
+        classifyDownloadFailure("HTTP error 502") shouldBe DownloadFailureReason.SERVER_ERROR
+        classifyDownloadFailure("HTTP 503") shouldBe DownloadFailureReason.SERVER_ERROR
+        classifyDownloadFailure("HttpException: HTTP error 429 at keiyoushi.a.v.a") shouldBe
+            DownloadFailureReason.RATE_LIMITED
+        classifyDownloadFailure("HttpException: HTTP error 401 at keiyoushi.a.v.a") shouldBe
+            DownloadFailureReason.AUTHENTICATION
+        classifyDownloadFailure("HttpException: HTTP error 403 at keiyoushi.a.v.a") shouldBe
+            DownloadFailureReason.AUTHENTICATION
+        classifyDownloadFailure("HttpException: HTTP error 404 at keiyoushi.a.v.a") shouldBe
+            DownloadFailureReason.HTTP
     }
 
     @Test

@@ -1,6 +1,7 @@
 package mihon.desktop.ui.browse
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.library.repository.LibraryRepository
+import mihon.desktop.logging.DesktopLogger
 import mihon.desktop.ui.library.ImportActionState
 import mihon.extension.ipc.IpcException
 import mihon.extension.ipc.findNetworkFailure
@@ -42,9 +44,12 @@ internal class BrowseSourceController(
     private val strings: DesktopStrings,
     private val showSnackbar: suspend (String) -> Unit,
     private val onSetCategories: (suspend (Long, List<Long>) -> Unit)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    initialSnapshot: BrowseSourceSnapshot? = null,
 ) {
+    private val restoredSnapshot = initialSnapshot?.takeIf { it.uiState.source.id == source.id }
     private val _state = MutableStateFlow(
-        BrowseSourceUiState(
+        restoredSnapshot?.toRestoredUiState(source) ?: BrowseSourceUiState(
             source = source,
             mode = initialMode,
             isLoading = true,
@@ -53,15 +58,47 @@ internal class BrowseSourceController(
     )
     val state: StateFlow<BrowseSourceUiState> = _state
     private var pageJob: Job? = null
-    private var lastRequest: SourcePageRequest? = null
+    private var libraryRefreshJob: Job? = null
+    private var filterRehydrateJob: Job? = null
+    private var lastRequest: SourcePageRequest? = restoredSnapshot?.lastRequest
 
     fun start() {
-        loadFilters()
-        loadPage(initialMode, 1, "")
+        val snapshot = restoredSnapshot
+        if (snapshot == null) {
+            loadFilters()
+            loadPage(initialMode, 1, "")
+            return
+        }
+        if (snapshot.restoredFromDisk) {
+            rehydrateFilters(snapshot)
+        } else if (_state.value.filterList.isEmpty() && _state.value.defaultFilterList == null) {
+            loadFilters()
+        }
+        if (snapshot.needsReload) {
+            val request = lastRequest
+            if (request != null) {
+                loadPage(request.mode, request.page, request.query, request.filters, append = false)
+            } else {
+                loadPage(initialMode, 1, "")
+            }
+        } else {
+            refreshLibraryStatus()
+        }
+    }
+
+    fun snapshot(): BrowseSourceSnapshot {
+        val current = _state.value
+        return BrowseSourceSnapshot(
+            uiState = current,
+            lastRequest = lastRequest,
+            needsReload = current.isLoading,
+        )
     }
 
     fun cancel() {
         pageJob?.cancel()
+        libraryRefreshJob?.cancel()
+        filterRehydrateJob?.cancel()
     }
 
     fun setQuery(query: String) {
@@ -210,6 +247,7 @@ internal class BrowseSourceController(
                 mode = mode,
                 page = if (append) it.page else page,
                 hasNextPage = append && it.hasNextPage,
+                listRevision = if (append) it.listRevision else it.listRevision + 1,
             )
         }
         pageJob = scope.launch {
@@ -236,16 +274,7 @@ internal class BrowseSourceController(
             SourceListingMode.Latest -> sourceManager.getLatest(source.id, page)
             SourceListingMode.Search -> sourceManager.searchManga(source.id, page, query, filters)
         }
-        val (inLibrary, chapterCounts) = withContext(Dispatchers.IO) {
-            val sourceMangas = library.librarySnapshot(null).filter { it.sourceId == source.id }
-            val inLib = sourceMangas.map { it.url }.toSet()
-            val counts = if (source.isLocalSource()) {
-                sourceMangas.associate { it.url to it.chapterCount }
-            } else {
-                emptyMap()
-            }
-            inLib to counts
-        }
+        val (inLibrary, chapterCounts) = loadLibraryOverlay()
         currentCoroutineContext().ensureActive()
         _state.update {
             it.copy(
@@ -258,6 +287,65 @@ internal class BrowseSourceController(
                 inLibraryUrls = inLibrary,
                 chapterCounts = if (append) it.chapterCounts + chapterCounts else chapterCounts,
             )
+        }
+    }
+
+    private suspend fun loadLibraryOverlay(): Pair<Set<String>, Map<String, Long>> = withContext(ioDispatcher) {
+        val sourceMangas = library.librarySnapshot(null).filter { it.sourceId == source.id }
+        val inLib = sourceMangas.map { it.url }.toSet()
+        val counts = if (source.isLocalSource()) {
+            sourceMangas.associate { it.url to it.chapterCount }
+        } else {
+            emptyMap()
+        }
+        inLib to counts
+    }
+
+    private fun refreshLibraryStatus() {
+        libraryRefreshJob?.cancel()
+        libraryRefreshJob = scope.launch {
+            try {
+                val (inLibrary, chapterCounts) = loadLibraryOverlay()
+                currentCoroutineContext().ensureActive()
+                _state.update {
+                    it.copy(
+                        inLibraryUrls = inLibrary,
+                        chapterCounts = if (source.isLocalSource()) chapterCounts else it.chapterCounts,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                DesktopLogger.warn("BrowseSourceController", "Failed to refresh library status for ${source.name}", e)
+            }
+        }
+    }
+
+    private fun rehydrateFilters(snapshot: BrowseSourceSnapshot) {
+        filterRehydrateJob?.cancel()
+        val initialRevision = _state.value.listRevision
+        filterRehydrateJob = scope.launch {
+            try {
+                val rehydrated = rehydrateRestoredFilters(
+                    sourceId = source.id,
+                    sourceManager = sourceManager,
+                    persistedUiFilters = snapshot.uiState.filterList,
+                    persistedRequestFiltersJson = snapshot.persistedRequestFiltersJson,
+                ) ?: return@launch
+                currentCoroutineContext().ensureActive()
+                if (_state.value.listRevision != initialRevision || _state.value.isFilterDialogOpen) return@launch
+                _state.update {
+                    it.copy(
+                        filterList = rehydrated.filterList,
+                        defaultFilterList = rehydrated.defaultFilterList,
+                    )
+                }
+                lastRequest = lastRequest?.copy(filters = rehydrated.requestFilters)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                DesktopLogger.warn("BrowseSourceController", "Failed to rehydrate filters for ${source.name}", e)
+            }
         }
     }
 

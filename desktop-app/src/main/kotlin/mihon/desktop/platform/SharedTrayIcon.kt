@@ -28,7 +28,7 @@ object SharedTrayIcon {
     private var baseImage: BufferedImage? = null
 
     @Volatile
-    private var baseTooltip: String = "mihondesk"
+    private var baseTooltip: String = "Mihondesk"
 
     /**
      * Invoked when the icon or one of its balloons is clicked. AWT reports a balloon click on
@@ -71,7 +71,7 @@ object SharedTrayIcon {
         } else {
             val image = loadImage()
             baseImage = image
-            TrayIcon(image, "mihondesk").apply {
+            TrayIcon(image, "Mihondesk").apply {
                 isImageAutoSize = true
                 addActionListener { onNotificationClick?.invoke() }
                 SystemTray.getSystemTray().add(this)

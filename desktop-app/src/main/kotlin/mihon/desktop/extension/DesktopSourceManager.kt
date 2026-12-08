@@ -1,6 +1,10 @@
 package mihon.desktop.extension
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -193,6 +197,17 @@ class DesktopSourceManager(
 
     /** Source ids whose extension host response confirmed ConfigurableSource support. */
     internal val remotePreferenceSupport = ConcurrentHashMap.newKeySet<Long>()
+
+    private val _sourcePreferenceRevisions = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    /** Monotonically increasing revision per source id, incremented after a preference write succeeds. */
+    val sourcePreferenceRevisions: StateFlow<Map<Long, Long>> = _sourcePreferenceRevisions.asStateFlow()
+
+    internal fun incrementSourcePreferenceRevision(sourceId: Long) {
+        _sourcePreferenceRevisions.update { current ->
+            current + (sourceId to ((current[sourceId] ?: 0L) + 1L))
+        }
+    }
 
     /** Falls back to the runtime cookie store located next to the extension install root. */
     internal val fallbackCookieStore: DesktopCookieStore? by lazy {

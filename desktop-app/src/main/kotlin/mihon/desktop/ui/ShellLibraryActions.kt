@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import mihon.desktop.category.shouldPromptCategoriesOnAdd
 import mihon.desktop.extension.builtin.isLocalSource
 import mihon.desktop.extension.findSourceDescriptor
 import mihon.desktop.i18n.UiText
@@ -13,14 +14,26 @@ import mihon.extension.source.model.SManga
 
 internal fun toggleMangaLibrary(ctx: AppShellContext, live: ShellLiveState): () -> Unit = action@{
     val manga = live.mangaDetailState.manga ?: return@action
-    ctx.session.isMangaLibraryActionRunning = true
     val wasFavorite = manga.favorite
-    ctx.libraryPresenter.setDetailFavorite(!wasFavorite) { updated ->
+    if (shouldPromptCategoriesOnAdd(wasFavorite, live.categories)) {
+        ctx.session.isAddToLibraryCategoryDialogOpen = true
+        return@action
+    }
+    commitDetailFavorite(ctx, favorite = !wasFavorite)
+}
+
+internal fun commitDetailFavorite(
+    ctx: AppShellContext,
+    favorite: Boolean,
+    categoryIds: List<Long>? = null,
+) {
+    ctx.session.isMangaLibraryActionRunning = true
+    ctx.libraryPresenter.setDetailFavorite(favorite, categoryIds) { updated ->
         ctx.session.isMangaLibraryActionRunning = false
         ctx.presenterScope.launch {
             if (!updated) {
                 ctx.snackbarHostState.showSnackbar("Unable to update library membership")
-            } else if (wasFavorite) {
+            } else if (!favorite) {
                 val result = ctx.snackbarHostState.showSnackbar(
                     ctx.strings.text(UiText.LibraryRemoved),
                     ctx.strings.text(UiText.Undo),

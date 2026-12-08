@@ -41,6 +41,7 @@ internal class AppSessionState(
     var isTrackingDialogOpen by mutableStateOf(false)
     var isManageCategoriesDialogOpen by mutableStateOf(false)
     var isEditMangaCategoriesDialogOpen by mutableStateOf(false)
+    var isAddToLibraryCategoryDialogOpen by mutableStateOf(false)
     var pendingMangaOrganizationAction by mutableStateOf<MangaOrganizationAction?>(null)
     var isMangaLibraryActionRunning by mutableStateOf(false)
     var isMangaSourceRefreshing by mutableStateOf(false)

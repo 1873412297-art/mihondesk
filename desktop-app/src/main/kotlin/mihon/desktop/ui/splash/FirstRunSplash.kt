@@ -258,7 +258,7 @@ fun StartupSplash(
                 skip.complete(Unit)
                 true
             }
-            .semantics { contentDescription = "mihondesk" }
+            .semantics { contentDescription = "Mihondesk" }
             .testTag(FIRST_RUN_SPLASH_TEST_TAG),
         contentAlignment = Alignment.Center,
     ) {

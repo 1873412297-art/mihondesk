@@ -200,13 +200,15 @@ fun EditMangaCategoriesDialog(
     assignedCategoryIds: Set<Long>,
     onDismiss: () -> Unit,
     onSave: (List<Long>) -> Unit,
+    title: String? = null,
+    confirmLabel: String? = null,
 ) {
     val strings = LocalStrings.current
-    var selectedIds by remember { mutableStateOf(assignedCategoryIds) }
+    var selectedIds by remember(assignedCategoryIds) { mutableStateOf(assignedCategoryIds) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.categorySetTitle) },
+        title = { Text(title ?: strings.categorySetTitle) },
         text = {
             if (allCategories.isEmpty()) {
                 Text(strings.categoryNoneExist)
@@ -248,7 +250,7 @@ fun EditMangaCategoriesDialog(
                 },
                 modifier = Modifier.testTag("save-manga-categories-button"),
             ) {
-                Text(strings.categorySave)
+                Text(confirmLabel ?: strings.categorySave)
             }
         },
         dismissButton = {

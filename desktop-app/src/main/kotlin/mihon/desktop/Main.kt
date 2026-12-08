@@ -66,7 +66,7 @@ fun main(args: Array<String>) {
             mihon.desktop.platform.PortableLayout.detect(args, executableDirectory).portable,
         )
         DesktopLogger.init(profile.logs)
-        DesktopLogger.info("Main", "Starting mihondesk with args: ${args.joinToString(" ")}")
+        DesktopLogger.info("Main", "Starting Mihondesk with args: ${args.joinToString(" ")}")
         StartupTrace.mark("main() entered (JVM started)")
         DesktopProfileLock.acquire(profile.root).use {
             // Close the race with an updater creating the guard after our initial check.
@@ -133,7 +133,7 @@ fun main(args: Array<String>) {
         }
         if (e is PortableUpdatePendingException) 75 else 1
     }
-    DesktopLogger.info("Main", "Exiting mihondesk with exit code: $exitCode")
+    DesktopLogger.info("Main", "Exiting Mihondesk with exit code: $exitCode")
     DesktopLogger.close()
     exitProcess(exitCode)
 }
