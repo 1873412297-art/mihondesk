@@ -408,7 +408,7 @@ val packagePortableZip by tasks.registering(Zip::class) {
     group = "compose desktop"
     description = "Packages the portable distribution as a standalone ZIP archive"
 
-    archiveBaseName.set("Mihondesk")
+    archiveBaseName.set("mihondesk")
     archiveClassifier.set("windows-x64-portable")
     archiveVersion.set(desktopVersion)
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
@@ -480,8 +480,14 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
     dependsOn("packageMsi", "packageExe", packagePortableZip)
     into(layout.buildDirectory.dir("releases/$desktopVersion"))
     from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
-    from(layout.buildDirectory.dir("compose/binaries/main/msi")) { include("Mihondesk-$desktopVersion.msi") }
-    from(layout.buildDirectory.dir("compose/binaries/main/exe")) { include("Mihondesk-$desktopVersion.exe") }
+    from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
+        include("Mihondesk-$desktopVersion.msi")
+        rename { "mihondesk-$desktopVersion.msi" }
+    }
+    from(layout.buildDirectory.dir("compose/binaries/main/exe")) {
+        include("Mihondesk-$desktopVersion.exe")
+        rename { "mihondesk-$desktopVersion.exe" }
+    }
     from(packagePortableZip.flatMap { it.archiveFile })
     from(rootProject.file("desktop-version.txt"))
     from(generatedVersionResources) { include("mihon-build-info.properties") }
@@ -503,8 +509,8 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
             digest.digest().joinToString("") { "%02x".format(it) } + "  " +
                 root.relativize(file.toPath()).toString().replace('\\', '/')
         }.toList()
-        check(lines.any { it.endsWith("Mihondesk-$desktopVersion.msi") }) { "MSI missing" }
-        check(lines.any { it.endsWith("Mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
+        check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
+        check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
         manifest.writeText(lines.joinToString("\n", postfix = "\n"))
     }
 }

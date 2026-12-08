@@ -21,9 +21,9 @@ if (-not $OutputDirectory) {
 }
 
 $artifacts = @(
-    "Mihondesk-$Version.msi",
-    "Mihondesk-$Version.exe",
-    "Mihondesk-$Version-windows-x64-portable.zip"
+    "mihondesk-$Version.msi",
+    "mihondesk-$Version.exe",
+    "mihondesk-$Version-windows-x64-portable.zip"
 )
 $support = @('desktop-version.txt', 'mihon-build-info.properties')
 

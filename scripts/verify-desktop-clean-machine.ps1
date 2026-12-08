@@ -12,7 +12,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'packagePortableZip failed' }
 }
 if (-not $PortableZip) {
-    $PortableZip = Join-Path $PSScriptRoot "../desktop-app/build/compose/binaries/main/portable/Mihondesk-$expectedVersion-windows-x64-portable.zip"
+    $PortableZip = Join-Path $PSScriptRoot "../desktop-app/build/compose/binaries/main/portable/mihondesk-$expectedVersion-windows-x64-portable.zip"
 }
 $portableZip = (Resolve-Path -LiteralPath $PortableZip).Path
 Write-Host "Found portable zip: $portableZip ($((Get-Item $portableZip).Length / 1MB) MB)" -ForegroundColor Green

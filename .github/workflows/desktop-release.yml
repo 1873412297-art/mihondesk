@@ -82,13 +82,13 @@ jobs:
 
       - name: Verify MSI package (2A static gate)
         shell: pwsh
-        run: .\scripts\verify-msi-package.ps1 -MsiPath "desktop-app/build/releases/$env:VERSION/Mihondesk-$env:VERSION.msi"
+        run: .\scripts\verify-msi-package.ps1 -MsiPath "desktop-app/build/releases/$env:VERSION/mihondesk-$env:VERSION.msi"
 
       - name: Portable smoke test (isolated directory)
         shell: pwsh
         run: >-
           .\scripts\verify-desktop-clean-machine.ps1
-          -PortableZip "desktop-app/build/releases/$env:VERSION/Mihondesk-$env:VERSION-windows-x64-portable.zip"
+          -PortableZip "desktop-app/build/releases/$env:VERSION/mihondesk-$env:VERSION-windows-x64-portable.zip"
           -SkipBuild
 
       - name: Portable updater fault injection (2B)
@@ -167,6 +167,6 @@ jobs:
           shopt -s nullglob
           dmgs=(desktop-app/build/compose/binaries/main/dmg/*.dmg)
           if [ ${#dmgs[@]} -ne 1 ]; then echo "Expected one DMG, found ${#dmgs[@]}"; exit 1; fi
-          target="Mihondesk-${VERSION}-macos-arm64.dmg"
+          target="mihondesk-${VERSION}-macos-arm64.dmg"
           cp "${dmgs[0]}" "$target"
           gh release upload "v${VERSION}" "$target" --repo "$GITHUB_REPOSITORY"
