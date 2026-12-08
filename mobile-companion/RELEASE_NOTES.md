@@ -1,7 +1,13 @@
-### Android 伴侣应用（测试版）
+### Android 伴侣应用（0.2.22）
 
-- `mihondesk-companion-0.2.21.apk`（约 2.2 MB）：手机端伴侣应用。自动读取 Mihon 的备份，通过 Google Drive 与桌面端同步书架、分类和阅读进度；也可以手动导入 / 导出 Mihon 备份（`.tachibk`）。
-- `mihondesk-companion-0.2.21-debug.apk`（约 21 MB）：未压缩版，小安装包无法打开时使用。
+- `mihondesk-companion-0.2.22.apk`（正式签名，配置签名密钥后自动生成）：手机端伴侣应用。自动读取 Mihon 的备份，通过 Google Drive 与桌面端同步书架、分类和阅读进度；也可以手动导入 / 导出 Mihon 备份（`.tachibk`）。
+- `mihondesk-companion-0.2.22-debug.apk`（测试签名，可直接安装）：当前 CI 构建产物，包含完整功能。
+
+**0.2.22 更新内容**
+
+- **首页封面修复**：修复书架卡片封面未撑满 2:3 容器与防盗链图床 403 导致的白板/占位问题，新增 Coil 3 内存与 100 MB 磁盘缓存、浏览器请求头与同源 `Referer`（遇严格 CDN 自动回退重试）及明文 `http://` 封面兼容。
+- **应用内更新管线**：支持前台 24 小时自动检查与手动检查 GitHub Releases 新版伴侣 APK、顶部更新横幅、实时下载进度、SHA-256 完整性校验以及系统安装器权限闭环。
+- **同步与命名**：同步集成最新 `:sync` 核心修复（书签取消语义、手动标未读页码重置、防回声推送），应用名统一为 `Mihondesk 伴侣` / `Mihondesk Companion`。
 
 **使用方法**
 

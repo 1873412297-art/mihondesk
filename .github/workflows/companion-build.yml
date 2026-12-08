@@ -223,9 +223,15 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          apks=(mobile-companion/dist/*.apk)
+          apks=()
+          for candidate in mobile-companion/dist/*.apk; do
+            case "$(basename "$candidate")" in
+              *-unsigned.apk) echo "Skipping unsigned APK for release attachment: $(basename "$candidate")" ;;
+              *) apks+=("$candidate") ;;
+            esac
+          done
           if [ ${#apks[@]} -eq 0 ]; then
-            echo "No APKs found to upload."
+            echo "No installable APKs found to upload."
             exit 1
           fi
           ls -lh "${apks[@]}"
