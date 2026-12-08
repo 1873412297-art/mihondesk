@@ -37,7 +37,7 @@ object TachiyomiExtensionConverter {
     }
 
     const val CONVERTER_VERSION = "7"
-    const val COMPAT_VERSION = "3"
+    const val COMPAT_VERSION = "4"
 
     @Synchronized
     fun convertToMext(
@@ -312,6 +312,13 @@ object TachiyomiExtensionConverter {
                 }
             }
             generatedJars[jarName] = output.toByteArray()
+        }
+        val audit = mihon.extension.host.ExtensionAndroidApiAudit.auditJars(generatedJars.values, javaClass.classLoader)
+        if (!audit.isClean) {
+            mihon.desktop.logging.DesktopLogger.warn(
+                "TachiyomiExtensionConverter",
+                "Extension ${manifest.id} references unimplemented Android APIs: ${audit.summary()}",
+            )
         }
         targetMextFile.parentFile?.mkdirs()
         ZipOutputStream(FileOutputStream(targetMextFile)).use { zos ->

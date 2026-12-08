@@ -61,8 +61,9 @@ fun Call.asObservableSuccess(): Observable<Response> {
     @Suppress("DEPRECATION")
     return asObservable().doOnNext { response ->
         if (!response.isSuccessful) {
+            val failure = response.resolveNetworkFailure()
             response.close()
-            throw HttpException(response.code, response.request.tag(mihon.extension.ipc.NetworkFailure::class.java))
+            throw HttpException(response.code, failure)
         }
     }
 }
@@ -97,12 +98,25 @@ suspend fun Call.awaitSuccess(): Response {
     val callStack = Exception().stackTrace.run { copyOfRange(1, size) }
     val response = await(callStack)
     if (!response.isSuccessful) {
+        val failure = response.resolveNetworkFailure()
         response.close()
-        throw HttpException(response.code, response.request.tag(mihon.extension.ipc.NetworkFailure::class.java))
+        throw HttpException(response.code, failure)
             .apply { stackTrace = callStack }
     }
     return response
 }
+
+private fun Response.resolveNetworkFailure(): mihon.extension.ipc.NetworkFailure =
+    request.tag(mihon.extension.ipc.NetworkFailure::class.java)
+        ?: mihon.extension.ipc.NetworkFailure(
+            kind = when (code) {
+                429 -> mihon.extension.ipc.NetworkFailureKind.RATE_LIMITED
+                401, 403 -> mihon.extension.ipc.NetworkFailureKind.AUTHENTICATION_REQUIRED
+                else -> mihon.extension.ipc.NetworkFailureKind.HTTP_ERROR
+            },
+            statusCode = code,
+            host = request.url.host,
+        )
 
 fun OkHttpClient.newCachelessCallWithProgress(
     request: Request,
