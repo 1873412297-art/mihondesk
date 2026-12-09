@@ -150,7 +150,7 @@ jobs:
   macos:
     name: Build and attach DMG (Apple Silicon)
     needs: windows
-    if: ${{ inputs.macos && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.macos && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     runs-on: ${{ inputs.macos_runner }}
     permissions:
       contents: write
