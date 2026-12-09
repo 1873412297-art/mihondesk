@@ -11,10 +11,22 @@ on:
       version:
         description: Version to release (must match desktop-version.txt)
         required: true
+      windows:
+        description: Build Windows packages and create/replace the draft release
+        type: boolean
+        default: true
       macos:
         description: Also build and attach the Apple Silicon DMG
         type: boolean
         default: true
+      macos_runner:
+        description: Apple Silicon runner image for the macOS DMG job
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+          - macos-latest
+        default: macos-26
       replace:
         description: Rebuild a version that already has a release (it is deleted, with its tag, only after the new build passed its checks)
         type: boolean
@@ -30,6 +42,7 @@ concurrency:
 jobs:
   windows:
     name: Build, verify and draft (Windows)
+    if: ${{ inputs.windows }}
     runs-on: windows-2025
     permissions:
       contents: write
@@ -137,8 +150,8 @@ jobs:
   macos:
     name: Build and attach DMG (Apple Silicon)
     needs: windows
-    if: inputs.macos
-    runs-on: macos-15
+    if: ${{ inputs.macos && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    runs-on: ${{ inputs.macos_runner }}
     permissions:
       contents: write
     env:
@@ -169,4 +182,4 @@ jobs:
           if [ ${#dmgs[@]} -ne 1 ]; then echo "Expected one DMG, found ${#dmgs[@]}"; exit 1; fi
           target="mihondesk-${VERSION}-macos-arm64.dmg"
           cp "${dmgs[0]}" "$target"
-          gh release upload "v${VERSION}" "$target" --repo "$GITHUB_REPOSITORY"
+          gh release upload "v${VERSION}" "$target" --clobber --repo "$GITHUB_REPOSITORY"
