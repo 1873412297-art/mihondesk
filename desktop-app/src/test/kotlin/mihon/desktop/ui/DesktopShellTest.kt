@@ -59,7 +59,15 @@ class DesktopShellTest {
             }
             onNodeWithTag("desktop-density-toggle").assertDoesNotExist()
             onNodeWithTag("desktop-rail-collapse").assertDoesNotExist()
-            val before = onNodeWithTag(DESKTOP_NAVIGATION_RAIL_TEST_TAG).getBoundsInRoot().width
+            val railBounds = onNodeWithTag(DESKTOP_NAVIGATION_RAIL_TEST_TAG).getBoundsInRoot()
+            val toggleBounds = onNodeWithTag(DESKTOP_RAIL_TOGGLE_TEST_TAG).getBoundsInRoot()
+            val settingsBounds = onNodeWithTag("rail-item-settings").getBoundsInRoot()
+            assertTrue(toggleBounds.top >= settingsBounds.bottom, "rail toggle must sit at the bottom of the rail")
+            assertTrue(
+                toggleBounds.bottom <= railBounds.bottom && toggleBounds.top > (railBounds.top + railBounds.bottom) / 2,
+                "rail toggle must be anchored in the bottom-left corner",
+            )
+            val before = railBounds.width
             onNodeWithTag(DESKTOP_RAIL_TOGGLE_TEST_TAG).performClick()
             val collapsed = onNodeWithTag(DESKTOP_NAVIGATION_RAIL_TEST_TAG).getBoundsInRoot().width
             assertTrue(collapsed < before, "collapsed rail must be narrower")

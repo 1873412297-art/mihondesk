@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
@@ -253,7 +252,7 @@ private fun SettingsTab(
 ) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        targetValue = if (selected) colors.primaryContainer else colors.primaryContainer.copy(alpha = 0f),
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "reader-settings-tab-bg",
     )

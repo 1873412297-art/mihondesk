@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -195,7 +194,7 @@ private fun UpcomingCalendarDay(
             isSelected -> colors.primary
             isToday -> colors.primaryContainer
             hovered -> colors.surfaceContainerHigh
-            else -> Color.Transparent
+            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
         },
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "calendar-day-bg",

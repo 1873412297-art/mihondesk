@@ -130,20 +130,6 @@ internal fun DesktopRail(
                 horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                DesktopTooltipBox(
-                    text = "$toggleLabel (${mihon.desktop.platform.DesktopPlatform.primaryModifierLabel}B)",
-                ) {
-                    IconButton(
-                        onClick = onToggle,
-                        modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_RAIL_TOGGLE_TEST_TAG),
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
-                            contentDescription = toggleLabel,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
                 RAIL_PRIMARY_DESTINATIONS.forEach { destination ->
                     RailEntry(
                         destination = destination,
@@ -167,11 +153,11 @@ internal fun DesktopRail(
                         badge = navBadgeFor(destination, updatesUnreadCount, downloadsBadge),
                     )
                 }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
                 if (onLockNow != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    )
                     DesktopTooltipBox(text = strings.text(UiText.LockApp)) {
                         IconButton(
                             onClick = onLockNow,
@@ -182,6 +168,19 @@ internal fun DesktopRail(
                                 contentDescription = strings.text(UiText.LockApp),
                             )
                         }
+                    }
+                }
+                DesktopTooltipBox(
+                    text = "$toggleLabel (${mihon.desktop.platform.DesktopPlatform.primaryModifierLabel}B)",
+                ) {
+                    IconButton(
+                        onClick = onToggle,
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag(DESKTOP_RAIL_TOGGLE_TEST_TAG),
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
+                            contentDescription = toggleLabel,
+                        )
                     }
                 }
             }
@@ -221,7 +220,7 @@ internal fun RailEntry(
         targetValue = when {
             isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
             hovered -> colors.surfaceContainerHigh
-            else -> androidx.compose.ui.graphics.Color.Transparent
+            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
         },
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "rail-entry-bg",

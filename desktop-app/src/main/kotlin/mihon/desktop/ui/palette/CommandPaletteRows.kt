@@ -108,7 +108,11 @@ internal fun PaletteHeader(row: PaletteRow.Header) {
 internal fun PaletteEntryRow(item: PaletteItem, isSelected: Boolean, onHover: () -> Unit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
-        targetValue = if (isSelected) colors.primaryContainer.copy(alpha = 0.85f) else Color.Transparent,
+        targetValue = if (isSelected) {
+            colors.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            colors.primaryContainer.copy(alpha = 0f)
+        },
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "palette-row-bg",
     )

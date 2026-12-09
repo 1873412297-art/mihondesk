@@ -219,7 +219,7 @@ private fun SettingsSectionRow(
         targetValue = when {
             isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
             hovered -> colors.surfaceContainerHigh
-            else -> Color.Transparent
+            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
         },
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "settings-nav-bg",

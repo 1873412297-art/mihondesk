@@ -337,7 +337,7 @@ private fun DrawerChapterItem(
         targetValue = when {
             isCurrent -> colors.primaryContainer.copy(alpha = 0.72f)
             hovered -> colors.surfaceContainerHigh
-            else -> Color.Transparent
+            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
         },
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "drawer-item-bg",
