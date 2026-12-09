@@ -12,9 +12,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import mihon.desktop.extension.DesktopNetworkHelper
 import mihon.desktop.extension.DesktopSourceManager
+import mihon.desktop.extension.SourceRetryPolicy
 import mihon.desktop.extension.WindowsExtensionProcessManager
 import mihon.desktop.extension.downloadSourcePage
 import mihon.desktop.extension.getPageList
+import mihon.desktop.extension.retryTransientSourceRequest
 import mihon.desktop.library.repository.LibraryMutationPort
 import mihon.extension.ipc.RequestPriority
 import mihon.extension.source.model.Page
@@ -41,6 +43,7 @@ internal class DownloadEngine(
     private val onSpeed: (Double) -> Unit,
     private val onCompleted: ((DesktopDownload) -> Unit)?,
     private val onProgress: ((DesktopDownload) -> Unit)?,
+    private val requestRetryPolicy: SourceRetryPolicy = SourceRetryPolicy.Default,
 ) {
 
     internal suspend fun processDownload(download: DesktopDownload) {
@@ -294,7 +297,13 @@ internal class DownloadEngine(
             return sourceManager.getPageList(sourceId, chapter)
         }
         if (processManager != null) {
-            return processManager.getPageList(sourceId, chapter)
+            return retryTransientSourceRequest(
+                operationName = "getPageList",
+                sourceId = sourceId,
+                policy = requestRetryPolicy,
+            ) {
+                processManager.getPageList(sourceId, chapter)
+            }
         }
         throw IllegalStateException("No page list fetcher available")
     }

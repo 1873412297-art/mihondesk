@@ -22,6 +22,13 @@ class SourcePageDownloadRetryTest {
             ),
         ) shouldBe true
         isRetryablePageError(IpcException("request failed", isTimeout = true)) shouldBe true
+        isRetryablePageError(IpcException("HttpException: HTTP error 500 at keiyoushi.a.v.a")) shouldBe true
+        isRetryablePageError(
+            IpcException(
+                "Server error",
+                networkFailure = NetworkFailure(NetworkFailureKind.HTTP_ERROR, 500, "example.com"),
+            ),
+        ) shouldBe true
         isRetryablePageError(SourceHttpException(429)) shouldBe true
         isRetryablePageError(SourceHttpException(503)) shouldBe true
     }
@@ -43,6 +50,7 @@ class SourcePageDownloadRetryTest {
                 networkFailure = NetworkFailure(NetworkFailureKind.WEB_VERIFICATION, 403, "example.com"),
             ),
         ) shouldBe false
+        isRetryablePageError(SourceHttpException(503, kind = NetworkFailureKind.WEB_VERIFICATION)) shouldBe false
         isRetryablePageError(SourceHttpException(404)) shouldBe false
         isRetryablePageError(ReaderFailure.UnsupportedImage("not an image")) shouldBe false
     }

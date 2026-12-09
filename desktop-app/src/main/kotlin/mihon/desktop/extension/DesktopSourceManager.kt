@@ -123,6 +123,7 @@ class DesktopSourceManager(
     internal var localMangaRepository: LibraryRepository? = null,
     internal var repository: LibraryRepository? = null,
     internal var localRepository: LibraryRepository? = null,
+    internal val requestRetryPolicy: SourceRetryPolicy = SourceRetryPolicy.Default,
 ) : Closeable {
 
     companion object {

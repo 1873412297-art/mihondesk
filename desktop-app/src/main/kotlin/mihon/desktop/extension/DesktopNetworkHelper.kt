@@ -1,34 +1,19 @@
 package mihon.desktop.extension
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import mihon.extension.ipc.BrokerHttpRequest
 import mihon.extension.ipc.BrokerHttpResponse
 import mihon.extension.ipc.NetworkFailureKind
 import mihon.extension.network.TlsFallback
 import mihon.extension.network.withTlsFallback
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-
-class SourceHttpException(
-    val code: Int,
-    val retryAfterMillis: Long? = null,
-    val kind: NetworkFailureKind? = null,
-) : IOException("HTTP $code${kind?.let { " · $it" }.orEmpty()}")
 
 class DesktopNetworkHelper(
     client: OkHttpClient = OkHttpClient.Builder()
@@ -134,9 +119,7 @@ class DesktopNetworkHelper(
         if (response.code !in 200..299) {
             throw SourceHttpException(
                 response.code,
-                retryAfter(
-                    response.headers.entries.firstOrNull { it.key.equals("Retry-After", true) }?.value?.firstOrNull(),
-                ),
+                retryAfter(response.retryAfterHeader()),
                 response.failureKind(),
             )
         }
@@ -264,27 +247,11 @@ class DesktopNetworkHelper(
             ?: request.body?.toByteArray()
             ?: request.bodyFileName?.let { readSpilledBody(it) }
         require((bytes?.size ?: 0) <= MAX_RESPONSE_BYTES) { "Request body exceeds 64 MiB" }
-        val headers = linkedMapOf<String, List<String>>()
-        request.headers.forEach { (key, value) -> headers[key] = listOf(value) }
-        request.headerValues.forEach { (key, values) ->
-            headers.keys.removeAll { it.equals(key, true) }
-            headers[key] = values
-        }
+        val headers = mergeBrokerHeaders(request)
         repeat(MAX_REDIRECTS + 1) { hop ->
             mihon.desktop.logging.DesktopLogger.debug("DesktopNetworkHelper", "Forwarding $method $url for $identity")
             enforceDomainAccess(url, owner, browsing, permittedCdnRedirect)
-            val okRequest = buildOkHttpRequest(url, method, bytes, headers, identity)
-            val response = scheduler.withPermit(url.host, "$identity:${request.sourceId}", request.priority) {
-                awaitResponse(okRequest, identity).also { received ->
-                    if (received.code == 429 || received.code == 503) {
-                        retryAfter(
-                            received.headers.entries.firstOrNull {
-                                it.key.equals("Retry-After", true)
-                            }?.value?.firstOrNull(),
-                        )?.let { scheduler.deferHost(url.host, it) }
-                    }
-                }
-            }
+            val response = executeSingleHop(url, method, bytes, headers, identity, request, browsing)
             val location = response.headers.entries
                 .firstOrNull { it.key.equals("Location", true) }?.value?.firstOrNull()
             if (response.code !in REDIRECT_CODES || location == null) return response
@@ -296,21 +263,52 @@ class DesktopNetworkHelper(
                 domainRegistry.registerRedirectHost(next.host, owner)
             }
             if (next.host != url.host || next.scheme != url.scheme || next.port != url.port) {
-                headers.keys.removeAll {
-                    it.equals("Authorization", true) || it.equals("Cookie", true) || it.equals("Host", true)
-                }
+                stripCrossOriginHeaders(headers)
             }
             if ((response.code in setOf(301, 302) && method == "POST") || (response.code == 303 && method != "HEAD")) {
                 method = "GET"
                 bytes = null
-                headers.keys.removeAll {
-                    it.equals("Content-Type", true) || it.equals("Content-Length", true) ||
-                        it.equals("Transfer-Encoding", true)
-                }
+                stripBodyHeaders(headers)
             }
             url = next
         }
         error("Unreachable redirect state")
+    }
+
+    private suspend fun executeSingleHop(
+        url: HttpUrl,
+        method: String,
+        bytes: ByteArray?,
+        headers: Map<String, List<String>>,
+        identity: String,
+        request: BrokerHttpRequest,
+        browsing: Boolean,
+    ): DesktopNetworkResponse {
+        val okRequest = buildBrokerOkHttpRequest(
+            url = url,
+            method = method,
+            bytes = bytes,
+            headers = headers,
+            identity = identity,
+            cookieStore = cookieStore,
+            memoryCookies = memoryCookies,
+            userAgentFor = ::userAgentFor,
+            isStubUserAgent = ::isStubUserAgent,
+        )
+        // Never retry requests inside the transport broker (especially non-GET); idempotent
+        // read retries belong at the source-request/page-download layer to avoid amplification.
+        return scheduler.withPermit(url.host, "$identity:${request.sourceId}", request.priority) {
+            awaitBrokerHttpResponse(
+                client = currentClient(),
+                request = okRequest,
+                identity = identity,
+                cookieStore = cookieStore,
+                memoryCookies = memoryCookies,
+                maxResponseBytes = MAX_RESPONSE_BYTES,
+            ).also { received ->
+                applyTransientHostBackoff(url.host, received, browsing)
+            }
+        }
     }
 
     private fun enforceDomainAccess(
@@ -341,86 +339,27 @@ class DesktopNetworkHelper(
         }
     }
 
-    private fun buildOkHttpRequest(
-        url: HttpUrl,
-        method: String,
-        bytes: ByteArray?,
-        headers: Map<String, List<String>>,
-        identity: String,
-    ): Request {
-        val builder = Request.Builder().url(url)
-        headers.forEach { (key, values) -> values.forEach { builder.addHeader(key, it) } }
-        val stored = cookieStore?.loadForRequest(identity, url)
-            ?: memoryCookies[identity].orEmpty().filter {
-                it.expiresAt > System.currentTimeMillis() && it.matches(url)
+    private fun applyTransientHostBackoff(
+        host: String,
+        response: DesktopNetworkResponse,
+        browsing: Boolean,
+    ) {
+        if (response.code !in TRANSIENT_BACKOFF_CODES) return
+        val explicitDelay = retryAfter(response.retryAfterHeader())
+        if (explicitDelay != null) {
+            if (explicitDelay > 0L) {
+                scheduler.deferHost(host, explicitDelay)
             }
-        // Cloudflare binds cf_clearance to the browser that solved the challenge, so a verified
-        // session must be replayed with the WebView's User-Agent even if the extension sets its own.
-        // A bare "Mozilla/5.0" is the same problem from the other side: chapter pages answer 403
-        // (cf-mitigated: challenge) unless the agent names a real browser.
-        val verified = stored.any { it.name == "cf_clearance" }
-        val declaredAgent = headers.entries
-            .firstOrNull { it.key.equals("User-Agent", true) }
-            ?.value
-            ?.firstOrNull { it.isNotBlank() }
-        if (verified || isStubUserAgent(declaredAgent)) {
-            builder.header("User-Agent", userAgentFor(url.toString()))
+            return
         }
-        val ownCookie = headers.entries.filter { it.key.equals("Cookie", true) }
-            .flatMap { it.value }.joinToString("; ").takeIf { it.isNotBlank() }
-        val ownNames = ownCookie.orEmpty().split(';').map { it.substringBefore('=').trim() }.toSet()
-        // Extension cookies win on name clashes; session cookies (e.g. cf_clearance) are appended.
-        val selected = stored.filter { it.name !in ownNames }.joinToString("; ") { "${it.name}=${it.value}" }
-        // User-entered cookies have no Secure metadata and are restricted to HTTPS.
-        val manual = if (url.isHttps && ownCookie == null) cookieStore?.getCookieHeader(url.host) else null
-        val value = listOfNotNull(ownCookie, selected.takeIf { it.isNotBlank() }, manual).joinToString("; ")
-        if (value.isNotBlank()) builder.header("Cookie", value)
-        val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()
-        val body = when (method) {
-            "GET", "HEAD" -> null
-            "POST", "PUT", "PATCH" -> (bytes ?: ByteArray(0)).toRequestBody(contentType?.toMediaTypeOrNull())
-            else -> bytes?.toRequestBody(contentType?.toMediaTypeOrNull())
+        if (!browsing && response.failureKind() != NetworkFailureKind.WEB_VERIFICATION) {
+            val cooldown = if (response.code == 429) {
+                DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS
+            } else {
+                DEFAULT_SERVER_ERROR_COOLDOWN_MILLIS
+            }
+            scheduler.deferHost(host, cooldown)
         }
-        return builder.method(method, body).build()
-    }
-
-    private suspend fun awaitResponse(
-        request: Request,
-        identity: String,
-    ): DesktopNetworkResponse = suspendCancellableCoroutine { continuation ->
-        val call = currentClient().newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(error)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val result = response.use {
-                        val parsed = Cookie.parseAll(it.request.url, it.headers)
-                        if (cookieStore != null) {
-                            cookieStore.saveFromResponse(identity, it.request.url, parsed)
-                        } else {
-                            memoryCookies.compute(identity) { _, old ->
-                                old.orEmpty().filter { cookie ->
-                                    cookie.expiresAt > System.currentTimeMillis() && parsed.none { fresh ->
-                                        fresh.name == cookie.name && fresh.domain == cookie.domain &&
-                                            fresh.path == cookie.path
-                                    }
-                                } + parsed.filter { cookie -> cookie.expiresAt > System.currentTimeMillis() }
-                            }
-                        }
-                        val content = it.body.byteStream().use { stream -> stream.readNBytes(MAX_RESPONSE_BYTES + 1) }
-                        if (content.size > MAX_RESPONSE_BYTES) throw IOException("HTTP response exceeds 64 MiB")
-                        DesktopNetworkResponse(it.code, it.headers.toMultimap(), content, it.request.url.toString())
-                    }
-                    if (continuation.isActive) continuation.resume(result)
-                } catch (failure: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(failure)
-                }
-            }
-        })
     }
 
     override fun close() {
@@ -435,28 +374,14 @@ class DesktopNetworkHelper(
         private const val MAX_INLINE_BYTES = 4 * 1024 * 1024
         private const val SPILL_THRESHOLD_BYTES = 256 * 1024
         private const val MAX_REDIRECTS = 8
-        private val BINARY_CONTENT_PREFIXES = listOf("image/", "video/", "audio/", "application/octet-stream", "font/")
-
-        internal fun isBinaryContentType(headers: Map<String, List<String>>): Boolean {
-            val contentType = headers.entries
-                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
-                ?.value
-                ?.firstOrNull()
-                ?.trim()
-                ?.lowercase()
-                ?: return false
-            return BINARY_CONTENT_PREFIXES.any { contentType.startsWith(it) }
-        }
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        private val TRANSIENT_BACKOFF_CODES = setOf(429, 500, 502, 503, 504)
+        private const val DEFAULT_SERVER_ERROR_COOLDOWN_MILLIS = 200L
+        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 500L
 
-        internal fun retryAfter(raw: String?): Long? {
-            raw ?: return null
-            raw.trim().toLongOrNull()?.let { return it.coerceIn(0, 86400) * 1000 }
-            return runCatching {
-                val time = java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                    .toInstant().toEpochMilli()
-                (time - System.currentTimeMillis()).coerceIn(0, 86400000)
-            }.getOrNull()
-        }
+        internal fun isBinaryContentType(headers: Map<String, List<String>>): Boolean =
+            isBinaryContentHeaders(headers)
+
+        internal fun retryAfter(raw: String?): Long? = parseRetryAfterMillis(raw)
     }
 }

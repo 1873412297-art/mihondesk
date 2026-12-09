@@ -1,6 +1,15 @@
 package mihon.desktop.extension
 
 import mihon.extension.ipc.NetworkFailureKind
+import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+class SourceHttpException(
+    val code: Int,
+    val retryAfterMillis: Long? = null,
+    val kind: NetworkFailureKind? = null,
+) : IOException("HTTP $code${kind?.let { " · $it" }.orEmpty()}")
 
 internal data class DesktopNetworkResponse(
     val code: Int,
@@ -8,6 +17,11 @@ internal data class DesktopNetworkResponse(
     val bytes: ByteArray,
     val url: String,
 ) {
+    fun retryAfterHeader(): String? = headers.entries
+        .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+        ?.value
+        ?.firstOrNull()
+
     fun failureKind(): NetworkFailureKind? {
         val preview = bytes.take(8_192).toByteArray().toString(Charsets.UTF_8).lowercase()
         return when {
@@ -26,4 +40,30 @@ internal data class DesktopNetworkResponse(
             else -> null
         }
     }
+}
+
+internal fun isBinaryContentHeaders(headers: Map<String, List<String>>): Boolean {
+    val contentType = headers.entries
+        .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+        ?.value
+        ?.firstOrNull()
+        ?.trim()
+        ?.lowercase()
+        ?: return false
+    return BINARY_CONTENT_PREFIXES.any { contentType.startsWith(it) }
+}
+
+private val BINARY_CONTENT_PREFIXES = listOf("image/", "video/", "audio/", "application/octet-stream", "font/")
+
+internal fun parseRetryAfterMillis(
+    raw: String?,
+    nowMillis: Long = System.currentTimeMillis(),
+): Long? {
+    raw ?: return null
+    raw.trim().toLongOrNull()?.let { return it.coerceIn(0L, 86_400L) * 1_000L }
+    return runCatching {
+        val time = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant().toEpochMilli()
+        (time - nowMillis).coerceIn(0L, 86_400_000L)
+    }.getOrNull()
 }

@@ -116,7 +116,7 @@ internal suspend fun DesktopSourceManager.getPopular(sourceId: Long, page: Int):
     if (builtin != null) {
         return@withContext builtin.getPopularManga(page)
     }
-    withLoadedExtensionSource(sourceId) { proc -> proc.getPopular(sourceId, page) }
+    withTransientExtensionRetry("getPopular", sourceId) { proc -> proc.getPopular(sourceId, page) }
 }
 
 internal suspend fun DesktopSourceManager.getLatest(sourceId: Long, page: Int): MangasPage = withContext(
@@ -126,7 +126,7 @@ internal suspend fun DesktopSourceManager.getLatest(sourceId: Long, page: Int): 
     if (builtin != null) {
         return@withContext builtin.getLatestUpdates(page)
     }
-    withLoadedExtensionSource(sourceId) { proc -> proc.getLatest(sourceId, page) }
+    withTransientExtensionRetry("getLatest", sourceId) { proc -> proc.getLatest(sourceId, page) }
 }
 
 /**
@@ -159,7 +159,7 @@ internal suspend fun DesktopSourceManager.searchManga(
     if (builtin != null) {
         return@withContext builtin.searchManga(page, query, filters)
     }
-    withLoadedExtensionSource(sourceId) { proc -> proc.searchManga(sourceId, page, query, filters) }
+    withTransientExtensionRetry("searchManga", sourceId) { proc -> proc.searchManga(sourceId, page, query, filters) }
 }
 
 internal suspend fun DesktopSourceManager.getMangaDetails(sourceId: Long, manga: SManga): SManga = withContext(
@@ -169,7 +169,7 @@ internal suspend fun DesktopSourceManager.getMangaDetails(sourceId: Long, manga:
     if (builtin != null) {
         return@withContext builtin.getMangaDetails(manga)
     }
-    withLoadedExtensionSource(sourceId) { proc -> proc.getMangaDetails(sourceId, manga) }
+    withTransientExtensionRetry("getMangaDetails", sourceId) { proc -> proc.getMangaDetails(sourceId, manga) }
 }
 
 internal suspend fun DesktopSourceManager.getChapterList(sourceId: Long, manga: SManga): List<SChapter> = withContext(
@@ -179,7 +179,7 @@ internal suspend fun DesktopSourceManager.getChapterList(sourceId: Long, manga: 
     if (builtin != null) {
         return@withContext builtin.getChapterList(manga)
     }
-    withLoadedExtensionSource(sourceId) { proc -> proc.getChapterList(sourceId, manga) }
+    withTransientExtensionRetry("getChapterList", sourceId) { proc -> proc.getChapterList(sourceId, manga) }
 }
 
 internal suspend fun DesktopSourceManager.getPageList(sourceId: Long, chapter: SChapter): List<Page> = withContext(
@@ -190,7 +190,7 @@ internal suspend fun DesktopSourceManager.getPageList(sourceId: Long, chapter: S
         return@withContext builtin.getPageList(chapter)
     }
     if (processManager == null) return@withContext emptyList()
-    withLoadedExtensionSource(sourceId) { proc -> proc.getPageList(sourceId, chapter) }
+    withTransientExtensionRetry("getPageList", sourceId) { proc -> proc.getPageList(sourceId, chapter) }
 }
 
 internal suspend fun DesktopSourceManager.getImage(sourceId: Long, page: Page): ByteArray? = withContext(
@@ -206,3 +206,15 @@ internal suspend fun DesktopSourceManager.getImage(sourceId: Long, page: Page): 
 // ---------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------
+
+private suspend fun <T> DesktopSourceManager.withTransientExtensionRetry(
+    operationName: String,
+    sourceId: Long,
+    operation: suspend (WindowsExtensionProcessManager) -> T,
+): T = retryTransientSourceRequest(
+    operationName = operationName,
+    sourceId = sourceId,
+    policy = requestRetryPolicy,
+) {
+    withLoadedExtensionSource(sourceId, operation)
+}
