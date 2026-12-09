@@ -476,12 +476,60 @@ class SettingsScreenTest {
         appLockController.isLocked.value shouldBe true
         appLockController.unlock("5678") shouldBe mihon.desktop.security.UnlockResult.Success
 
-        // Disable clears the credential but leaves the rest of the preferences alone.
+        // Disable button requires current PIN verification; wrong PIN keeps the lock enabled.
         onNodeWithTag("security-disable-button").performScrollTo().performClick()
+        onNodeWithTag(DISABLE_LOCK_PIN_FIELD_TEST_TAG).performTextInput("0000")
+        onNodeWithTag(DISABLE_LOCK_CONFIRM_BUTTON_TEST_TAG).performClick()
+        onNodeWithTag(DISABLE_LOCK_ERROR_TEST_TAG).assertExists()
+        prefStore.load().appLockEnabled shouldBe true
+        onNodeWithTag(DISABLE_LOCK_CANCEL_BUTTON_TEST_TAG).performClick()
+
+        // Toggling the enable switch off also requires current PIN verification.
+        onNodeWithTag("security-enable-switch").performScrollTo().performClick()
+        onNodeWithTag(DISABLE_LOCK_PIN_FIELD_TEST_TAG).performTextInput("5678")
+        onNodeWithTag(DISABLE_LOCK_CONFIRM_BUTTON_TEST_TAG).performClick()
         prefStore.load().appLockEnabled shouldBe false
         prefStore.load().appLockPinHash shouldBe ""
         prefStore.load().appLockPinSalt shouldBe ""
         prefStore.load().appLockPinIterations shouldBe 0
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `disable lock dialog supports system identity verification fallback`() = runComposeUiTest(
+        testTimeout = UI_TEST_TIMEOUT,
+    ) {
+        val prefStore = DesktopPreferenceStore(tempDir.resolve("preferences-security-sysauth.properties"))
+        val readerSettingsStore = DesktopReaderSettingsStore(prefStore)
+        var authResult: mihon.desktop.security.SystemAuthResult = mihon.desktop.security.SystemAuthResult.Failed
+        val appLockController = DesktopAppLockController(
+            preferenceStore = prefStore,
+            clock = { 0L },
+            systemAuthenticator = mihon.desktop.security.SystemUserAuthenticator { _, _ -> authResult },
+        )
+        appLockController.enableWithPin("1234")
+
+        setContent {
+            Box(modifier = Modifier.requiredSize(900.dp, 800.dp)) {
+                SettingsScreen(
+                    preferenceStore = prefStore,
+                    readerSettingsStore = readerSettingsStore,
+                    appLockController = appLockController,
+                )
+            }
+        }
+
+        onNodeWithTag("settings-section-Security").performClick()
+        onNodeWithTag("security-disable-button").performScrollTo().performClick()
+        onNodeWithTag(DISABLE_LOCK_SYSTEM_AUTH_BUTTON_TEST_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(DISABLE_LOCK_ERROR_TEST_TAG).assertExists()
+        prefStore.load().appLockEnabled shouldBe true
+
+        authResult = mihon.desktop.security.SystemAuthResult.Verified
+        onNodeWithTag(DISABLE_LOCK_SYSTEM_AUTH_BUTTON_TEST_TAG).performClick()
+        waitForIdle()
+        prefStore.load().appLockEnabled shouldBe false
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -2,6 +2,8 @@ package mihon.desktop.security
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import mihon.desktop.preferences.DesktopPreferenceStore
 import mihon.desktop.preferences.DesktopPreferences
 import mihon.desktop.preferences.ThemeMode
@@ -138,13 +140,57 @@ class DesktopAppLockControllerTest {
     }
 
     @Test
-    fun `forgot pin path disables lock clears credential and preserves library data`() {
+    fun `disable lock with pin requires the current pin and preserves library data`() {
         val store = store()
         store.save(DesktopPreferences(themeMode = ThemeMode.Dark, incognitoMode = true))
         val controller = DesktopAppLockController(store, clock = { 0L })
         controller.enableWithPin("1234")
 
-        controller.disableLock()
+        controller.disableLockWithPin("0000") shouldBe DisableLockResult.WrongPin
+        store.load().appLockEnabled shouldBe true
+        controller.verifyPin("1234") shouldBe true
+
+        controller.disableLockWithPin("1234") shouldBe DisableLockResult.Success
+
+        val loaded = store.load()
+        loaded.appLockEnabled shouldBe false
+        loaded.appLockPinHash shouldBe ""
+        loaded.appLockPinSalt shouldBe ""
+        loaded.appLockPinIterations shouldBe 0
+        loaded.themeMode shouldBe ThemeMode.Dark
+        loaded.incognitoMode shouldBe true
+        controller.isLocked.value shouldBe false
+    }
+
+    @Test
+    fun `system auth reset only disables lock when OS verification succeeds`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = store()
+        store.save(DesktopPreferences(themeMode = ThemeMode.Dark, incognitoMode = true))
+        var nextResult: SystemAuthResult = SystemAuthResult.Cancelled
+        val controller = DesktopAppLockController(
+            preferenceStore = store,
+            clock = { 0L },
+            systemAuthenticator = SystemUserAuthenticator { _, _ -> nextResult },
+            ioDispatcher = dispatcher,
+        )
+        controller.enableWithPin("1234")
+        controller.lockNow()
+
+        for (rejected in listOf(
+            SystemAuthResult.Cancelled,
+            SystemAuthResult.Failed,
+            SystemAuthResult.Unavailable("not configured"),
+        )) {
+            nextResult = rejected
+            controller.resetLockWithSystemAuth("Verify") shouldBe rejected
+            controller.isLocked.value shouldBe true
+            store.load().appLockEnabled shouldBe true
+            controller.verifyPin("1234") shouldBe true
+        }
+
+        nextResult = SystemAuthResult.Verified
+        controller.resetLockWithSystemAuth("Verify") shouldBe SystemAuthResult.Verified
 
         val loaded = store.load()
         loaded.appLockEnabled shouldBe false

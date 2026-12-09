@@ -210,7 +210,9 @@ private fun AppLockedContent(
         DesktopAppLockGate(
             isLocked = locked,
             onUnlock = { app.lock.unlock(it) == UnlockResult.Success },
-            onForgotPinConfirmed = app.lock::disableLock,
+            onResetWithSystemAuth = { reason ->
+                app.lock.resetLockWithSystemAuth(reason, windowController.composeWindow)
+            },
         ) {
             AppDestinationRoute(app, ctx, live, runtime, windowController, updates)
         }

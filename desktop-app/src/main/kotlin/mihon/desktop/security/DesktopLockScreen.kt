@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +32,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import mihon.desktop.i18n.DesktopStrings
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
+import mihon.desktop.logging.DesktopLogger
 
 const val DESKTOP_LOCK_SCREEN_TEST_TAG = "desktop-lock-screen"
 const val DESKTOP_LOCK_PIN_FIELD_TEST_TAG = "desktop-lock-pin-field"
@@ -43,6 +48,13 @@ const val DESKTOP_LOCK_FORGOT_PIN_BUTTON_TEST_TAG = "desktop-lock-forgot-pin-but
 const val DESKTOP_LOCK_FORGOT_CONFIRM_BUTTON_TEST_TAG = "desktop-lock-forgot-confirm-button"
 const val DESKTOP_LOCK_FORGOT_CANCEL_BUTTON_TEST_TAG = "desktop-lock-forgot-cancel-button"
 
+internal fun systemAuthFailureMessage(result: SystemAuthResult, strings: DesktopStrings): String? = when (result) {
+    SystemAuthResult.Verified -> null
+    SystemAuthResult.Cancelled -> strings.text(UiText.SystemAuthCancelled)
+    SystemAuthResult.Failed -> strings.text(UiText.SystemAuthFailed)
+    is SystemAuthResult.Unavailable -> strings.text(UiText.SystemAuthUnavailable)
+}
+
 /**
  * Full-window lock screen. The parent (see [DesktopAppLockGate]) only composes this when the app is
  * locked, so no destination content or shell chrome is visible or interactive behind it.
@@ -50,16 +62,19 @@ const val DESKTOP_LOCK_FORGOT_CANCEL_BUTTON_TEST_TAG = "desktop-lock-forgot-canc
 @Composable
 fun DesktopLockScreen(
     onUnlock: (String) -> Boolean,
-    onForgotPinConfirmed: () -> Unit,
+    onResetWithSystemAuth: suspend (reason: String) -> SystemAuthResult,
     modifier: Modifier = Modifier,
     appName: String = "Mihondesk",
 ) {
     val strings = LocalStrings.current
+    val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var verifying by remember { mutableStateOf(false) }
     var showForgotConfirmation by remember { mutableStateOf(false) }
 
     fun submitPin() {
+        if (verifying) return
         if (pin.isBlank()) {
             error = strings.text(UiText.EnterPin)
             return
@@ -70,6 +85,26 @@ fun DesktopLockScreen(
         } else {
             pin = ""
             error = strings.text(UiText.WrongPin)
+        }
+    }
+
+    fun startSystemVerification() {
+        if (verifying) return
+        showForgotConfirmation = false
+        verifying = true
+        error = null
+        scope.launch {
+            try {
+                val result = onResetWithSystemAuth(strings.text(UiText.SystemAuthPromptReason))
+                error = systemAuthFailureMessage(result, strings)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DesktopLogger.warn("AppLock", "System identity verification failed unexpectedly", e)
+                error = strings.text(UiText.SystemAuthFailed)
+            } finally {
+                verifying = false
+            }
         }
     }
 
@@ -106,6 +141,7 @@ fun DesktopLockScreen(
                     pin = it
                     error = null
                 },
+                enabled = !verifying,
                 label = { Text(strings.text(UiText.Pin)) },
                 singleLine = true,
                 isError = error != null,
@@ -129,6 +165,7 @@ fun DesktopLockScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = { submitPin() },
+                enabled = !verifying,
                 modifier = Modifier.testTag(DESKTOP_LOCK_UNLOCK_BUTTON_TEST_TAG),
             ) {
                 Text(strings.text(UiText.Unlock))
@@ -136,9 +173,16 @@ fun DesktopLockScreen(
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(
                 onClick = { showForgotConfirmation = true },
+                enabled = !verifying,
                 modifier = Modifier.testTag(DESKTOP_LOCK_FORGOT_PIN_BUTTON_TEST_TAG),
             ) {
-                Text(strings.text(UiText.ForgotPin))
+                Text(
+                    if (verifying) {
+                        strings.text(UiText.VerifyingIdentity)
+                    } else {
+                        strings.text(UiText.ForgotPin)
+                    },
+                )
             }
         }
     }
@@ -154,13 +198,10 @@ fun DesktopLockScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        showForgotConfirmation = false
-                        onForgotPinConfirmed()
-                    },
+                    onClick = { startSystemVerification() },
                     modifier = Modifier.testTag(DESKTOP_LOCK_FORGOT_CONFIRM_BUTTON_TEST_TAG),
                 ) {
-                    Text(strings.text(UiText.DisableLockAction))
+                    Text(strings.text(UiText.VerifyAndDisableLock))
                 }
             },
             dismissButton = {
@@ -183,13 +224,13 @@ fun DesktopLockScreen(
 fun DesktopAppLockGate(
     isLocked: Boolean,
     onUnlock: (String) -> Boolean,
-    onForgotPinConfirmed: () -> Unit,
+    onResetWithSystemAuth: suspend (reason: String) -> SystemAuthResult,
     content: @Composable () -> Unit,
 ) {
     if (isLocked) {
         DesktopLockScreen(
             onUnlock = onUnlock,
-            onForgotPinConfirmed = onForgotPinConfirmed,
+            onResetWithSystemAuth = onResetWithSystemAuth,
         )
     } else {
         content()

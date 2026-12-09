@@ -35,6 +35,7 @@ internal fun ChangePinCard(
     appLockController: DesktopAppLockController,
     onChanged: () -> Unit,
     onMessage: (String?) -> Unit,
+    onRequestDisable: () -> Unit,
 ) {
     val strings = LocalStrings.current
     var currentPin by remember { mutableStateOf("") }
@@ -77,9 +78,7 @@ internal fun ChangePinCard(
                 },
                 onDisable = {
                     error = null
-                    appLockController.disableLock()
-                    onChanged()
-                    onMessage(strings.text(UiText.LockDisabled))
+                    onRequestDisable()
                 },
             )
         }

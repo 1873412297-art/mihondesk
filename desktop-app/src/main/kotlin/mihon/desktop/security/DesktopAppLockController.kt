@@ -1,10 +1,14 @@
 package mihon.desktop.security
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import mihon.desktop.preferences.DesktopPreferenceStore
 import mihon.desktop.preferences.DesktopPreferences
+import java.awt.Window
 import java.security.SecureRandom
 
 const val MIN_PIN_LENGTH = 4
@@ -26,6 +30,12 @@ enum class ChangePinResult {
     NotConfigured,
 }
 
+enum class DisableLockResult {
+    Success,
+    WrongPin,
+    NotConfigured,
+}
+
 /**
  * Owns the desktop app-lock state and persists the salted PIN credential through
  * [DesktopPreferenceStore].
@@ -38,6 +48,8 @@ class DesktopAppLockController(
     private val preferenceStore: DesktopPreferenceStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
+    private val systemAuthenticator: SystemUserAuthenticator = createDefaultSystemUserAuthenticator(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
     private var preferences: DesktopPreferences = preferenceStore.load()
@@ -226,11 +238,37 @@ class DesktopAppLockController(
     }
 
     /**
-     * Disables app lock and clears the stored credential. User data (library, downloads,
+     * Disables app lock only after verifying [currentPin]. User data (library, downloads,
      * history, ...) is never touched.
      */
     @Synchronized
-    fun disableLock() {
+    fun disableLockWithPin(currentPin: String): DisableLockResult {
+        reloadPreferences()
+        if (!preferences.appLockEnabled || !isPinConfigured()) return DisableLockResult.NotConfigured
+        if (!verifyPin(currentPin)) return DisableLockResult.WrongPin
+        clearLockState()
+        return DisableLockResult.Success
+    }
+
+    /**
+     * Prompts the host OS to verify the current desktop user (e.g. Windows Hello or Windows account
+     * credentials) and disables app lock only when verification succeeds.
+     */
+    suspend fun resetLockWithSystemAuth(
+        reason: String,
+        ownerWindow: Window? = null,
+    ): SystemAuthResult {
+        val result = withContext(ioDispatcher) {
+            systemAuthenticator.authenticate(reason, ownerWindow)
+        }
+        if (result is SystemAuthResult.Verified) {
+            clearLockState()
+        }
+        return result
+    }
+
+    @Synchronized
+    private fun clearLockState() {
         reloadPreferences()
         preferences = preferenceStore.updatePreferences {
             it.copy(

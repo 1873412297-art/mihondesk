@@ -42,7 +42,7 @@ class DesktopLockScreenTest {
                         if (result == UnlockResult.Success) unlocked = true
                         result == UnlockResult.Success
                     },
-                    onForgotPinConfirmed = {},
+                    onResetWithSystemAuth = { SystemAuthResult.Cancelled },
                 )
             }
         }
@@ -60,25 +60,41 @@ class DesktopLockScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `forgot pin only disables lock after explicit confirmation`() = runComposeUiTest {
-        var forgotConfirmed = false
+    fun `forgot pin requires confirmation and system verification before disabling lock`() = runComposeUiTest {
+        var authCalls = 0
+        var lastReason = ""
+        var nextResult: SystemAuthResult = SystemAuthResult.Failed
 
         setContent {
             Box(modifier = Modifier.requiredSize(800.dp, 600.dp)) {
                 DesktopLockScreen(
                     onUnlock = { false },
-                    onForgotPinConfirmed = { forgotConfirmed = true },
+                    onResetWithSystemAuth = { reason ->
+                        authCalls++
+                        lastReason = reason
+                        nextResult
+                    },
                 )
             }
         }
 
         onNodeWithTag(DESKTOP_LOCK_FORGOT_PIN_BUTTON_TEST_TAG).performClick()
         onNodeWithTag(DESKTOP_LOCK_FORGOT_CANCEL_BUTTON_TEST_TAG).performClick()
-        forgotConfirmed shouldBe false
+        authCalls shouldBe 0
 
         onNodeWithTag(DESKTOP_LOCK_FORGOT_PIN_BUTTON_TEST_TAG).performClick()
         onNodeWithTag(DESKTOP_LOCK_FORGOT_CONFIRM_BUTTON_TEST_TAG).performClick()
-        forgotConfirmed shouldBe true
+        waitForIdle()
+        authCalls shouldBe 1
+        lastReason.isNotBlank() shouldBe true
+        onNodeWithTag(DESKTOP_LOCK_ERROR_TEST_TAG).assertExists()
+
+        nextResult = SystemAuthResult.Verified
+        onNodeWithTag(DESKTOP_LOCK_FORGOT_PIN_BUTTON_TEST_TAG).performClick()
+        onNodeWithTag(DESKTOP_LOCK_FORGOT_CONFIRM_BUTTON_TEST_TAG).performClick()
+        waitForIdle()
+        authCalls shouldBe 2
+        onNodeWithTag(DESKTOP_LOCK_ERROR_TEST_TAG).assertDoesNotExist()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -91,7 +107,7 @@ class DesktopLockScreenTest {
                 DesktopAppLockGate(
                     isLocked = true,
                     onUnlock = { false },
-                    onForgotPinConfirmed = {},
+                    onResetWithSystemAuth = { SystemAuthResult.Cancelled },
                 ) {
                     Button(
                         onClick = { contentClicks++ },
@@ -116,7 +132,7 @@ class DesktopLockScreenTest {
                 DesktopAppLockGate(
                     isLocked = false,
                     onUnlock = { true },
-                    onForgotPinConfirmed = {},
+                    onResetWithSystemAuth = { SystemAuthResult.Cancelled },
                 ) {
                     Text("Library content", modifier = Modifier.testTag("unlocked-content"))
                 }

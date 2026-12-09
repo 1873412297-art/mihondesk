@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -17,7 +16,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,13 +46,10 @@ internal fun SecuritySettingsPane(
     val strings = LocalStrings.current
     val preferences = presenter.preferences.value
     var showSetPinDialog by remember { mutableStateOf(false) }
+    var showDisableLockDialog by remember { mutableStateOf(false) }
     var setPin by remember { mutableStateOf("") }
     var setPinConfirm by remember { mutableStateOf("") }
     var setPinError by remember { mutableStateOf<String?>(null) }
-    var currentPin by remember { mutableStateOf("") }
-    var newPin by remember { mutableStateOf("") }
-    var newPinConfirm by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf<String?>(null) }
     var pinMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshPreferences() {
@@ -125,7 +120,6 @@ internal fun SecuritySettingsPane(
                 Switch(
                     checked = preferences.appLockEnabled,
                     onCheckedChange = { checked ->
-                        pinError = null
                         pinMessage = null
                         if (checked) {
                             when {
@@ -143,9 +137,7 @@ internal fun SecuritySettingsPane(
                                 }
                             }
                         } else {
-                            appLockController.disableLock()
-                            refreshPreferences()
-                            pinMessage = strings.text(UiText.LockDisabled)
+                            showDisableLockDialog = true
                         }
                     },
                     modifier = Modifier.testTag("security-enable-switch"),
@@ -214,7 +206,12 @@ internal fun SecuritySettingsPane(
         }
 
         if (preferences.appLockEnabled) {
-            ChangePinCard(appLockController, onChanged = ::refreshPreferences, onMessage = { pinMessage = it })
+            ChangePinCard(
+                appLockController = appLockController,
+                onChanged = ::refreshPreferences,
+                onMessage = { pinMessage = it },
+                onRequestDisable = { showDisableLockDialog = true },
+            )
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -326,69 +323,39 @@ internal fun SecuritySettingsPane(
         }
     }
 
+    if (showDisableLockDialog) {
+        DisableAppLockDialog(
+            appLockController = appLockController,
+            onDisabled = {
+                showDisableLockDialog = false
+                refreshPreferences()
+                pinMessage = strings.text(UiText.LockDisabled)
+            },
+            onDismiss = { showDisableLockDialog = false },
+        )
+    }
+
     if (showSetPinDialog) {
-        AlertDialog(
-            onDismissRequest = { showSetPinDialog = false },
-            title = { Text(strings.text(UiText.SetAppLockPin)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        strings.text(UiText.PinHint, MIN_PIN_LENGTH),
-                    )
-                    OutlinedTextField(
-                        value = setPin,
-                        onValueChange = {
-                            setPin = it
-                            setPinError = null
-                        },
-                        label = { Text(strings.text(UiText.NewPin)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth().testTag("security-pin-field"),
-                    )
-                    OutlinedTextField(
-                        value = setPinConfirm,
-                        onValueChange = {
-                            setPinConfirm = it
-                            setPinError = null
-                        },
-                        label = { Text(strings.text(UiText.ConfirmPin)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth().testTag("security-pin-confirm-field"),
-                    )
-                    setPinError?.let { message ->
-                        Text(
-                            text = message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.testTag("security-pin-error"),
-                        )
-                    }
+        SetAppLockPinDialog(
+            setPin = setPin,
+            setPinConfirm = setPinConfirm,
+            setPinError = setPinError,
+            onPinChange = {
+                setPin = it
+                setPinError = null
+            },
+            onConfirmChange = {
+                setPinConfirm = it
+                setPinError = null
+            },
+            onConfirm = {
+                if (enableWithPin(setPin, setPinConfirm)) {
+                    showSetPinDialog = false
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (enableWithPin(setPin, setPinConfirm)) {
-                            showSetPinDialog = false
-                        }
-                    },
-                    modifier = Modifier.testTag("security-set-pin-confirm-button"),
-                ) {
-                    Text(strings.dialogOk)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showSetPinDialog = false
-                        setPinError = null
-                    },
-                    modifier = Modifier.testTag("security-set-pin-cancel-button"),
-                ) {
-                    Text(strings.dialogCancel)
-                }
+            onDismiss = {
+                showSetPinDialog = false
+                setPinError = null
             },
         )
     }
