@@ -24,4 +24,6 @@ sealed interface ReaderAction {
     data class SetContentVisible(val visible: Boolean) : ReaderAction
     data class SetDualPageSplit(val split: mihon.reader.layout.DualPageSplit) : ReaderAction
     data class SetDualPageRotateToFit(val enabled: Boolean) : ReaderAction
+    data object ToggleSpreadShift : ReaderAction
+    data object ToggleTemporarySpread : ReaderAction
 }

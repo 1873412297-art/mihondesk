@@ -192,6 +192,8 @@ internal fun ReaderShortcutsDialog(
                     ReaderShortcutAction.NEXT_CHAPTER,
                     ReaderShortcutAction.TOGGLE_BOOKMARK,
                     ReaderShortcutAction.CYCLE_READING_MODE,
+                    ReaderShortcutAction.TOGGLE_SPREAD_OFFSET,
+                    ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD,
                     ReaderShortcutAction.TOGGLE_AUTO_SCROLL,
                     ReaderShortcutAction.AUTO_SCROLL_FASTER,
                     ReaderShortcutAction.AUTO_SCROLL_SLOWER,
@@ -302,6 +304,79 @@ internal fun ReaderZoomAndWindowActions(
     }
     IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("reader-settings")) {
         Icon(Icons.Rounded.Settings, contentDescription = strings.settingsTitle)
+    }
+}
+
+@Composable
+internal fun ReaderOverflowMenu(
+    state: ReaderState,
+    canRetry: Boolean,
+    debugEnabled: Boolean,
+    onOpenPageActions: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+    onCoverOffset: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("reader-overflow"),
+        ) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = strings.text(UiText.MoreReaderActions))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(strings.text(UiText.PageActions)) },
+                onClick = {
+                    expanded = false
+                    onOpenPageActions()
+                },
+                modifier = Modifier.testTag("reader-page-actions"),
+            )
+            DropdownMenuItem(
+                text = { Text(strings.readerShortcutsHelp) },
+                onClick = {
+                    expanded = false
+                    onOpenShortcuts()
+                },
+                leadingIcon = { Icon(Icons.Rounded.Keyboard, contentDescription = null) },
+                modifier = Modifier.testTag("reader-shortcuts-btn"),
+            )
+            if (state.mode.isDualPage) {
+                DropdownMenuItem(
+                    text = { Text(strings.readerCoverOffsetToggle(state.coverOffset)) },
+                    onClick = {
+                        expanded = false
+                        onCoverOffset(!state.coverOffset)
+                    },
+                    modifier = Modifier.testTag("reader-cover-toggle"),
+                )
+            }
+            if (canRetry) {
+                DropdownMenuItem(
+                    text = { Text(strings.downloadsRetry) },
+                    onClick = {
+                        expanded = false
+                        onRetry()
+                    },
+                    modifier = Modifier.testTag("reader-retry"),
+                )
+            }
+            if (debugEnabled) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "Core ${state.cacheMetrics.residentBytes / MIB} MiB · " +
+                                "pinned ${state.cacheMetrics.pinnedBytes / MIB} MiB",
+                        )
+                    },
+                    onClick = { expanded = false },
+                    modifier = Modifier.testTag("reader-cache-diagnostic"),
+                )
+            }
+        }
     }
 }
 

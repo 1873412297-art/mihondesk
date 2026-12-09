@@ -39,6 +39,7 @@ const val PAGE_TRANSITION_DURATION_MILLIS = 200
 
 fun ReaderState.visibleSpread(pageSizes: Map<PageId, PageSize> = emptyMap()): ReaderSpread {
     if (pages.isEmpty()) return ReaderSpread(emptyList(), emptyList())
+    temporaryVisibleSpread(pageSizes)?.let { return it }
     val effectivePages = pages.map { it.withIntrinsicSize(pageSizes[it.id]) }
     val groups = PageGrouping.forMode(
         pages = effectivePages,
@@ -46,12 +47,23 @@ fun ReaderState.visibleSpread(pageSizes: Map<PageId, PageSize> = emptyMap()): Re
         reserveCover = coverOffset,
         split = dualPageSplit,
         rotateToFit = dualPageRotateToFit,
+        shiftedRunStarts = shiftedSpreadRunStarts,
     )
     val selected = pages[selectedIndex].id
     val group = groups.firstOrNull { pagesInGroup -> pagesInGroup.any { it.id == selected } }
         ?: groups.first()
     val indices = group.map { page -> pages.indexOfFirst { it.id == page.id } }
     return ReaderSpread(pageIndices = indices, pages = group)
+}
+
+private fun ReaderState.temporaryVisibleSpread(pageSizes: Map<PageId, PageSize>): ReaderSpread? {
+    val temporary = temporarySpread ?: return null
+    if (mode.isDualPage) return null
+    if (temporary.firstIndex !in pages.indices || temporary.secondIndex !in pages.indices) return null
+    val rawIndices = listOf(temporary.firstIndex, temporary.secondIndex)
+    val orderedIndices = if (mode.isRightToLeft) rawIndices.reversed() else rawIndices
+    val orderedPages = orderedIndices.map { pages[it].withIntrinsicSize(pageSizes[pages[it].id]) }
+    return ReaderSpread(pageIndices = orderedIndices, pages = orderedPages)
 }
 
 fun calculateSlideDirection(fromIndex: Int, toIndex: Int, isRtl: Boolean): Float {
@@ -92,6 +104,8 @@ internal fun PagedReader(
         state.coverOffset,
         state.dualPageSplit,
         state.dualPageRotateToFit,
+        state.shiftedSpreadRunStarts,
+        state.temporarySpread,
         pageSizes,
     ) {
         state.visibleSpread(pageSizes)
@@ -104,8 +118,9 @@ internal fun PagedReader(
     }
 
     val isRtl = state.mode == ReadingMode.SINGLE_RTL || state.mode == ReadingMode.DUAL_RTL
+    val spreadLayoutKey = Triple(state.coverOffset, state.shiftedSpreadRunStarts, state.temporarySpread != null)
     val controller = remember {
-        PageTransitionController(targetSpread, state.chapterId, state.mode)
+        PageTransitionController(targetSpread, state.chapterId, state.mode, spreadLayoutKey)
     }
     // Observe settledGeneration so clearing the transition container recomposes once on settle.
     controller.settledGeneration
@@ -116,6 +131,7 @@ internal fun PagedReader(
         transition = pageTransition,
         isRtl = isRtl,
         validPageIndices = state.pages.indices,
+        spreadLayoutKey = spreadLayoutKey,
     )
 
     LaunchedEffect(renderState.generation) {
@@ -274,8 +290,9 @@ private fun ReaderSpreadView(
             val pageIndex = spread.pageIndices.firstOrNull()
                 ?: state.pages.indexOfFirst { it.id == page.id }.coerceAtLeast(0)
             val intrinsicSize = pageSizes[page.id]
+            val effectivePage = page.withIntrinsicSize(intrinsicSize)
             ReaderPageFrame(
-                page = page.withIntrinsicSize(intrinsicSize),
+                page = effectivePage,
                 pageIndex = pageIndex,
                 totalPages = state.pages.size,
                 scaleMode = state.scaleMode,
@@ -283,13 +300,19 @@ private fun ReaderSpreadView(
                 requestedPan = state.pan,
                 livePan = panProvider,
                 pageContent = pageContent,
-                modifier = if (state.mode.isDualPage) {
-                    Modifier.width(viewportWidth / 2).fillMaxHeight()
-                } else {
-                    Modifier.fillMaxSize()
-                },
+                modifier = singlePageSlotModifier(state.mode.isDualPage, effectivePage, viewportWidth),
                 intrinsicSize = intrinsicSize,
             )
         }
     }
+}
+
+private fun singlePageSlotModifier(
+    isDualPage: Boolean,
+    page: PageDescriptor,
+    viewportWidth: Dp,
+): Modifier = if (isDualPage && (!page.isWide || page.rotated)) {
+    Modifier.width(viewportWidth / 2).fillMaxHeight()
+} else {
+    Modifier.fillMaxSize()
 }

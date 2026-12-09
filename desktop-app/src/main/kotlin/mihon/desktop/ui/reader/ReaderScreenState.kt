@@ -78,6 +78,8 @@ internal class ReaderScreenState(
     var showChapterDrawer by mutableStateOf(false)
     var autoScrolling by mutableStateOf(false)
     var autoScrollHudTick by mutableStateOf(0)
+    var spreadHudTick by mutableStateOf(0)
+    var spreadHudMessage by mutableStateOf<String?>(null)
     var showShortcuts by mutableStateOf(false)
     var closing by mutableStateOf(false)
     var pressChromeTarget by mutableStateOf<Boolean?>(null)

@@ -78,6 +78,8 @@ internal fun ReaderChromeHost(
             onToggleAutoPlay = holder::toggleAutoPlay,
             onAutoScrollSpeedChange = holder::setAutoScrollSpeed,
             onAutoPageIntervalChange = holder::setAutoPageInterval,
+            onToggleSpreadShift = holder::toggleSpreadShift,
+            onToggleTemporarySpread = holder::toggleTemporarySpread,
         )
     }
 }

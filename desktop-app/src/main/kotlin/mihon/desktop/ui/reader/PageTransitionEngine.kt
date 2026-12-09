@@ -37,6 +37,7 @@ internal class PageTransitionController(
     initialSpread: ReaderSpread,
     initialChapterId: Long?,
     initialMode: ReadingMode,
+    initialSpreadLayoutKey: Any? = null,
 ) {
     val progressAnimatable: Animatable<Float, AnimationVector1D> = Animatable(1f)
 
@@ -46,6 +47,7 @@ internal class PageTransitionController(
     private var currentSettled: ReaderSpread = initialSpread
     private var lastChapterId: Long? = initialChapterId
     private var lastMode: ReadingMode = initialMode
+    private var lastSpreadLayoutKey: Any? = initialSpreadLayoutKey
     private var currentActive: ActivePageTransition? = null
 
     private var generation: Int = 0
@@ -70,14 +72,16 @@ internal class PageTransitionController(
         transition: ReaderPageTransition,
         isRtl: Boolean,
         validPageIndices: IntRange,
+        spreadLayoutKey: Any? = null,
     ): PageTransitionRenderState {
-        if (shouldResetImmediately(targetSpread, chapterId, mode, transition, validPageIndices)) {
-            resetToSpread(targetSpread, chapterId, mode)
+        if (shouldResetImmediately(targetSpread, chapterId, mode, transition, validPageIndices, spreadLayoutKey)) {
+            resetToSpread(targetSpread, chapterId, mode, spreadLayoutKey)
             return PageTransitionRenderState(currentSettled, null, generation)
         }
 
         lastChapterId = chapterId
         lastMode = mode
+        lastSpreadLayoutKey = spreadLayoutKey
 
         val active = currentActive
         if (active == null) {
@@ -132,9 +136,11 @@ internal class PageTransitionController(
         mode: ReadingMode,
         transition: ReaderPageTransition,
         validPageIndices: IntRange,
+        spreadLayoutKey: Any?,
     ): Boolean {
         return chapterId != lastChapterId ||
             mode != lastMode ||
+            spreadLayoutKey != lastSpreadLayoutKey ||
             transition == ReaderPageTransition.NONE ||
             targetSpread.pageIndices.any { it !in validPageIndices } ||
             currentSettled.pageIndices.any { it !in validPageIndices }
@@ -144,9 +150,11 @@ internal class PageTransitionController(
         targetSpread: ReaderSpread,
         chapterId: Long?,
         mode: ReadingMode,
+        spreadLayoutKey: Any?,
     ) {
         lastChapterId = chapterId
         lastMode = mode
+        lastSpreadLayoutKey = spreadLayoutKey
         currentSettled = targetSpread
         currentActive = null
         pendingInitialProgress = 1f

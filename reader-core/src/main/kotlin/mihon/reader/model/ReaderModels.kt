@@ -98,6 +98,17 @@ data class ReaderPan(
     }
 }
 
+/** Ephemeral two-page pairing shown on demand in single-page horizontal modes. */
+data class TemporarySpread(
+    val firstIndex: Int,
+    val secondIndex: Int,
+) {
+    init {
+        require(firstIndex >= 0) { "firstIndex must not be negative" }
+        require(secondIndex == firstIndex + 1) { "temporary spread must pair adjacent pages" }
+    }
+}
+
 data class ReaderLayoutPolicy(
     val isRightToLeft: Boolean,
     val isDualPage: Boolean,

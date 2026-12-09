@@ -72,6 +72,8 @@ internal fun BoxScope.ReaderHudLayer(
     autoScrolling: Boolean,
     autoScrollHudTick: Int,
     isPageFlashing: Boolean,
+    spreadHudTick: Int = 0,
+    spreadHudMessage: String? = null,
     globalSettings: DesktopReaderSettings = settings,
     currentOverride: MangaReaderSettingsOverride? = null,
     hasPerMangaScope: Boolean = false,
@@ -109,6 +111,11 @@ internal fun BoxScope.ReaderHudLayer(
         speed = settings.autoScrollSpeed,
         intervalSeconds = settings.autoPageIntervalSeconds,
         strings = strings,
+        ready = ready,
+    )
+    ReaderSpreadHud(
+        tick = spreadHudTick,
+        message = spreadHudMessage,
         ready = ready,
     )
     if (isPageFlashing) ReaderPageFlash()

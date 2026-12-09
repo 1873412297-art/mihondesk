@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,10 @@ fun ReaderPageActionsDialog(
     canSetAsCover: Boolean = true,
     canOpenInBrowser: Boolean = false,
     busy: Boolean = false,
+    spreadToggleLabel: String? = null,
+    onSpreadToggle: (() -> Unit)? = null,
+    spreadShiftLabel: String? = null,
+    onSpreadShift: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val focusRequester = remember { FocusRequester() }
@@ -61,14 +67,7 @@ fun ReaderPageActionsDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = Modifier
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                    onDismissRequest()
-                    true
-                } else {
-                    false
-                }
-            }
+            .onPreviewKeyEvent { dismissOnEscape(it, onDismissRequest) }
             .testTag("reader-page-actions-dialog"),
         title = {
             Text(
@@ -77,68 +76,139 @@ fun ReaderPageActionsDialog(
             )
         },
         text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PageActionButton(
-                    tag = "reader-page-action-save",
-                    label = strings.text(UiText.SavePageImage),
-                    icon = Icons.Rounded.Save,
-                    enabled = !busy,
-                    onClick = onSave,
-                )
-                PageActionButton(
-                    tag = "reader-page-action-copy",
-                    label = strings.text(UiText.CopyImage),
-                    icon = Icons.Rounded.ContentCopy,
-                    enabled = !busy,
-                    onClick = onCopy,
-                )
-                PageActionButton(
-                    tag = "reader-page-action-share",
-                    label = strings.text(UiText.ShareImage),
-                    icon = Icons.Rounded.Share,
-                    enabled = !busy,
-                    onClick = onShare,
-                )
-                PageActionButton(
-                    tag = "reader-page-action-cover",
-                    label = strings.text(UiText.SetMangaCover),
-                    icon = Icons.Rounded.Photo,
-                    enabled = !busy && canSetAsCover,
-                    onClick = onSetAsCover,
-                )
-                if (canOpenInBrowser) {
-                    PageActionButton(
-                        tag = "reader-page-action-browser",
-                        label = strings.text(UiText.OpenPageBrowser),
-                        icon = Icons.Rounded.OpenInBrowser,
-                        enabled = !busy,
-                        onClick = onOpenInBrowser,
-                    )
-                }
-            }
+            PageActionsList(
+                onSave = onSave,
+                onCopy = onCopy,
+                onShare = onShare,
+                onSetAsCover = onSetAsCover,
+                onOpenInBrowser = onOpenInBrowser,
+                canSetAsCover = canSetAsCover,
+                canOpenInBrowser = canOpenInBrowser,
+                busy = busy,
+                spreadToggleLabel = spreadToggleLabel,
+                onSpreadToggle = onSpreadToggle,
+                spreadShiftLabel = spreadShiftLabel,
+                onSpreadShift = onSpreadShift,
+            )
         },
         confirmButton = {
             TextButton(
                 onClick = onDismissRequest,
                 modifier = Modifier
                     .focusRequester(focusRequester)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                            onDismissRequest()
-                            true
-                        } else {
-                            false
-                        }
-                    }
+                    .onPreviewKeyEvent { dismissOnEscape(it, onDismissRequest) }
                     .testTag("reader-page-actions-cancel"),
             ) {
                 Text(strings.dialogCancel)
             }
         },
     )
+}
+
+private fun dismissOnEscape(
+    event: androidx.compose.ui.input.key.KeyEvent,
+    onDismiss: () -> Unit,
+): Boolean {
+    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+        onDismiss()
+        return true
+    }
+    return false
+}
+
+@Composable
+private fun PageActionsList(
+    onSave: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onSetAsCover: () -> Unit,
+    onOpenInBrowser: () -> Unit,
+    canSetAsCover: Boolean,
+    canOpenInBrowser: Boolean,
+    busy: Boolean,
+    spreadToggleLabel: String?,
+    onSpreadToggle: (() -> Unit)?,
+    spreadShiftLabel: String?,
+    onSpreadShift: (() -> Unit)?,
+) {
+    val strings = LocalStrings.current
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PageActionButton(
+            "reader-page-action-save",
+            strings.text(UiText.SavePageImage),
+            Icons.Rounded.Save,
+            !busy,
+            onSave,
+        )
+        PageActionButton(
+            "reader-page-action-copy",
+            strings.text(UiText.CopyImage),
+            Icons.Rounded.ContentCopy,
+            !busy,
+            onCopy,
+        )
+        PageActionButton(
+            "reader-page-action-share",
+            strings.text(UiText.ShareImage),
+            Icons.Rounded.Share,
+            !busy,
+            onShare,
+        )
+        PageActionButton(
+            "reader-page-action-cover",
+            strings.text(UiText.SetMangaCover),
+            Icons.Rounded.Photo,
+            !busy && canSetAsCover,
+            onSetAsCover,
+        )
+        if (canOpenInBrowser) {
+            PageActionButton(
+                "reader-page-action-browser",
+                strings.text(UiText.OpenPageBrowser),
+                Icons.Rounded.OpenInBrowser,
+                !busy,
+                onOpenInBrowser,
+            )
+        }
+        OptionalSpreadPageActions(
+            busy = busy,
+            spreadToggleLabel = spreadToggleLabel,
+            onSpreadToggle = onSpreadToggle,
+            spreadShiftLabel = spreadShiftLabel,
+            onSpreadShift = onSpreadShift,
+        )
+    }
+}
+
+@Composable
+private fun OptionalSpreadPageActions(
+    busy: Boolean,
+    spreadToggleLabel: String?,
+    onSpreadToggle: (() -> Unit)?,
+    spreadShiftLabel: String?,
+    onSpreadShift: (() -> Unit)?,
+) {
+    if (spreadToggleLabel != null && onSpreadToggle != null) {
+        PageActionButton(
+            "reader-page-action-temp-spread",
+            spreadToggleLabel,
+            Icons.Rounded.AutoStories,
+            !busy,
+            onSpreadToggle,
+        )
+    }
+    if (spreadShiftLabel != null && onSpreadShift != null) {
+        PageActionButton(
+            "reader-page-action-spread-shift",
+            spreadShiftLabel,
+            Icons.Rounded.SwapHoriz,
+            !busy,
+            onSpreadShift,
+        )
+    }
 }
 
 @Composable

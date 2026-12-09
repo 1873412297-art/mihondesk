@@ -23,6 +23,7 @@ import mihon.reader.model.ReaderViewport
 import mihon.reader.model.ReadingMode
 import mihon.reader.model.ScaleMode
 import mihon.reader.model.SplitSide
+import mihon.reader.model.TemporarySpread
 import mihon.reader.session.ReaderAction
 import mihon.reader.session.ReaderState
 import org.junit.jupiter.api.Test
@@ -100,6 +101,64 @@ class ReaderLayoutTest {
         cover.width shouldBe 640.dp
         cover.left shouldBe canvas.left + 320.dp
         onNodeWithTag(pageTag(1)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `unsplit wide spread in dual mode renders full viewport width`() = runComposeUiTest {
+        val state = ReaderState.ready(
+            chapterId = 7,
+            pages = listOf(
+                page(0, width = 600, height = 900),
+                page(1, width = 1600, height = 900),
+                page(2, width = 600, height = 900),
+            ),
+            selectedIndex = 1,
+        ).copy(
+            mode = ReadingMode.DUAL_LTR,
+            dualPageSplit = DualPageSplit.NEVER,
+            scaleMode = ScaleMode.FIT_WIDTH,
+        )
+        setReaderContent(1280, 800, state)
+
+        val wideBounds = onNodeWithTag(pageTag(1)).getBoundsInRoot()
+        wideBounds.width shouldBe 1280.dp
+    }
+
+    @Test
+    fun `single mode temporary spread renders two pages respecting LTR and RTL order`() = runComposeUiTest {
+        val ltr = ready(ReadingMode.SINGLE_LTR, selected = 2).copy(temporarySpread = TemporarySpread(2, 3))
+        ltr.visibleSpread().pageIndices.shouldContainExactly(2, 3)
+        setReaderContent(1280, 800, ltr)
+        val ltrFirst = onNodeWithTag(pageTag(2)).getBoundsInRoot()
+        val ltrSecond = onNodeWithTag(pageTag(3)).getBoundsInRoot()
+        (ltrFirst.left < ltrSecond.left) shouldBe true
+
+        val rtl = ready(ReadingMode.SINGLE_RTL, selected = 2).copy(temporarySpread = TemporarySpread(2, 3))
+        rtl.visibleSpread().pageIndices.shouldContainExactly(3, 2)
+        setReaderContent(1280, 800, rtl)
+        val rtlFirst = onNodeWithTag(pageTag(2)).getBoundsInRoot()
+        val rtlSecond = onNodeWithTag(pageTag(3)).getBoundsInRoot()
+        (rtlSecond.left < rtlFirst.left) shouldBe true
+    }
+
+    @Test
+    fun `dual mode shiftedSpreadRunStarts realigns visibleSpread after wide page`() {
+        val pages = listOf(
+            page(0, 600, 900),
+            page(1, 1600, 900),
+            page(2, 600, 900),
+            page(3, 600, 900),
+            page(4, 600, 900),
+            page(5, 600, 900),
+        )
+        val base = ReaderState.ready(chapterId = 7, pages = pages, selectedIndex = 3).copy(
+            mode = ReadingMode.DUAL_LTR,
+            dualPageSplit = DualPageSplit.WIDE,
+        )
+        base.visibleSpread().pageIndices.shouldContainExactly(2, 3)
+
+        val shifted = base.reduce(ReaderAction.ToggleSpreadShift)
+        shifted.visibleSpread().pageIndices.shouldContainExactly(3, 4)
     }
 
     @Test

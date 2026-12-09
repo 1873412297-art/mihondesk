@@ -255,6 +255,53 @@ class PageGroupingTest {
             .map { group -> group.map { it.id } }
             .shouldContainExactly(listOf(pageId(0)), listOf(pageId(1)), listOf(pageId(2)))
     }
+
+    @Test
+    fun `shiftedRunStarts flips parity on first run and after wide or split spreads`() {
+        val pages = listOf(100 to 200, 400 to 200, 100 to 200, 100 to 200, 100 to 200, 100 to 200)
+            .mapIndexed { i, (w, h) -> PageDescriptor(id = pageId(i), width = w, height = h) }
+
+        PageGrouping.portraitRunStart(pages, pageId(0), DualPageSplit.WIDE) shouldBe null
+        PageGrouping.portraitRunStart(pages, pageId(1), DualPageSplit.WIDE) shouldBe null
+        PageGrouping.portraitRunStart(pages, pageId(3), DualPageSplit.WIDE) shouldBe pageId(2)
+
+        PageGrouping.dual(pages, reserveCover = false, split = DualPageSplit.WIDE)
+            .map { group -> group.map { it.id } }
+            .shouldContainExactly(
+                listOf(pageId(0)),
+                listOf(pageId(1), pageId(1)),
+                listOf(pageId(2), pageId(3)),
+                listOf(pageId(4), pageId(5)),
+            )
+
+        PageGrouping.dual(
+            pages = pages,
+            reserveCover = false,
+            split = DualPageSplit.WIDE,
+            shiftedRunStarts = setOf(pageId(2)),
+        ).map { group -> group.map { it.id } }
+            .shouldContainExactly(
+                listOf(pageId(0)),
+                listOf(pageId(1), pageId(1)),
+                listOf(pageId(2)),
+                listOf(pageId(3), pageId(4)),
+                listOf(pageId(5)),
+            )
+    }
+
+    @Test
+    fun `shiftedRunStarts xors with reserveCover on the initial portrait run`() {
+        val pages = pageDescriptors(5)
+        PageGrouping.portraitRunStart(pages, pageId(2)) shouldBe pageId(0)
+
+        PageGrouping.dual(pages, reserveCover = true, shiftedRunStarts = setOf(pageId(0)))
+            .map { group -> group.map { it.id } }
+            .shouldContainExactly(
+                listOf(pageId(0), pageId(1)),
+                listOf(pageId(2), pageId(3)),
+                listOf(pageId(4)),
+            )
+    }
 }
 
 private fun pageDescriptors(count: Int) = (0 until count).map { index ->

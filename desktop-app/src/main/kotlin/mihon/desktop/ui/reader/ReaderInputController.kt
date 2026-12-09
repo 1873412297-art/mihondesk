@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import mihon.desktop.i18n.UiText
+import mihon.desktop.i18n.text
 import mihon.desktop.reader.ReaderClickAction
 import mihon.desktop.reader.input.InputPoint
 import mihon.desktop.reader.input.ReaderInputCommand
@@ -151,7 +153,47 @@ internal fun ReaderScreenState.handleInput(command: ReaderInputCommand) {
         ReaderInputCommand.ShowHelp -> showShortcuts = true
         ReaderInputCommand.ToggleAutoScroll -> toggleAutoPlay()
         is ReaderInputCommand.AdjustAutoScroll -> adjustAutoPlaySpeed(command.faster)
+        ReaderInputCommand.ToggleSpreadOffset -> toggleSpreadShift()
+        ReaderInputCommand.ToggleTemporarySpread -> toggleTemporarySpread()
     }
+}
+
+internal fun ReaderScreenState.toggleSpreadShift() {
+    val current = session.state.value
+    val next = current.reduce(ReaderAction.ToggleSpreadShift)
+    if (next == current) return
+    session.dispatch(ReaderAction.ToggleSpreadShift)
+    val temp = next.temporarySpread
+    spreadHudMessage = when {
+        temp != null -> strings.text(
+            UiText.ReaderTempSpreadHudActive,
+            temp.firstIndex + 1,
+            temp.secondIndex + 1,
+        )
+        next.isCurrentRunShifted() -> strings.text(UiText.ReaderSpreadShiftActive)
+        else -> strings.text(UiText.ReaderSpreadShiftReset)
+    }
+    spreadHudTick++
+    markReadingInput()
+}
+
+internal fun ReaderScreenState.toggleTemporarySpread() {
+    val current = session.state.value
+    val next = current.reduce(ReaderAction.ToggleTemporarySpread)
+    if (next == current) return
+    session.dispatch(ReaderAction.ToggleTemporarySpread)
+    val temp = next.temporarySpread
+    spreadHudMessage = if (temp != null) {
+        strings.text(
+            UiText.ReaderTempSpreadHudActive,
+            temp.firstIndex + 1,
+            temp.secondIndex + 1,
+        )
+    } else {
+        strings.text(UiText.ReaderTempSpreadHudOff)
+    }
+    spreadHudTick++
+    markReadingInput()
 }
 
 internal fun ReaderScreenState.applyToolbarZoom(targetZoom: Float) {

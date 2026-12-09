@@ -2,6 +2,8 @@ package mihon.desktop.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,10 +35,15 @@ import mihon.desktop.reader.ReaderWheelBehavior
 import mihon.reader.model.ReadingMode
 import mihon.reader.model.ScaleMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderSettingsPane(presenter: SettingsPresenter) {
     val strings = LocalStrings.current
     var settings by remember { mutableStateOf(presenter.readerSettings.value) }
+    val update: (mihon.desktop.reader.DesktopReaderSettings) -> Unit = { updated ->
+        settings = updated
+        presenter.saveReaderSettings(updated)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -50,251 +57,167 @@ internal fun ReaderSettingsPane(presenter: SettingsPresenter) {
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(strings.settingsDefaultReadingMode, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
+                SettingsOptionGroup(
+                    title = strings.settingsDefaultReadingMode,
+                    selected = settings.mode,
+                    options = listOf(
                         ReadingMode.SINGLE_LTR to strings.readerModeSingleLtr,
                         ReadingMode.SINGLE_RTL to strings.readerModeSingleRtl,
+                        ReadingMode.DUAL_LTR to strings.readerModeDualLtr,
+                        ReadingMode.DUAL_RTL to strings.readerModeDualRtl,
                         ReadingMode.WEBTOON to strings.readerModeWebtoon,
-                    ).forEach { (mode, label) ->
-                        val isSelected = settings.mode == mode
-                        if (isSelected) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    settings = settings.copy(mode = mode)
-                                    presenter.saveReaderSettings(settings)
-                                },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
+                    ),
+                    optionTag = { "settings-reading-mode-${it.name}" },
+                    onSelect = { update(settings.copy(mode = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Text(strings.settingsDefaultScaleMode, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
+                SettingsOptionGroup(
+                    title = strings.settingsDefaultScaleMode,
+                    selected = settings.scaleMode,
+                    options = listOf(
                         ScaleMode.FIT_WIDTH to strings.readerScaleFitWidth,
                         ScaleMode.FIT_HEIGHT to strings.readerScaleFitHeight,
                         ScaleMode.ORIGINAL to strings.readerScaleOriginal,
-                    ).forEach { (scale, label) ->
-                        val isSelected = settings.scaleMode == scale
-                        if (isSelected) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    settings = settings.copy(scaleMode = scale)
-                                    presenter.saveReaderSettings(settings)
-                                },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
+                    ),
+                    onSelect = { update(settings.copy(scaleMode = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(strings.settingsDoubleSpread, fontWeight = FontWeight.Bold)
-                        Text(
-                            strings.settingsDoubleSpread,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Switch(
-                        checked = settings.coverOffset,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(coverOffset = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                    )
-                }
+                SettingsSwitchRow(
+                    label = strings.readerReserveCover,
+                    checked = settings.coverOffset,
+                    tag = "reader-reserve-cover",
+                    onCheckedChange = { update(settings.copy(coverOffset = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Text(strings.settingsMouseWheelBehavior, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
+                SettingsOptionGroup(
+                    title = strings.settingsMouseWheelBehavior,
+                    selected = settings.wheelBehavior,
+                    options = listOf(
                         ReaderWheelBehavior.PAGE_NAVIGATION to strings.settingsWheelFlipPage,
                         ReaderWheelBehavior.SCROLL to strings.settingsWheelScrollPage,
-                    ).forEach { (behavior, label) ->
-                        val isSelected = settings.wheelBehavior == behavior
-                        if (isSelected) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    settings = settings.copy(wheelBehavior = behavior)
-                                    presenter.saveReaderSettings(settings)
-                                },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
+                    ),
+                    onSelect = { update(settings.copy(wheelBehavior = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Text(strings.readerColorFilter, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
+                SettingsOptionGroup(
+                    title = strings.readerColorFilter,
+                    selected = settings.colorFilter,
+                    options = listOf(
                         ReaderColorFilter.NONE to strings.readerFilterNone,
                         ReaderColorFilter.INVERT to strings.readerFilterInvert,
                         ReaderColorFilter.GRAYSCALE to strings.readerFilterGrayscale,
                         ReaderColorFilter.SEPIA to strings.readerFilterSepia,
                         ReaderColorFilter.NIGHT to strings.readerFilterNight,
                         ReaderColorFilter.CUSTOM to strings.readerFilterCustom,
-                    ).forEach { (filter, label) ->
-                        val isSelected = settings.colorFilter == filter
-                        if (isSelected) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    settings = settings.copy(colorFilter = filter)
-                                    presenter.saveReaderSettings(settings)
-                                },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
+                    ),
+                    onSelect = { update(settings.copy(colorFilter = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Text(strings.readerBackgroundColor, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
+                SettingsOptionGroup(
+                    title = strings.readerBackgroundColor,
+                    selected = settings.backgroundColor,
+                    options = listOf(
                         ReaderBackgroundColor.DARK_GRAY to strings.readerBgDarkGray,
                         ReaderBackgroundColor.BLACK to strings.readerBgBlack,
                         ReaderBackgroundColor.WHITE to strings.readerBgWhite,
                         ReaderBackgroundColor.WARM_CREAM to strings.readerBgWarmCream,
-                    ).forEach { (bg, label) ->
-                        val isSelected = settings.backgroundColor == bg
-                        if (isSelected) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    settings = settings.copy(backgroundColor = bg)
-                                    presenter.saveReaderSettings(settings)
-                                },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
+                    ),
+                    onSelect = { update(settings.copy(backgroundColor = it)) },
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerCropBorders, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.cropBorders,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(cropBorders = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerCropBordersWebtoon, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.cropBordersWebtoon,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(cropBordersWebtoon = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerKeepScreenOn, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.keepScreenOn,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(keepScreenOn = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                        modifier = Modifier.testTag("reader-keep-screen-on"),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerPageFlash, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.pageFlash,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(pageFlash = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                        modifier = Modifier.testTag("reader-page-flash"),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerWebtoonPreventDownsizing, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.webtoonPreventDownsizing,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(webtoonPreventDownsizing = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                        modifier = Modifier.testTag("reader-webtoon-prevent-downsizing"),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.readerWebtoonDoubleTapZoom, fontWeight = FontWeight.Bold)
-                    Switch(
-                        checked = settings.webtoonDoubleTapZoom,
-                        onCheckedChange = { checked ->
-                            settings = settings.copy(webtoonDoubleTapZoom = checked)
-                            presenter.saveReaderSettings(settings)
-                        },
-                        modifier = Modifier.testTag("reader-webtoon-double-tap-zoom"),
-                    )
-                }
+                SettingsSwitchRow(
+                    label = strings.readerCropBorders,
+                    checked = settings.cropBorders,
+                    onCheckedChange = { update(settings.copy(cropBorders = it)) },
+                )
+                SettingsSwitchRow(
+                    label = strings.readerCropBordersWebtoon,
+                    checked = settings.cropBordersWebtoon,
+                    onCheckedChange = { update(settings.copy(cropBordersWebtoon = it)) },
+                )
+                SettingsSwitchRow(
+                    label = strings.readerKeepScreenOn,
+                    checked = settings.keepScreenOn,
+                    tag = "reader-keep-screen-on",
+                    onCheckedChange = { update(settings.copy(keepScreenOn = it)) },
+                )
+                SettingsSwitchRow(
+                    label = strings.readerPageFlash,
+                    checked = settings.pageFlash,
+                    tag = "reader-page-flash",
+                    onCheckedChange = { update(settings.copy(pageFlash = it)) },
+                )
+                SettingsSwitchRow(
+                    label = strings.readerWebtoonPreventDownsizing,
+                    checked = settings.webtoonPreventDownsizing,
+                    tag = "reader-webtoon-prevent-downsizing",
+                    onCheckedChange = { update(settings.copy(webtoonPreventDownsizing = it)) },
+                )
+                SettingsSwitchRow(
+                    label = strings.readerWebtoonDoubleTapZoom,
+                    checked = settings.webtoonDoubleTapZoom,
+                    tag = "reader-webtoon-double-tap-zoom",
+                    onCheckedChange = { update(settings.copy(webtoonDoubleTapZoom = it)) },
+                )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> SettingsOptionGroup(
+    title: String,
+    selected: T,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit,
+    optionTag: ((T) -> String)? = null,
+) {
+    Text(title, fontWeight = FontWeight.Bold)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val modifier = optionTag?.let { Modifier.testTag(it(value)) } ?: Modifier
+            if (selected == value) {
+                Button(onClick = {}, modifier = modifier) { Text(label) }
+            } else {
+                OutlinedButton(onClick = { onSelect(value) }, modifier = modifier) { Text(label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontWeight = FontWeight.Bold)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = tag?.let { Modifier.testTag(it) } ?: Modifier,
+        )
     }
 }

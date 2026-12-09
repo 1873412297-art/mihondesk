@@ -61,13 +61,13 @@ private fun ReaderScreenState.isAtChapterBoundary(
 
 private fun ReaderScreenState.isAtLastPageOrSpread(current: ReaderState): Boolean {
     if (current.selectedIndex >= current.pages.lastIndex) return true
-    if (!current.mode.isDualPage) return false
+    if (!current.mode.isDualPage && current.temporarySpread == null) return false
     return current.visibleSpread(effectivePageSizes).pageIndices.contains(current.pages.lastIndex)
 }
 
 private fun ReaderScreenState.isAtFirstPageOrSpread(current: ReaderState): Boolean {
     if (current.selectedIndex <= 0) return true
-    if (!current.mode.isDualPage) return false
+    if (!current.mode.isDualPage && current.temporarySpread == null) return false
     return current.visibleSpread(effectivePageSizes).pageIndices.contains(0)
 }
 

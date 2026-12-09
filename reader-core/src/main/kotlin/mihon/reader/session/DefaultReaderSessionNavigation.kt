@@ -118,6 +118,10 @@ internal fun DefaultReaderSession.resetClockLocked() {
 
 internal fun DefaultReaderSession.nextLogicalIndex(state: ReaderState, direction: NavigationDirection): Int {
     val step = if (direction == NavigationDirection.FORWARD) 1 else -1
+    val temporary = state.temporarySpread
+    if (temporary != null && !state.mode.isDualPage) {
+        return if (direction == NavigationDirection.FORWARD) temporary.secondIndex + 1 else temporary.firstIndex - 1
+    }
     if (!state.mode.isDualPage) return state.selectedIndex + step
     val groups = mihon.reader.layout.PageGrouping.forMode(
         state.pages,
@@ -125,6 +129,7 @@ internal fun DefaultReaderSession.nextLogicalIndex(state: ReaderState, direction
         state.coverOffset,
         state.dualPageSplit,
         state.dualPageRotateToFit,
+        state.shiftedSpreadRunStarts,
     )
     val currentId = state.pages.getOrNull(state.selectedIndex)?.id
     val currentGroupIndex = groups.indexOfFirst { group ->

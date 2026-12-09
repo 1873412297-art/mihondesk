@@ -96,6 +96,7 @@ object ReaderGesturePolicy {
         viewport: ReaderViewport,
         webtoonMaxWidthPixels: Int = 0,
         webtoonSidePaddingPercent: Int = 0,
+        isSpread: Boolean = mode.isDualPage,
     ): ReaderViewport {
         if (mode == ReadingMode.VERTICAL || mode == ReadingMode.WEBTOON) {
             val maxWidth = if (webtoonMaxWidthPixels > 0) {
@@ -109,7 +110,7 @@ object ReaderGesturePolicy {
                 .coerceAtLeast(1)
             return ReaderViewport(contentWidth, viewport.height)
         }
-        val width = if (mode.isDualPage) (viewport.width / 2).coerceAtLeast(1) else viewport.width
+        val width = if (isSpread) (viewport.width / 2).coerceAtLeast(1) else viewport.width
         return ReaderViewport(width, viewport.height)
     }
 
@@ -156,6 +157,7 @@ object ReaderGesturePolicy {
             viewport = viewport,
             webtoonMaxWidthPixels = webtoonMaxWidthPixels,
             webtoonSidePaddingPercent = webtoonSidePaddingPercent,
+            isSpread = state.mode.isDualPage || state.temporarySpread != null,
         )
         val continuous = state.mode == ReadingMode.VERTICAL || state.mode == ReadingMode.WEBTOON
         return panBounds(

@@ -32,6 +32,8 @@ enum class ReaderInputKey {
     RIGHT_BRACKET,
     M,
     V,
+    O,
+    C,
 }
 
 /**
@@ -64,6 +66,8 @@ enum class ReaderShortcutAction {
     TOGGLE_AUTO_SCROLL,
     AUTO_SCROLL_FASTER,
     AUTO_SCROLL_SLOWER,
+    TOGGLE_SPREAD_OFFSET,
+    TOGGLE_TEMPORARY_SPREAD,
 }
 
 enum class ReaderInputFocus { READER, TEXT, MENU }
@@ -102,6 +106,8 @@ sealed interface ReaderInputCommand {
     data object ShowHelp : ReaderInputCommand
     data object ToggleAutoScroll : ReaderInputCommand
     data class AdjustAutoScroll(val faster: Boolean) : ReaderInputCommand
+    data object ToggleSpreadOffset : ReaderInputCommand
+    data object ToggleTemporarySpread : ReaderInputCommand
 }
 
 /** The reading mode the reader switches to when the mode key (V) is pressed: the next one, wrapping around. */
@@ -148,6 +154,8 @@ class ReaderInputMapper(private val nowMillis: () -> Long = System::currentTimeM
             ReaderShortcutAction.TOGGLE_AUTO_SCROLL -> ReaderInputCommand.ToggleAutoScroll
             ReaderShortcutAction.AUTO_SCROLL_FASTER -> ReaderInputCommand.AdjustAutoScroll(faster = true)
             ReaderShortcutAction.AUTO_SCROLL_SLOWER -> ReaderInputCommand.AdjustAutoScroll(faster = false)
+            ReaderShortcutAction.TOGGLE_SPREAD_OFFSET -> ReaderInputCommand.ToggleSpreadOffset
+            ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD -> ReaderInputCommand.ToggleTemporarySpread
         }
         return ReaderInputResult(command)
     }
@@ -229,6 +237,8 @@ class ReaderInputMapper(private val nowMillis: () -> Long = System::currentTimeM
         ReaderInputKey.N, ReaderInputKey.RIGHT_BRACKET -> ReaderShortcutAction.NEXT_CHAPTER
         ReaderInputKey.M -> ReaderShortcutAction.TOGGLE_BOOKMARK
         ReaderInputKey.V -> ReaderShortcutAction.CYCLE_READING_MODE
+        ReaderInputKey.O -> ReaderShortcutAction.TOGGLE_SPREAD_OFFSET
+        ReaderInputKey.C -> ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD
     }
 
     private companion object {

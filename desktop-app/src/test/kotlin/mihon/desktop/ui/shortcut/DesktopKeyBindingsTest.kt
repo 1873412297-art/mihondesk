@@ -29,6 +29,8 @@ class DesktopKeyBindingsTest {
         reader.match(KeyChord(Key.F11)) shouldBe ReaderShortcutAction.FULLSCREEN
         reader.match(KeyChord(Key.F1)) shouldBe ReaderShortcutAction.SHOW_HELP
         reader.match(KeyChord(Key.Slash, shift = true)) shouldBe ReaderShortcutAction.SHOW_HELP
+        reader.match(KeyChord(Key.O)) shouldBe ReaderShortcutAction.TOGGLE_SPREAD_OFFSET
+        reader.match(KeyChord(Key.C)) shouldBe ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD
     }
 
     @Test

@@ -28,10 +28,12 @@ internal suspend fun DefaultReaderSession.applyAction(action: ReaderAction, requ
         val chapterAction = action is ReaderAction.SelectPage ||
             action is ReaderAction.SetViewportAnchor || action is ReaderAction.SetVisiblePages ||
             action is ReaderAction.SetPageIntrinsicSize ||
+            action is ReaderAction.ToggleSpreadShift || action is ReaderAction.ToggleTemporarySpread ||
             action is ReaderAction.Next || action is ReaderAction.Previous
         if (chapterAction && requestedChapterId != stateUpdates.value.chapterId) return@withLock
         val pageSensitive = action is ReaderAction.SelectPage || action is ReaderAction.SetViewportAnchor ||
-            action is ReaderAction.SetVisiblePages || action is ReaderAction.SetPageIntrinsicSize
+            action is ReaderAction.SetVisiblePages || action is ReaderAction.SetPageIntrinsicSize ||
+            action is ReaderAction.ToggleSpreadShift || action is ReaderAction.ToggleTemporarySpread
         // A composition snapshot from the previous chapter can outlive a failed or loading open.
         if (pageSensitive && stateUpdates.value.loadState !is ReaderLoadState.Ready) return@withLock
         when (action) {
@@ -57,14 +59,7 @@ internal suspend fun DefaultReaderSession.applyAction(action: ReaderAction, requ
                     -> animationCoordinator?.cancelForPageOrChapterChange()
                     else -> Unit
                 }
-                if (
-                    action is ReaderAction.SelectPage ||
-                    action is ReaderAction.SetViewportAnchor ||
-                    action is ReaderAction.SetVisiblePages ||
-                    action is ReaderAction.ChangeMode ||
-                    action is ReaderAction.SetForeground ||
-                    action is ReaderAction.SetContentVisible
-                ) {
+                if (updatesContentPosition(action)) {
                     updateContentPositionLocked()
                 }
                 if (action is ReaderAction.SelectPage || action is ReaderAction.SetViewportAnchor) {
@@ -152,3 +147,15 @@ internal suspend fun DefaultReaderSession.openLocked(chapterId: Long, landAtEnd:
     resetClockLocked()
     requestVisibleLocked()
 }
+
+private fun updatesContentPosition(action: ReaderAction): Boolean = action is ReaderAction.SelectPage ||
+    action is ReaderAction.SetViewportAnchor ||
+    action is ReaderAction.SetVisiblePages ||
+    action is ReaderAction.ChangeMode ||
+    action is ReaderAction.SetCoverOffset ||
+    action is ReaderAction.SetDualPageSplit ||
+    action is ReaderAction.SetDualPageRotateToFit ||
+    action is ReaderAction.ToggleSpreadShift ||
+    action is ReaderAction.ToggleTemporarySpread ||
+    action is ReaderAction.SetForeground ||
+    action is ReaderAction.SetContentVisible

@@ -220,6 +220,8 @@ fun ReaderShortcutAction.defaultChords(): List<KeyChord> = when (this) {
     ReaderShortcutAction.TOGGLE_AUTO_SCROLL -> listOf(chord(Key.S))
     ReaderShortcutAction.AUTO_SCROLL_FASTER -> listOf(chord(Key.DirectionDown, shift = true))
     ReaderShortcutAction.AUTO_SCROLL_SLOWER -> listOf(chord(Key.DirectionUp, shift = true))
+    ReaderShortcutAction.TOGGLE_SPREAD_OFFSET -> listOf(chord(Key.O))
+    ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD -> listOf(chord(Key.C))
     ReaderShortcutAction.SHOW_HELP -> listOf(
         chord(Key.F1),
         chord(Key.Slash),

@@ -55,6 +55,8 @@ fun DesktopStrings.shortcutLabel(action: ReaderShortcutAction): String = text(
         ReaderShortcutAction.TOGGLE_AUTO_SCROLL -> UiText.AutoScrollToggle
         ReaderShortcutAction.AUTO_SCROLL_FASTER -> UiText.AutoScrollFaster
         ReaderShortcutAction.AUTO_SCROLL_SLOWER -> UiText.AutoScrollSlower
+        ReaderShortcutAction.TOGGLE_SPREAD_OFFSET -> UiText.ReaderShortcutToggleSpreadOffset
+        ReaderShortcutAction.TOGGLE_TEMPORARY_SPREAD -> UiText.ReaderShortcutToggleTemporarySpread
     },
 )
 

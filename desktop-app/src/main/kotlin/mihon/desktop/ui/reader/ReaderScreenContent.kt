@@ -278,6 +278,8 @@ private fun BoxScope.ReaderHudHost(
         zoomHudVisible = holder.zoomHudVisible,
         autoScrolling = holder.autoScrolling,
         autoScrollHudTick = holder.autoScrollHudTick,
+        spreadHudTick = holder.spreadHudTick,
+        spreadHudMessage = holder.spreadHudMessage,
         isPageFlashing = holder.isPageFlashing,
     )
 }

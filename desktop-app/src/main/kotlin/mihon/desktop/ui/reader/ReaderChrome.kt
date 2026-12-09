@@ -107,6 +107,8 @@ internal fun ReaderChrome(
     onToggleAutoPlay: () -> Unit = {},
     onAutoScrollSpeedChange: (Int) -> Unit = {},
     onAutoPageIntervalChange: (Int) -> Unit = {},
+    onToggleSpreadShift: () -> Unit = {},
+    onToggleTemporarySpread: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val reducedMotion = LocalReducedMotion.current
@@ -116,7 +118,6 @@ internal fun ReaderChrome(
         localChapterDrawerOpen = open
         onShowChapterDrawerChange?.invoke(open)
     }
-    var overflowExpanded by remember { mutableStateOf(false) }
     val controlsHover = Modifier
         .onPointerEvent(PointerEventType.Enter) { onControlsHovered(true) }
         .onPointerEvent(PointerEventType.Exit) { onControlsHovered(false) }
@@ -232,68 +233,15 @@ internal fun ReaderChrome(
                             )
                         }
                     }
-                    Box {
-                        IconButton(
-                            onClick = { overflowExpanded = true },
-                            modifier = Modifier.testTag("reader-overflow"),
-                        ) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = strings.text(UiText.MoreReaderActions))
-                        }
-                        DropdownMenu(
-                            expanded = overflowExpanded,
-                            onDismissRequest = { overflowExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.text(UiText.PageActions)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    onOpenPageActions()
-                                },
-                                modifier = Modifier.testTag("reader-page-actions"),
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.readerShortcutsHelp) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    onOpenShortcuts()
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.Keyboard, contentDescription = null) },
-                                modifier = Modifier.testTag("reader-shortcuts-btn"),
-                            )
-                            if (state.mode.isDualPage) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.readerCoverOffsetToggle(state.coverOffset)) },
-                                    onClick = {
-                                        overflowExpanded = false
-                                        onCoverOffset(!state.coverOffset)
-                                    },
-                                    modifier = Modifier.testTag("reader-cover-toggle"),
-                                )
-                            }
-                            if (canRetry) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.downloadsRetry) },
-                                    onClick = {
-                                        overflowExpanded = false
-                                        onRetry()
-                                    },
-                                    modifier = Modifier.testTag("reader-retry"),
-                                )
-                            }
-                            if (debugEnabled) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "Core ${state.cacheMetrics.residentBytes / MIB} MiB · " +
-                                                "pinned ${state.cacheMetrics.pinnedBytes / MIB} MiB",
-                                        )
-                                    },
-                                    onClick = { overflowExpanded = false },
-                                    modifier = Modifier.testTag("reader-cache-diagnostic"),
-                                )
-                            }
-                        }
-                    }
+                    ReaderOverflowMenu(
+                        state = state,
+                        canRetry = canRetry,
+                        debugEnabled = debugEnabled,
+                        onOpenPageActions = onOpenPageActions,
+                        onOpenShortcuts = onOpenShortcuts,
+                        onCoverOffset = onCoverOffset,
+                        onRetry = onRetry,
+                    )
                 }
             }
         }
@@ -352,6 +300,11 @@ internal fun ReaderChrome(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ReadingModeMenu(state.mode, onMode)
+                        ReaderSpreadToolbarActions(
+                            state = state,
+                            onToggleSpreadShift = onToggleSpreadShift,
+                            onToggleTemporarySpread = onToggleTemporarySpread,
+                        )
                         ScaleModeMenu(state.scaleMode, onScale)
                         ReaderAutoPlayControls(
                             mode = state.mode,

@@ -267,5 +267,8 @@ fun ReaderScreen(
         showShortcuts = holder.showShortcuts,
         onDismissShortcuts = { holder.showShortcuts = false },
         keyBindingStore = keyBindingStore,
+        readerState = state,
+        onToggleSpreadShift = holder::toggleSpreadShift,
+        onToggleTemporarySpread = holder::toggleTemporarySpread,
     )
 }
