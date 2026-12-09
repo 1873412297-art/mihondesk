@@ -2,6 +2,13 @@
 
 这里记录 mihondesk Windows 版的更新。安装包与完整发布说明见 [GitHub Releases](https://github.com/1873412297-art/mihondesk/releases)。继承自 Android 上游的历史日志保留在 [Mihon 更新日志](docs/upstream/MIHON_CHANGELOG.md)。
 
+## [0.5.5](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.5)
+
+- **应用锁安全升级**：锁屏「忘记密码」接入 Windows Hello / Windows 账户验证，设置页关闭应用锁要求校验当前密码或系统身份；
+- **阅读器合页增强**：双页模式新增按段合页偏移（`O`）与单页临时拼合相邻页（`C`），修复未拆分宽跨页半宽限制及全局阅读设置文案/双页选项；
+- **图源稳定重试**：为图源详情、章节/页列表与下载拉取加入瞬态 HTTP 5xx 有界自动重试与短冷却；
+- **界面细节修复**：消除侧栏等按钮悬停闪黑问题，并将导航栏展开/收起按钮移至左下角。
+
 ## [0.5.4](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.4)
 
 - **同步更可靠**：新增删除记录，分类与书签按最新操作合并，只拉取不再回传未改动数据，并在对端时钟偏差过大时给出警告；
