@@ -2,6 +2,11 @@
 
 这里记录 mihondesk Windows 版的更新。安装包与完整发布说明见 [GitHub Releases](https://github.com/1873412297-art/mihondesk/releases)。继承自 Android 上游的历史日志保留在 [Mihon 更新日志](docs/upstream/MIHON_CHANGELOG.md)。
 
+## [0.5.6](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.6)
+
+- **图源隔离宿主修复**：修复 Windows 安装版在 JetBrains Runtime 21 下启动图源时报 `Sandbox pipe handshake failed` / `EOFException`，拷贝漫画等扩展可再次加载；
+- **安装版静默更新**：有 `.msi` 时在原安装目录静默升级并记住上次安装路径，没有 `.msi` 时仍走安装向导。
+
 ## [0.5.5](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.5)
 
 - **应用锁安全升级**：锁屏「忘记密码」接入 Windows Hello / Windows 账户验证，设置页关闭应用锁要求校验当前密码或系统身份；
