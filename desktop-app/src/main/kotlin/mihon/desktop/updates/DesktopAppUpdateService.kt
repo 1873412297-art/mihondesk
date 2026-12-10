@@ -310,9 +310,7 @@ class DesktopAppUpdateService(
             DistributionMode.Portable -> assets.singleOrNull {
                 Regex("(?:[Mm]ihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+-windows-x64-portable\\.zip").matches(it.name)
             }
-            DistributionMode.Installed -> assets.singleOrNull {
-                Regex("(?:[Mm]ihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+\\.exe").matches(it.name)
-            }
+            DistributionMode.Installed -> selectInstalledAsset(assets)
         }
 
         fun verifySha256(file: Path, expectedHash: String): Boolean {

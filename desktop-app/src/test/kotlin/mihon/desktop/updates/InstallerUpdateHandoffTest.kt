@@ -37,8 +37,8 @@ class InstallerUpdateHandoffTest {
         startHelper = { started += it },
     )
 
-    private fun setup(content: String = "setup program"): Pair<Path, String> {
-        val file = Files.writeString(root.resolve("mihondesk-9.9.0.exe"), content)
+    private fun setup(content: String = "setup program", fileName: String = "mihondesk-9.9.0.msi"): Pair<Path, String> {
+        val file = Files.writeString(root.resolve(fileName), content)
         return file to fileSha256(file)
     }
 
@@ -47,6 +47,7 @@ class InstallerUpdateHandoffTest {
 
     @Test
     fun `only the packaged launcher can hand over to the installer`() {
+        handoff(mutableListOf()).wizard shouldBe false
         handoff(mutableListOf()).available shouldBe false
         packaged(mutableListOf()).available shouldBe true
         InstallerUpdateHandoff(
@@ -59,7 +60,47 @@ class InstallerUpdateHandoffTest {
     }
 
     @Test
-    fun `the helper waits for the app, runs the verified setup program and reopens the app`() {
+    fun `the msi helper runs silent in-place msiexec with install dir and relaunches in finally`() {
+        val appDir = root.resolve("it's 中文 \$(whoami)")
+        val handoff = handoff(mutableListOf(), applicationDirectory = appDir)
+        val installer = root.resolve("it's 中文 \$(whoami)").resolve("mihondesk-9.9.0.msi")
+        val command = handoff.helperCommand(installer, callerPid = 4242)
+
+        command.first() shouldBe root.resolve("Windows/System32/WindowsPowerShell/v1.0/powershell.exe").toString()
+        command[command.size - 2] shouldBe "-EncodedCommand"
+        val script = decode(command)
+        val escapedInstaller = installer.toString().replace("'", "''")
+        val escapedAppDir = appDir.toString().replace("'", "''")
+        val escapedMsiLog = root.resolve("state").resolve("installer-msi.log").toString().replace("'", "''")
+        val escapedLauncher = appDir.resolve("Mihondesk.exe").toString().replace("'", "''")
+
+        script shouldContain "try { Wait-Process -Id 4242 -Timeout 120 -ErrorAction SilentlyContinue } catch {}"
+        script shouldContain
+            "\$msiexec = '${root.resolve("Windows/System32/msiexec.exe").toString().replace("'", "''")}'"
+        script shouldContain "\$msi = '$escapedInstaller'"
+        script shouldContain "\$installDir = '$escapedAppDir'"
+        script shouldContain "\$msiLog = '$escapedMsiLog'"
+        script shouldContain "\$launcher = '$escapedLauncher'"
+        script shouldContain
+            """${'$'}msiArgs = '/i "' + ${'$'}msi + '" /qn /norestart INSTALLDIR="' + ${'$'}installDir + '" /L*v "' + ${'$'}msiLog + '"'"""
+        script shouldContain
+            "Start-Process -FilePath \$msiexec -ArgumentList \$msiArgs -Verb RunAs -WindowStyle Hidden -PassThru -Wait"
+        script shouldContain "} finally {"
+        script shouldContain "if (Test-Path -LiteralPath \$launcher)"
+        script shouldContain "Start-Process -FilePath \$launcher"
+    }
+
+    @Test
+    fun `the msi helper escapes a drive-root trailing backslash in INSTALLDIR`() {
+        val driveRoot = Path.of("D:\\")
+        val handoff = handoff(mutableListOf(), applicationDirectory = driveRoot)
+        val script = decode(handoff.helperCommand(root.resolve("mihondesk-9.9.0.msi"), callerPid = 100))
+
+        script shouldContain "\$installDir = 'D:\\\\'"
+    }
+
+    @Test
+    fun `the exe helper waits for the app, runs the setup wizard and reopens the app`() {
         val handoff = handoff(mutableListOf())
         val installer = root.resolve("it's here").resolve("mihondesk-9.9.0.exe")
         val command = handoff.helperCommand(installer, callerPid = 4242)
@@ -75,34 +116,59 @@ class InstallerUpdateHandoffTest {
     }
 
     @Test
-    fun `the setup program is verified again before handing over`(): Unit = runBlocking {
+    fun `the installer package is verified again and clears stale logs before handing over`(): Unit = runBlocking {
         val started = mutableListOf<List<String>>()
         val handoff = packaged(started)
-        val (file, sha) = setup()
+        val (file, sha) = setup(fileName = "mihondesk-9.9.0.msi")
         Files.writeString(file, "replaced after download")
         shouldThrow<IllegalStateException> { handoff.prepare(file, sha) }
         shouldThrow<IllegalArgumentException> { handoff.prepare(root.resolve("setup.ps1"), sha) }
+        shouldThrow<IllegalArgumentException> { handoff.prepare(root.resolve("portable.zip"), sha) }
 
-        val (good, goodSha) = setup()
-        val prepared = handoff.prepare(good, goodSha)
+        val stateDir = Files.createDirectories(root.resolve("state"))
+        val staleResult = Files.writeString(stateDir.resolve("installer-update.log"), "exit=1603")
+        val staleMsiLog = Files.writeString(stateDir.resolve("installer-msi.log"), "old msi log")
+
+        val (goodMsi, goodMsiSha) = setup(fileName = "mihondesk-9.9.0.msi")
+        val preparedMsi = handoff.prepare(goodMsi, goodMsiSha)
+        Files.exists(staleResult) shouldBe false
+        Files.exists(staleMsiLog) shouldBe false
         // Nothing starts until the update is committed, right before the app exits.
         started shouldBe emptyList()
-        prepared.commit()
+        preparedMsi.commit()
         started.size shouldBe 1
-        decode(started.single()) shouldContain "Wait-Process -Id ${self.pid()}"
+        val msiScript = decode(started.single())
+        msiScript shouldContain "Wait-Process -Id ${self.pid()}"
+        msiScript shouldContain "/qn /norestart"
+
+        val (goodExe, goodExeSha) = setup(content = "exe setup program", fileName = "mihondesk-9.9.0.exe")
+        val preparedExe = handoff.prepare(goodExe, goodExeSha)
+        preparedExe.commit()
+        started.size shouldBe 2
+        decode(started.last()) shouldContain "Wait-Process -Id ${self.pid()}"
     }
 
     @Test
-    fun `the last outcome reflects the setup program's exit code`() {
+    fun `the last outcome reflects the installer exit code and prefers msi log on failure`() {
         val handoff = handoff(mutableListOf())
         handoff.lastOutcome() shouldBe null
-        val log = Files.createDirectories(root.resolve("state")).resolve("installer-update.log")
+        val stateDir = Files.createDirectories(root.resolve("state"))
+        val log = stateDir.resolve("installer-update.log")
+        val msiLog = stateDir.resolve("installer-msi.log")
+
         Files.writeString(log, "exit=0\r\n")
+        Files.writeString(msiLog, "verbose msi log")
         handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = true, logFile = log)
+
+        Files.delete(msiLog)
         Files.writeString(log, "exit=3010")
-        handoff.lastOutcome()?.succeeded shouldBe true
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = true, logFile = log)
+
         Files.writeString(log, "exit=1602")
-        handoff.lastOutcome()?.succeeded shouldBe false
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = false, logFile = log)
+
+        Files.writeString(msiLog, "detailed msi failure")
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = false, logFile = msiLog)
     }
 
     @Test

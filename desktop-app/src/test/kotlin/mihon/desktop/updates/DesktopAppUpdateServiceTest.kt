@@ -53,6 +53,35 @@ class DesktopAppUpdateServiceTest {
     }
 
     @Test
+    fun `installed distribution prefers msi over exe and rejects duplicate msi assets`() {
+        val lowercaseMsi = AppReleaseAsset("mihondesk-0.5.4.msi", "https://example.com/app.msi")
+        val lowercaseExe = AppReleaseAsset("mihondesk-0.5.4.exe", "https://example.com/app.exe")
+        val capitalizedMsi = AppReleaseAsset("Mihondesk-0.5.4.msi", "https://example.com/App.msi")
+        val capitalizedExe = AppReleaseAsset("Mihondesk-0.5.4.exe", "https://example.com/App.exe")
+        val portableZip = AppReleaseAsset("mihondesk-0.5.4-windows-x64-portable.zip", "https://example.com/app.zip")
+
+        DesktopAppUpdateService.findBestAsset(
+            listOf(lowercaseExe, lowercaseMsi, portableZip),
+            DistributionMode.Installed,
+        ) shouldBe lowercaseMsi
+
+        DesktopAppUpdateService.findBestAsset(
+            listOf(capitalizedExe, capitalizedMsi, portableZip),
+            DistributionMode.Installed,
+        ) shouldBe capitalizedMsi
+
+        DesktopAppUpdateService.findBestAsset(
+            listOf(lowercaseExe, portableZip),
+            DistributionMode.Installed,
+        ) shouldBe lowercaseExe
+
+        DesktopAppUpdateService.findBestAsset(
+            listOf(lowercaseMsi, capitalizedMsi, lowercaseExe),
+            DistributionMode.Installed,
+        ) shouldBe null
+    }
+
+    @Test
     fun `current version matches the Windows distribution version`() {
         DesktopAppUpdateService.CURRENT_VERSION shouldBe System.getProperty("mihon.desktop.expectedVersion")
     }

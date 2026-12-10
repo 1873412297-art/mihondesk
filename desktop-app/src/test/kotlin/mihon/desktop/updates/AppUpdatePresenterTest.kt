@@ -319,4 +319,43 @@ class AppUpdatePresenterTest {
         presenter.state.value.showBanner shouldBe true
         presenter.shutdown()
     }
+
+    @Test
+    fun `installsWithWizard is false for msi releases and true for exe fallback`(): Unit = runBlocking {
+        val installer = object : AppUpdateInstaller {
+            override val available = true
+            override fun lastOutcome(): AppUpdateOutcome? = null
+            override suspend fun prepare(archive: Path, expectedSha256: String) = object : PreparedAppUpdate {
+                override fun commit() = Unit
+                override fun abort() = Unit
+            }
+        }
+        val msiPresenter = AppUpdatePresenter(DesktopAppUpdateService(), this, installer)
+        val msiAsset = AppReleaseAsset("mihondesk-9.9.0.msi", "${base}mihondesk-9.9.0.msi", data.size.toLong())
+        msiPresenter.offer(
+            AppUpdateDiscovery(
+                UpdateCheckResult.UpdateAvailable(
+                    AppReleaseInfo("9.9.0", "v9.9.0", assets = listOf(msiAsset)),
+                    "0.2.0",
+                    msiAsset,
+                ),
+            ),
+        )
+        msiPresenter.installsWithWizard shouldBe false
+        msiPresenter.shutdown()
+
+        val exePresenter = AppUpdatePresenter(DesktopAppUpdateService(), this, installer)
+        val exeAsset = AppReleaseAsset("mihondesk-10.0.0.exe", "${base}mihondesk-10.0.0.exe", data.size.toLong())
+        exePresenter.offer(
+            AppUpdateDiscovery(
+                UpdateCheckResult.UpdateAvailable(
+                    AppReleaseInfo("10.0.0", "v10.0.0", assets = listOf(exeAsset)),
+                    "0.2.0",
+                    exeAsset,
+                ),
+            ),
+        )
+        exePresenter.installsWithWizard shouldBe true
+        exePresenter.shutdown()
+    }
 }

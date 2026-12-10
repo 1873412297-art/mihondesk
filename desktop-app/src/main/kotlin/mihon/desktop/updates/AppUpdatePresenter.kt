@@ -68,7 +68,9 @@ class AppUpdatePresenter(
     val canInstall: Boolean get() = installer?.available == true
 
     /** True when installing hands over to the setup wizard instead of replacing files in place. */
-    val installsWithWizard: Boolean get() = installer?.wizard == true
+    val installsWithWizard: Boolean
+        get() = installer?.wizard == true ||
+            (canInstall && state.value.release?.matchedAsset?.name?.endsWith(".exe", ignoreCase = true) == true)
     private val mutableState = MutableStateFlow(AppUpdateState(previousOutcome = installer?.lastOutcome()))
     val state = mutableState.asStateFlow()
     private var operation: Job? = null

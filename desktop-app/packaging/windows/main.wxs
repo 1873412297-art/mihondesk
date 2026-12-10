@@ -4,8 +4,10 @@
 
   <?ifdef JpIsSystemWide ?>
     <?define JpInstallScope="perMachine"?>
+    <?define JpRegistryRoot="HKLM"?>
   <?else?>
     <?define JpInstallScope="perUser"?>
+    <?define JpRegistryRoot="HKCU"?>
   <?endif?>
 
   <?define JpProductLanguage=1033 ?>
@@ -68,10 +70,34 @@
     <!-- Standard required root -->
     <Directory Id="TARGETDIR" Name="SourceDir"/>
 
+    <Property Id="INSTALLDIR" Secure="yes" />
+    <Property Id="REMEMBERED_INSTALLDIR" Secure="yes">
+      <RegistrySearch
+        Id="MihonFindRememberedInstallDir"
+        Root="$(var.JpRegistryRoot)"
+        Key="Software\$(var.JpAppVendor)\$(var.JpAppName)"
+        Name="InstallDir"
+        Type="raw"
+        Win64="yes" />
+    </Property>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="MihonRememberInstallDir" Guid="9A7C2D8E-4B15-4F3A-8E6C-2D91B5A0E7F4" Win64="yes">
+        <RegistryValue
+          Root="$(var.JpRegistryRoot)"
+          Key="Software\$(var.JpAppVendor)\$(var.JpAppName)"
+          Name="InstallDir"
+          Type="string"
+          Value="[INSTALLDIR]"
+          KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
     <Feature Id="DefaultFeature" Title="!(loc.MainFeatureTitle)" Level="1">
       <ComponentGroupRef Id="Shortcuts"/>
       <ComponentGroupRef Id="Files"/>
       <ComponentGroupRef Id="FileAssociations"/>
+      <ComponentRef Id="MihonRememberInstallDir"/>
     </Feature>
 
     <CustomAction Id="JpSetARPINSTALLLOCATION" Property="ARPINSTALLLOCATION" Value="[INSTALLDIR]" />
@@ -98,11 +124,18 @@
 
     <UIRef Id="JpUI"/>
 
+    <CustomAction Id="MihonRestoreInstallDir" Property="INSTALLDIR" Value="[REMEMBERED_INSTALLDIR]" />
+
+    <InstallUISequence>
+      <Custom Action="MihonRestoreInstallDir" After="AppSearch">NOT INSTALLDIR AND REMEMBERED_INSTALLDIR</Custom>
+    </InstallUISequence>
+
     <!-- Remove only tasks owned by this installation, before its script is removed. -->
     <CustomAction Id="MihonRemoveBackgroundTasks" Directory="INSTALLDIR"
       ExeCommand="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLDIR]app\resources\maintenance\remove-background-tasks.ps1&quot; -ExecutablePath &quot;[INSTALLDIR]$(var.JpAppName).exe&quot;"
       Execute="deferred" Impersonate="yes" Return="check" />
     <InstallExecuteSequence>
+      <Custom Action="MihonRestoreInstallDir" After="AppSearch">NOT INSTALLDIR AND REMEMBERED_INSTALLDIR</Custom>
       <Custom Action="MihonRemoveBackgroundTasks" Before="RemoveFiles">Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
       <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize">Not Installed</Custom>
       <Custom Action="JpSetARPCOMMENTS" After="CostFinalize">Not Installed</Custom>

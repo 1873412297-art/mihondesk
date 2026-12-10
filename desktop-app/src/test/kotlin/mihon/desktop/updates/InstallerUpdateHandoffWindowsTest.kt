@@ -89,4 +89,112 @@ class InstallerUpdateHandoffWindowsTest {
         Files.readString(log).trim() shouldBe "exit=0"
         handoff.lastOutcome()?.succeeded shouldBe true
     }
+
+    @ParameterizedTest
+    @CsvSource("0, true", "1603, false")
+    fun `the msi helper passes silent in-place arguments, records exit code, and relaunches`(
+        exitCode: Int,
+        expectedSucceeded: Boolean,
+    ) {
+        val windows = Path.of(System.getenv("WINDIR"))
+        val folder = Files.createDirectories(root.resolve("it's 中文 \$(whoami)"))
+        val msi = Files.writeString(folder.resolve("mihondesk-9.9.0.msi"), "fake msi")
+        val app = Files.createDirectories(folder.resolve("app"))
+        val state = Files.createDirectories(folder.resolve("state"))
+        val argsFile = state.resolve("msi-args.txt")
+        val msiLog = state.resolve("installer-msi.log")
+        val relaunchedMarker = state.resolve("relaunched.txt")
+
+        val fakeMsiexec = folder.resolve("fake-msiexec.cmd")
+        Files.writeString(
+            fakeMsiexec,
+            "@echo off\r\n" +
+                "chcp 65001 >nul\r\n" +
+                "echo %*> \"$argsFile\"\r\n" +
+                "echo msiexec ran with exit $exitCode> \"$msiLog\"\r\n" +
+                "exit /b $exitCode\r\n",
+        )
+        val launcherName = "Mihondesk.cmd"
+        Files.writeString(
+            app.resolve(launcherName),
+            "@echo off\r\n" +
+                "echo relaunched> \"$relaunchedMarker\"\r\n" +
+                "exit /b 0\r\n",
+        )
+
+        val handoff = InstallerUpdateHandoff(
+            applicationDirectory = app,
+            stateDirectory = state,
+            windowsDirectory = windows,
+            launcherName = launcherName,
+            msiexecExecutable = fakeMsiexec,
+            elevateMsi = false,
+        )
+        val caller = ProcessBuilder(windows.resolve("System32/whoami.exe").toString()).start()
+        caller.waitFor(30, TimeUnit.SECONDS) shouldBe true
+
+        val helper = ProcessBuilder(handoff.helperCommand(msi, caller.pid())).redirectErrorStream(true).start()
+        val output = helper.inputStream.bufferedReader().readText()
+        helper.waitFor(120, TimeUnit.SECONDS) shouldBe true
+
+        val log = state.resolve("installer-update.log")
+        check(Files.exists(log)) { "Helper wrote no result. Output:\n$output" }
+        Files.readString(log).trim() shouldBe "exit=$exitCode"
+
+        val expectedArgs =
+            "/i \"$msi\" /qn /norestart INSTALLDIR=\"$app\" /L*v \"$msiLog\""
+        Files.readString(argsFile).trim() shouldBe expectedArgs
+
+        val outcome = handoff.lastOutcome()
+        outcome?.succeeded shouldBe expectedSucceeded
+        outcome?.logFile shouldBe if (expectedSucceeded) log else msiLog
+
+        // The finally block starts the launcher asynchronously; wait briefly for its marker.
+        var relaunched = false
+        repeat(50) {
+            if (Files.exists(relaunchedMarker)) {
+                relaunched = true
+                return@repeat
+            }
+            Thread.sleep(100)
+        }
+        relaunched shouldBe true
+    }
+
+    @Test
+    fun `the msi helper still runs when the caller exits while waiting`() {
+        val windows = Path.of(System.getenv("WINDIR"))
+        val folder = Files.createDirectories(root.resolve("msi-race"))
+        val msi = Files.writeString(folder.resolve("mihondesk-9.9.0.msi"), "fake msi")
+        val app = Files.createDirectories(folder.resolve("app"))
+        Files.copy(windows.resolve("System32/whoami.exe"), app.resolve("Mihondesk.exe"))
+        val state = Files.createDirectories(folder.resolve("state"))
+        val fakeMsiexec = folder.resolve("fake-msiexec.cmd")
+        Files.writeString(fakeMsiexec, "@echo off\r\nexit /b 0\r\n")
+
+        val handoff = InstallerUpdateHandoff(
+            applicationDirectory = app,
+            stateDirectory = state,
+            windowsDirectory = windows,
+            msiexecExecutable = fakeMsiexec,
+            elevateMsi = false,
+        )
+        val caller = ProcessBuilder(
+            windows.resolve("System32/WindowsPowerShell/v1.0/powershell.exe").toString(),
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Start-Sleep -Milliseconds 200",
+        ).start()
+
+        val helper = ProcessBuilder(handoff.helperCommand(msi, caller.pid())).redirectErrorStream(true).start()
+        val output = helper.inputStream.bufferedReader().readText()
+        caller.waitFor(30, TimeUnit.SECONDS) shouldBe true
+        helper.waitFor(120, TimeUnit.SECONDS) shouldBe true
+
+        val log = state.resolve("installer-update.log")
+        check(Files.exists(log)) { "Helper wrote no result. Output:\n$output" }
+        Files.readString(log).trim() shouldBe "exit=0"
+        handoff.lastOutcome()?.succeeded shouldBe true
+    }
 }
