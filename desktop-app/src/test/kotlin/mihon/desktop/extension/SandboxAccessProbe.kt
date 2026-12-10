@@ -3,16 +3,26 @@ package mihon.desktop.extension
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 
 object SandboxAccessProbe {
     @JvmStatic fun main(args: Array<String>) {
-        val input = DataInputStream(FileInputStream(args.first { it.startsWith("--pipe-read=") }.substringAfter('=')))
-        val output =
-            DataOutputStream(FileOutputStream(args.first { it.startsWith("--pipe-write=") }.substringAfter('=')))
+        val input = DataInputStream(
+            Files.newInputStream(
+                Path.of(args.first { it.startsWith("--pipe-read=") }.substringAfter('=')),
+                StandardOpenOption.READ,
+            ),
+        )
+        val output = DataOutputStream(
+            Files.newOutputStream(
+                Path.of(args.first { it.startsWith("--pipe-write=") }.substringAfter('=')),
+                StandardOpenOption.WRITE,
+            ),
+        )
         val token = System.getenv("MIHON_IPC_NONCE")
         output.writeUTF(token)
         output.flush()

@@ -49,6 +49,7 @@ internal class WindowsAuthenticatedPipe(containerSid: String, private val namesp
             return if (read(b) < 0) -1 else b[0].toInt() and 255
         }
         override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+            if (closed) return -1
             if (length == 0) return 0
             val buffer = ByteArray(minOf(length, 65536))
             val read = IntByReference()
@@ -141,7 +142,9 @@ internal class WindowsAuthenticatedPipe(containerSid: String, private val namesp
     @Synchronized override fun close() {
         if (closed) return
         closed = true
-        for (handle in listOf(incomingDelegate, outgoingDelegate).filter { it.isInitialized() }.map { it.value }) {
+        // Close outgoing first to signal EOF to the peer so it closes its write handle and unblocks
+        // any synchronous ReadFile(incoming) before CancelIoEx/CloseHandle runs on incoming.
+        for (handle in listOf(outgoingDelegate, incomingDelegate).filter { it.isInitialized() }.map { it.value }) {
             native.kernel.CancelIoEx(handle, null)
             Kernel32.INSTANCE.CloseHandle(handle)
         }

@@ -12,7 +12,9 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.DataInputStream
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.ExecutionException
 
 class WindowsExtensionIsolationTest {
@@ -58,8 +60,8 @@ class WindowsExtensionIsolationTest {
                 pipe.prepare()
                 val releaseClient = java.util.concurrent.CompletableFuture<Unit>()
                 val client = java.util.concurrent.CompletableFuture.runAsync {
-                    java.io.FileInputStream(pipe.readName).use {
-                        java.io.FileOutputStream(pipe.writeName).use { output ->
+                    Files.newInputStream(Path.of(pipe.readName), StandardOpenOption.READ).use {
+                        Files.newOutputStream(Path.of(pipe.writeName), StandardOpenOption.WRITE).use { output ->
                             java.io.DataOutputStream(output).apply {
                                 writeUTF(if (wrongPid) pipe.nonce else "incorrect-nonce")
                                 flush()
@@ -122,8 +124,8 @@ class WindowsExtensionIsolationTest {
         WindowsAuthenticatedPipe("S-1-15-2-100-200-300-400-500-600-700").use { pipe ->
             pipe.prepare()
             val client = java.util.concurrent.CompletableFuture.runAsync {
-                java.io.FileInputStream(pipe.readName).use { input ->
-                    java.io.FileOutputStream(pipe.writeName).use { output ->
+                Files.newInputStream(Path.of(pipe.readName), StandardOpenOption.READ).use { input ->
+                    Files.newOutputStream(Path.of(pipe.writeName), StandardOpenOption.WRITE).use { output ->
                         java.io.DataOutputStream(output).apply {
                             writeUTF(pipe.nonce)
                             flush()

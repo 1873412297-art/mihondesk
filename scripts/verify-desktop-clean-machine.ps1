@@ -91,9 +91,16 @@ if (-not (Test-Path $targetBackup)) {
 Write-Host "Portable isolation verified! Data directory: $localDataDir" -ForegroundColor Green
 Write-Host "Exported backup verified! File: $targetBackup" -ForegroundColor Green
 
+# 6. Test packaged extension host single-instance named pipe handshake on JBR 21
+Write-Host "`n6. Testing packaged extension host pipe handshake..." -ForegroundColor Yellow
+& (Join-Path $PSScriptRoot 'verify-packaged-extension-host-pipe.ps1') -ExecutablePath $exePath
+if ($LASTEXITCODE -ne 0) {
+    throw "Packaged extension host pipe verification failed with exit code $LASTEXITCODE"
+}
+
     Write-Host "`n=== Local isolated-directory checks passed; Win10/Win11 clean-machine acceptance remains separate ===" -ForegroundColor Green
 } finally {
-    Write-Host "`n6. Cleaning up sandbox..." -ForegroundColor Yellow
+    Write-Host "`n7. Cleaning up sandbox..." -ForegroundColor Yellow
     $resolvedSandbox = [IO.Path]::GetFullPath($sandboxDir)
     $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
     if (-not $resolvedSandbox.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) {

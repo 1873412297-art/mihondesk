@@ -221,13 +221,7 @@ internal class WindowsAppContainerLauncher(
                 try {
                     channel.authenticate(proc.pid())
                 } catch (failure: Exception) {
-                    error(
-                        "Sandbox pipe handshake failed (alive=${proc.isAlive}, exit=${runCatching {
-                            proc.exitValue()
-                        }.getOrNull()}): ${File(directory, "extension-host-stderr.log").takeIf {
-                            it.isFile
-                        }?.readText()?.take(4096)}; $failure",
-                    )
+                    error(formatHandshakeFailure(proc, failure))
                 }
                 return proc
             } finally {
@@ -237,6 +231,22 @@ internal class WindowsAppContainerLauncher(
             close()
             throw failure
         }
+    }
+
+    private fun formatHandshakeFailure(proc: SandboxProcess, failure: Exception): String {
+        if (proc.isAlive) {
+            // Give a failing child a moment to flush stderr and exit so diagnostics include both.
+            proc.waitFor(HANDSHAKE_FAILURE_STDERR_WAIT_MS, TimeUnit.MILLISECONDS)
+        }
+        val alive = proc.isAlive
+        val exit = if (alive) null else runCatching { proc.exitValue() }.getOrNull()
+        val stderr = File(directory, "extension-host-stderr.log")
+            .takeIf { it.isFile }
+            ?.readText()
+            ?.trim()
+            ?.take(4096)
+            .orEmpty()
+        return "Sandbox pipe handshake failed (alive=$alive, exit=$exit): $stderr; $failure"
     }
 
     private fun stageRuntime(original: File): File {
@@ -386,3 +396,4 @@ internal class SandboxProcess(
 
 private const val PROBE_TIMEOUT_SECONDS = 5L
 private const val ACL_TIMEOUT_SECONDS = 10L
+private const val HANDSHAKE_FAILURE_STDERR_WAIT_MS = 300L

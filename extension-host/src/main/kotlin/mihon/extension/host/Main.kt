@@ -2,12 +2,17 @@ package mihon.extension.host
 
 import kotlinx.coroutines.runBlocking
 import mihon.extension.ipc.IpcSession
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
@@ -45,14 +50,7 @@ fun main(args: Array<String>) {
         when {
             isolatedRead != null && isolatedWrite != null -> {
                 val token = requireNotNull(System.getenv("MIHON_IPC_NONCE")) { "Missing IPC authentication token" }
-                val read = FileInputStream(isolatedRead)
-                val write = FileOutputStream(isolatedWrite)
-                java.io.DataOutputStream(write).apply {
-                    writeUTF(token)
-                    flush()
-                }
-                check(java.io.DataInputStream(read).readUTF() == token) { "IPC server authentication failed" }
-                read to write
+                openIsolatedPipes(isolatedRead, isolatedWrite, token)
             }
             pipeName != null -> openPipe(pipeName)
             useStdio -> {
@@ -96,6 +94,36 @@ fun main(args: Array<String>) {
     // main would keep this process alive as an orphan; exit explicitly instead.
     System.err.flush()
     exitProcess(0)
+}
+
+fun openIsolatedPipes(readPath: String, writePath: String, nonce: String): Pair<InputStream, OutputStream> {
+    // Use NIO instead of FileInputStream/FileOutputStream: JBR 21 routes FileOutputStream through
+    // IoOverNioFileSystem, whose DosFileAttributeView pre-probe opens and closes single-instance
+    // Windows named pipes before the stream writes, breaking the server handshake with EOFException.
+    val read = Files.newInputStream(Path.of(readPath), StandardOpenOption.READ)
+    var write: OutputStream? = null
+    try {
+        val openedWrite = Files.newOutputStream(Path.of(writePath), StandardOpenOption.WRITE)
+        write = openedWrite
+        DataOutputStream(openedWrite).apply {
+            writeUTF(nonce)
+            flush()
+        }
+        check(DataInputStream(read).readUTF() == nonce) { "IPC server authentication failed" }
+        return read to openedWrite
+    } catch (failure: Throwable) {
+        try {
+            write?.close()
+        } catch (closeFailure: Throwable) {
+            failure.addSuppressed(closeFailure)
+        }
+        try {
+            read.close()
+        } catch (closeFailure: Throwable) {
+            failure.addSuppressed(closeFailure)
+        }
+        throw failure
+    }
 }
 
 private fun openPipe(pipeName: String): Pair<InputStream, OutputStream> {

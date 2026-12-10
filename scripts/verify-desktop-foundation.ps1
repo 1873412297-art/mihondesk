@@ -50,6 +50,11 @@ try {
         throw "Packaged launcher did not initialize the explicit smoke-test data root"
     }
 
+    & (Join-Path $PSScriptRoot 'verify-packaged-extension-host-pipe.ps1') -ExecutablePath $launcher
+    if ($LASTEXITCODE -ne 0) {
+        throw "Packaged extension host pipe verification failed with exit code $LASTEXITCODE"
+    }
+
     Write-Host 'Mihondesk desktop foundation verification passed.'
 } finally {
     Pop-Location
