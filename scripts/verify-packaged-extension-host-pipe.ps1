@@ -188,3 +188,9 @@ try {
         $proc.Dispose()
     }
 }
+
+# Both callers (verify-desktop-clean-machine.ps1, verify-desktop-foundation.ps1) check $LASTEXITCODE after
+# invoking this script. A PowerShell script that finishes without exit leaves $LASTEXITCODE unset ($null),
+# which -ne 0 treats as failure even though the handshake above succeeded. Exit explicitly on success;
+# failures still throw before reaching this line.
+exit 0
