@@ -55,6 +55,8 @@ tasks.register<Copy>("stageBrowserRuntime") {
     }
     from(browserJava.map { it.metadata.installationPath }) {
         exclude("jmods/**", "include/**", "lib/src.zip")
+        // Debug symbols, class-data-sharing archives and the javac symbol table are not used by the browser helper at run time.
+        exclude("**/*.pdb", "**/classes*.jsa", "**/ct.sym")
     }
     into(layout.buildDirectory.dir("browser-runtime"))
 }
