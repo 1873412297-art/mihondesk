@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import mihon.extension.network.withTlsFallback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -117,7 +118,7 @@ internal class CdpConnection(private val transport: (String) -> Boolean) : AutoC
                 .proxy(Proxy.NO_PROXY)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
-                .build()
+                .withTlsFallback()
         }
 
         fun open(endpoint: DevToolsEndpoint): CdpConnection {
