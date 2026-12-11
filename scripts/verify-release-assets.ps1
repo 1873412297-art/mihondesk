@@ -1,6 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$Tag,
-    [string]$Repository = '1873412297-art/mihondesk'
+    [string]$Repository = '1873412297-art/mihondesk',
+    # Check a draft before it is published: everything except the canonical download URL (a draft's
+    # assets live under an untagged-* path until publication) and the "not a draft" assertion.
+    [switch]$AllowDraft
 )
 $ErrorActionPreference = 'Stop'
 
@@ -39,12 +42,13 @@ if ($missing.Count -gt 0) {
 
 # Every asset name must be safe and every download URL must be the canonical
 # releases/download/<tag>/<name> form the updater accepts.
+$checkUrls = -not ($AllowDraft -and $release.isDraft)
 $urlPattern = "^https://github\.com/$([regex]::Escape($Repository))/releases/download/$([regex]::Escape($Tag))/"
 foreach ($asset in $release.assets) {
     if ($asset.name -notmatch '^[a-zA-Z0-9._-]+$') {
         throw "Asset name is not updater-safe: $($asset.name)"
     }
-    if ($asset.url -notmatch $urlPattern) {
+    if ($checkUrls -and $asset.url -notmatch $urlPattern) {
         throw "Asset URL is not the canonical release download path: $($asset.name) -> $($asset.url)"
     }
     if ($asset.size -le 0) {
@@ -80,6 +84,16 @@ try {
         }
     }
 
+    # The macOS DMG is optional, but when it is attached the manifest must cover it too, and a
+    # manifest line must not point at a file the release does not carry.
+    $dmgName = "mihondesk-$version-macos-arm64.dmg"
+    if (($dmgName -in $names) -and -not $entries.ContainsKey($dmgName)) {
+        throw "Manifest has no SHA-256 entry for $dmgName"
+    }
+    foreach ($name in $entries.Keys) {
+        if ($name -notin $names) { throw "Manifest lists $name, which is not attached to the release" }
+    }
+
     # Compare the published hashes with the artifacts this checkout just built,
     # when they are available - that is the only way to catch an upload that
     # replaced a file after the manifest was written.
@@ -101,5 +115,5 @@ try {
     Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-if ($release.isDraft) { throw "Release $Tag is still a draft" }
+if ($release.isDraft -and -not $AllowDraft) { throw "Release $Tag is still a draft" }
 Write-Output "PASS: release $Tag carries every asset the in-app updater needs, and the manifest covers them."

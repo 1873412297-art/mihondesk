@@ -9,14 +9,15 @@ mihondesk 是 AI 辅助开发的 Windows 漫画阅读器，基于 Mihon。当前
 | `mihondesk-<版本>.exe` | Windows 安装向导 |
 | `mihondesk-<版本>.msi` | MSI 安装包 |
 | `mihondesk-<版本>-windows-x64-portable.zip` | 便携版，解压后运行 `mihondesk/mihondesk.exe` |
+| `mihondesk-<版本>-macos-arm64.dmg` | macOS（Apple Silicon）版，未签名、未公证；由发布工作流在草稿创建后附加 |
 | `mihon-build-info.properties` | 版本、源码提交和工作树状态 |
-| `SHA256SUMS.txt` | 文件摘要 |
+| `SHA256SUMS.txt` | 文件摘要；列出随 Release 上传的 EXE、MSI、便携 ZIP、两个版本文件以及（如有）macOS DMG，每个文件恰好一行 |
 
 下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）；网页辅助进程使用独立 Java 21/JCEF 运行时。
 
 ## 数据与升级兼容
 
-- 安装版的默认程序目录为 `%LOCALAPPDATA%\mihondesk`。
+- 安装版是**每台机器**安装（MSI 属性 `ALLUSERS=1`，由 `scripts/verify-msi-package.ps1` 断言）：默认装到 `Program Files` 下的 Mihondesk 目录，向导允许改目录，安装、升级和卸载都需要管理员权限（会弹出 UAC）。
 - 安装版继续使用 `%APPDATA%\MihonW` 数据目录，以便从 0.2.4 及以前版本升级时保留书架、图源、设置和登录数据。
 - Windows 安装升级识别码保持 `07E02BEA-9179-4E54-A1AF-CFC185C91398`。
 - 凭据存储、文件关联 ProgID 与后台任务的内部标识保持兼容，程序显示名和新启动文件为 `mihondesk` / `mihondesk.exe`。
@@ -40,6 +41,22 @@ mihondesk 的 Windows 发行产物（EXE、MSI、便携 ZIP）已实现功能可
 
 EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `scripts/verify-release-clean.ps1`。检查会拒绝个人数据目录、已安装扩展包、偏好文件、Cookie 和数据库。用于验证的独立数据目录、日志与升级备份放在发行目录以外。
 
+## 发布流程（GitHub Actions）
+
+发版只需两步：
+
+1. 修改 `desktop-version.txt`、写好 `docs/desktop-release-notes-<版本>.md`，推送到 `main`，等 `Build & Test` 变绿。
+2. 在 Actions 里运行 **Desktop release (draft)**（`desktop-release.yml`）。`version` 留空即读取 `desktop-version.txt`，填写时必须与之一致。
+
+该工作流依次执行：
+
+- **preflight**：解析版本，并查询同一提交上 `Build & Test`（`build.yml`）是否有成功的已完成运行；没有（未跑、仍在跑或失败）就直接失败。仅紧急情况下可勾选 `skip_ci_check` 跳过。
+- **windows**：构建、发行包洁净检查、MSI 门禁、便携版冒烟、便携更新器故障注入，然后创建**草稿** Release，上传 `scripts/stage-release-upload.ps1` 生成的文件集。
+- **macos**（可选）：构建 DMG 并附加到草稿，同时把 DMG 的 SHA-256 写入草稿里的 `SHA256SUMS.txt`（格式与 Windows 条目一致，重复运行不会产生重复行）。
+- **publish**：仅当所有已请求的构建都成功且 `publish`（默认开启）为真时运行：先对草稿执行 `scripts/verify-release-assets.ps1 -AllowDraft`，通过后 `gh release edit --draft=false --latest` 发布，再对已发布的 Release 完整复验。任何构建失败或被取消，草稿原样保留，不会发布。
+
+仍需在 VM 上手工验证（见下方清单中的 2A 实测、1D、2C）的版本，请把 `publish` 设为 false 只生成草稿，验证完成后用 **Desktop release (publish)**（`desktop-release-publish.yml`）手动发布。重建已有版本需勾选 `replace`。
+
 ## 发版检查清单（每次发版强制执行，缺一不发）
 
 以下各项必须使用**当版构建**留证，禁止沿用历史版本的验证结果（新包新身份原则）：
@@ -48,8 +65,8 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 - [ ] **2B 便携交接失败注入**：更新进程被杀、目标目录被占用、交接中断电、回滚脚本缺失四类故障注入下事务回滚与启动保护有效；`scripts/tests/portable-updater.tests.ps1` 全绿。
 - [ ] **2C 应用内更新真实通道**：对真实已发布 release 资产完成 检查→下载→清单/SHA 校验→交接→启动 端到端一次；断点续传与校验失败路径各一次。
 - [ ] **1D 快速回归**：干净 VM 上干净安装 + 启动 + 备份导出冒烟通过。
-- [ ] **1F CI 绿**：同一提交上桌面端格式检查与关键测试全绿（CI run 链接附 release 说明）。不要求 Android 单测或 APK。
-- [ ] **2D Release 资产完整**：`scripts/verify-release-assets.ps1 -Tag v<版本>` 通过。该脚本断言 Release 同时带有 `SHA256SUMS.txt`、`desktop-version.txt`、`mihon-build-info.properties` 与三件与版本号一致的产物，清单对每个产物各有一行哈希，且各资产下载地址为应用内更新器接受的规范形式。**缺 `SHA256SUMS.txt` 会让应用内更新直接失败**，即使手动下载一切正常。
+- [ ] **1F CI 绿**：同一提交上桌面端格式检查与关键测试全绿（CI run 链接附 release 说明）。不要求 Android 单测或 APK。发布工作流的 preflight 会自动强制检查这一项。
+- [ ] **2D Release 资产完整**：`scripts/verify-release-assets.ps1 -Tag v<版本>` 通过。该脚本断言 Release 同时带有 `SHA256SUMS.txt`、`desktop-version.txt`、`mihon-build-info.properties` 与三件与版本号一致的产物，清单对每个产物（含已附加的 macOS DMG）各有一行哈希、且不列出未附加的文件，各资产下载地址为应用内更新器接受的规范形式（草稿阶段用 `-AllowDraft`，只跳过地址与“已发布”两项断言）。**缺 `SHA256SUMS.txt` 会让应用内更新直接失败**，即使手动下载一切正常。
 
 历史事故区（`msi-upgrade-rollback`、便携交接、应用内更新反复出现 hotfix 的版本）必须在 release 说明中引用当版本项证据链接。
 
@@ -73,7 +90,7 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 
 从临时或草稿目录（含上面便携 ZIP 的沙箱）运行过 `mihondesk.exe` 后，Windows 会在 `HKCU\Control Panel\NotifyIconSettings` 为该可执行文件路径留下一条持久记录——**即使只跑了 `--version` 这类无界面命令**，因为运行时对任何命令都会安装托盘图标；目录删掉后托盘图标仍会一直显示，重启资源管理器无效。因此请对该目录执行 `.\scripts\clear-tray-icon-registrations.ps1 -PathPrefix '<目录>'`（默认跳过运行中进程的记录，不会影响正在使用的安装）。
 
-推送代码分支不会发布 Windows 新版本。仓库保留的上游 Release 工作流只为上游 Android 仓库运行。Windows 发布时还需更新首页与更新日志，将验证后的 EXE、MSI、便携 ZIP、版本与构建信息、SHA-256 清单上传到对应版本的 GitHub Release，核对远程附件摘要后设为最新正式版。清单应只列出随 Release 上传的文件。
+推送代码分支不会发布 Windows 新版本。仓库保留的上游 Release 工作流只为上游 Android 仓库运行。Windows 发布由上文的 **Desktop release (draft)** 工作流完成：把验证后的 EXE、MSI、便携 ZIP、版本与构建信息、SHA-256 清单（以及 DMG）上传到对应版本的 GitHub Release，核对资产后设为最新正式版。清单只列出随 Release 上传的文件。发布还需同步更新首页与更新日志。
 
 ## 更新
 
@@ -81,7 +98,7 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 
 默认 `data` 目录的便携版下载完成后可选择“退出并更新”：应用使用随自身打包的更新器，先校验归档和试启动新程序，收到准备就绪信号后才正常退出。更新器核对原进程身份、等待安全退出并复制配置；成功后启动新程序，失败且旧目录可用时重新打开旧程序。“关于”显示上次更新结果与日志。准备阶段可取消；程序目录上级的 `.mihon-handoff-<标识>` 保留此次日志和交接记录。
 
-安装版、开发环境或使用外部配置目录的便携版暂不显示自动更新按钮，仍可打开下载位置和发布页面。安装版请关闭程序后运行安装包，便携版也可按下文使用手动更新器。没有匹配附件或有效校验清单时，不能从应用内下载更新。
+**安装版**：Release 同时带有 `.msi` 和 `.exe` 时，应用内更新优先使用已校验的 MSI：应用退出后，隐藏的 PowerShell 辅助进程以管理员权限（每台机器安装，所以会弹一次 UAC；取消 UAC 则更新不会进行）执行 `msiexec /i … /qn /norestart INSTALLDIR=<当前安装目录>`，在原目录静默升级，完成后自动重新打开程序，并在“关于”里显示上次更新结果；MSI 日志保存在数据目录下 `updates` 文件夹的 `installer-msi.log`。升级期间没有进度窗口，可能需要等待较长时间。只有 `.exe` 时仍打开安装向导。开发环境或使用外部配置目录的便携版暂不显示自动更新按钮，仍可打开下载位置和发布页面，便携版也可按下文使用手动更新器。没有匹配附件或有效校验清单时，不能从应用内下载更新。
 
 便携包包含 `mihondesk-updater.ps1`。新更新器会锁住便携版配置、校验暂存 ZIP 的 SHA-256、检查归档路径并验证新程序，再复制完整 `data` 目录。它保留完整旧程序和旧数据，并在新程序成功打开复制后的数据库后确认更新。后续验证失败则恢复旧目录，同时保留失败的新目录供检查。不能把带个人数据、链接或不安全路径的 ZIP 用作更新包。
 
