@@ -256,33 +256,18 @@ internal fun buildDesktopWebViewManager(
     networkHelper: mihon.desktop.extension.DesktopNetworkHelper,
     cookieStore: mihon.desktop.extension.DesktopCookieStore,
 ): mihon.desktop.webview.DesktopWebViewManager {
+    // Pages open in the system browser. Paths below remain only for optional JCEF test hooks.
     val browserResources = resolveBrowserResources()
-    val packagedBrowserRuntime = browserResources?.resolve("runtime")
-    val developmentBrowserRuntime =
-        Path.of("desktop-webview-host/build/browser-runtime").toAbsolutePath()
-    val downloadedBrowserRuntime = directories.root.resolve("browser-runtime")
-    val explicitBrowserRuntime = environment["MIHON_WEBVIEW_RUNTIME"]?.let(Path::of)
-    val initialBrowserRuntime = mihon.desktop.webview.BrowserRuntimePaths.resolveExisting(
-        explicit = explicitBrowserRuntime,
-        packagedRuntime = packagedBrowserRuntime,
-        downloadedRuntime = downloadedBrowserRuntime,
-        developmentRuntime = if (browserResources == null) developmentBrowserRuntime else null,
-    ) ?: (
-        explicitBrowserRuntime
-            ?: packagedBrowserRuntime
-            ?: downloadedBrowserRuntime
-        )
     return mihon.desktop.webview.DesktopWebViewManager(
-        browserRuntime = initialBrowserRuntime,
+        browserRuntime = environment["MIHON_WEBVIEW_RUNTIME"]?.let(Path::of)
+            ?: browserResources?.resolve("runtime")
+            ?: Path.of("desktop-webview-host/build/browser-runtime").toAbsolutePath(),
         hostDistribution = environment["MIHON_WEBVIEW_HOST_DISTRIBUTION"]?.let(Path::of)
             ?: browserResources?.resolve("app")
             ?: Path.of("desktop-webview-host/build/install/desktop-webview-host").toAbsolutePath(),
         cacheDirectory = directories.cache.resolve("browser"),
         network = networkHelper,
         cookies = cookieStore,
-        runtimeProvisioner = mihon.desktop.webview.BrowserRuntimeProvisioner(
-            installDirectory = downloadedBrowserRuntime,
-        ),
     )
 }
 

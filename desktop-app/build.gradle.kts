@@ -238,13 +238,10 @@ tasks.test {
 
 val distributionResourcesRoot = layout.buildDirectory.dir("distribution-resources")
 val stageDistributionResources by tasks.registering(Sync::class) {
-    // stageBrowserRuntime still runs so createDistributable can copy ANGLE DLLs from it,
-    // but the full JBR+JCEF tree is no longer embedded: it ships as packageBrowserRuntime.
-    dependsOn(stageReaderCodec, ":desktop-webview-host:installDist", ":desktop-webview-host:stageBrowserRuntime")
+    // No embedded JCEF host/runtime: pages open in the system browser.
+    // createDistributable still depends on stageBrowserRuntime separately for ANGLE DLLs.
+    dependsOn(stageReaderCodec)
     from(readerCodecResourcesRoot)
-    from(project(":desktop-webview-host").layout.buildDirectory.dir("install/desktop-webview-host")) {
-        into("windows/browser/app")
-    }
     from(rootProject.file("THIRD-PARTY-DESKTOP.txt")) { into("windows") }
     from(project.file("packaging/licenses")) { into("windows/licenses") }
     from(rootProject.file("scripts/remove-background-tasks.ps1")) { into("windows/maintenance") }
@@ -322,6 +319,7 @@ compose.desktop {
 // Windows only: the macOS distribution uses the JBR's native graphics stack.
 if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) {
     tasks.matching { it.name == "createDistributable" }.configureEach {
+        dependsOn(":desktop-webview-host:stageBrowserRuntime")
         val browserBin = project(":desktop-webview-host").layout.buildDirectory.dir("browser-runtime/bin")
         val angleLibraries = listOf("libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll")
         inputs.files(angleLibraries.map { browserBin.get().file(it) })
@@ -476,12 +474,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 val assembleWindowsRelease by tasks.registering(Sync::class) {
     group = "distribution"
     description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest"
-    dependsOn(
-        "packageMsi",
-        "packageExe",
-        packagePortableZip,
-        ":desktop-webview-host:packageBrowserRuntime",
-    )
+    dependsOn("packageMsi", "packageExe", packagePortableZip)
     into(layout.buildDirectory.dir("releases/$desktopVersion"))
     from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
     from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
@@ -493,11 +486,6 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
         rename { "mihondesk-$desktopVersion.exe" }
     }
     from(packagePortableZip.flatMap { it.archiveFile })
-    from(
-        project(
-            ":desktop-webview-host",
-        ).layout.buildDirectory.file("distributions/mihondesk-browser-runtime-jbr21-win-x64.zip"),
-    )
     from(rootProject.file("desktop-version.txt"))
     from(generatedVersionResources) { include("mihon-build-info.properties") }
     doLast {
@@ -520,12 +508,13 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
         }.toList()
         check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
         check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
-        check(lines.any { it.endsWith("mihondesk-browser-runtime-jbr21-win-x64.zip") }) {
-            "Browser runtime archive missing"
-        }
         val embeddedCef = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/runtime/bin/libcef.dll")
         check(!embeddedCef.isFile) {
             "Browser runtime must not be embedded in the app image (found $embeddedCef)"
+        }
+        val embeddedHost = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/app")
+        check(!embeddedHost.exists()) {
+            "Browser host must not be embedded in the app image (found $embeddedHost)"
         }
         manifest.writeText(lines.joinToString("\n", postfix = "\n"))
     }

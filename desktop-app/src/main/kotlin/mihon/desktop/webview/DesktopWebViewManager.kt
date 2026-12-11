@@ -25,6 +25,7 @@ import kotlinx.serialization.json.put
 import mihon.desktop.extension.DesktopCookieStore
 import mihon.desktop.extension.DesktopNetworkHelper
 import mihon.desktop.logging.DesktopLogger
+import mihon.desktop.platform.DesktopBrowserHelper
 import mihon.extension.ipc.BrokerHttpRequest
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -54,11 +55,17 @@ class DesktopWebViewManager(
     internal val network: DesktopNetworkHelper,
     internal val cookies: DesktopCookieStore,
     internal val idleTimeoutMillis: Long = 120_000,
-    private val runtimeProvisioner: BrowserRuntimeProvisioner? = null,
+    private val openExternalBrowser: (String) -> Boolean = DesktopBrowserHelper::openInBrowser,
 ) : AutoCloseable {
     @Volatile
     internal var browserRuntime: Path = browserRuntime
         private set
+
+    /** Opens [url] in the system default browser. Used instead of the embedded JCEF helper. */
+    internal fun openExternal(url: String) {
+        require(url.toHttpUrl().scheme in setOf("http", "https"))
+        check(openExternalBrowser(url)) { "Unable to open the system browser for $url" }
+    }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val sessions = ConcurrentHashMap<String, BrowserSession>()
     val activeSessionCount: Int get() = sessions.size
@@ -72,7 +79,6 @@ class DesktopWebViewManager(
     ): BrowserSession {
         require(url.toHttpUrl().scheme in setOf("http", "https"))
         require(extensionId.isNotBlank())
-        browserRuntime = runtimeProvisioner?.ensureReady(browserRuntime) ?: browserRuntime
         check(BrowserRuntimePaths.isValid(browserRuntime)) {
             "Independent Java 21 browser runtime is missing"
         }

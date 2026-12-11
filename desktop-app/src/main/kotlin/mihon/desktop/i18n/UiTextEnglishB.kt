@@ -196,8 +196,8 @@ internal val UI_TEXT_ENGLISH_B: Map<UiText, String> = mapOf(
     UiText.DownloadMoveDown to "Move down",
     UiText.SourceNumberFallback to "Source #{0}",
     UiText.SourceWebPageInstructions to
-        "Complete sign-in or verification in the opened source window, then return here to retry.",
-    UiText.SourceWebPageOpening to "Opening source page…",
+        "The source page opened in your system browser. Finish sign-in or verification there, import cookies in Settings if needed, then return here to retry.",
+    UiText.SourceWebPageOpening to "Opening source page in your browser…",
     UiText.SourceWebPageClosed to "The source window was closed. Reopen it if verification is unfinished.",
     UiText.SourceWebPageDoneRetry to "Done, retry",
     UiText.SourceWebPageUnavailable to "This chapter has no web address for its source.",

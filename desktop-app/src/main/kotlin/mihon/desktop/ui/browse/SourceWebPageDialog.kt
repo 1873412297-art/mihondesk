@@ -8,28 +8,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.desktop.DesktopRuntime
-import mihon.desktop.extension.getSourceStates
 import mihon.desktop.extension.sourceWebPage
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
-import mihon.desktop.webview.DesktopWebViewManager
+import mihon.desktop.platform.DesktopBrowserHelper
 import mihon.extension.model.SourceDescriptor
 
 @Composable
@@ -40,27 +34,20 @@ fun SourceWebPageDialog(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    var session by remember(source.id) { mutableStateOf<DesktopWebViewManager.BrowserSession?>(null) }
+    var opened by remember(source.id, urlOverride) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
     LaunchedEffect(source.id, urlOverride) {
-        var owned: DesktopWebViewManager.BrowserSession? = null
         try {
             val url = urlOverride ?: runtime.sourceManager.sourceWebPage(source.id)
                 ?: error("This source does not provide a web address")
-            val owner = runtime.sourceManager.getSourceStates().firstOrNull { it.source.id == source.id }
-                ?.extensionPackage ?: "builtin"
-            owned = runtime.webViews?.open(source.id, owner, url) ?: error("Browser component is unavailable")
-            session = owned
-            awaitCancellation()
+            val ok = withContext(Dispatchers.IO) { DesktopBrowserHelper.openInBrowser(url) }
+            check(ok) { "Unable to open the system browser" }
+            opened = true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
         }
     }
     AlertDialog(
@@ -71,53 +58,17 @@ fun SourceWebPageDialog(
                 modifier = Modifier.testTag("source-web-page-dialog"),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    strings.text(
-                        UiText.SourceWebPageInstructions,
-                    ),
-                )
-                val current = session
-                if (current == null &&
-                    error == null
-                ) {
+                Text(strings.text(UiText.SourceWebPageInstructions))
+                if (!opened && error == null) {
                     Text(strings.text(UiText.SourceWebPageOpening))
-                }
-                current?.let { browser ->
-                    val state by browser.state.collectAsState()
-                    if (state.type ==
-                        "closed"
-                    ) {
-                        Text(
-                            strings.text(
-                                UiText.SourceWebPageClosed,
-                            ),
-                        )
-                    }
-                    if (state.type == "error") Text(state.value, color = MaterialTheme.colorScheme.error)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(enabled = session != null && !saving, onClick = {
-                scope.launch {
-                    saving = true
-                    try {
-                        session?.exportCookies()
-                        onDismiss()
-                        onRetry()
-                    } catch (
-                        cancelled: CancellationException,
-                    ) {
-                        throw cancelled
-                    } catch (
-                        failure: Exception,
-                    ) {
-                        error = failure.message
-                    } finally {
-                        saving = false
-                    }
-                }
+            TextButton(enabled = opened && error == null, onClick = {
+                onDismiss()
+                onRetry()
             }) { Text(strings.text(UiText.SourceWebPageDoneRetry)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(strings.actionCancel) } },

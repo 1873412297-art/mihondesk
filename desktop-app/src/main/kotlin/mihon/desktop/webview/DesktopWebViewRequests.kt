@@ -47,18 +47,13 @@ suspend fun DesktopWebViewManager.handleExtensionRequest(
         val value = when (request.action) {
             "open" -> {
                 extensionSessions.remove(key)?.close()
-                val session = open(request.sourceId, request.extensionId, request.url, request.headers)
-                extensionSessions[key] = session
-                try {
-                    session.awaitLoaded()
-                } catch (
-                    failure: Throwable,
-                ) {
-                    extensionSessions.remove(key)?.close()
-                    throw failure
-                }
+                openExternal(request.url)
+                ""
             }
-            "evaluate" -> (extensionSessions[key] ?: error("Browser session is not open")).evaluate(request.script)
+            "evaluate" -> error(
+                "Embedded browser is unavailable; complete verification in the system browser, " +
+                    "then import cookies if the source still needs them.",
+            )
             "destroy" -> {
                 extensionSessions.remove(key)?.close()
                 ""

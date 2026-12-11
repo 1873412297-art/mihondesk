@@ -84,7 +84,7 @@ if (-not $uiRestore -or $uiRestore[1] -cne $expectedRestoreCondition -or
     throw 'InstallUISequence scheduling for MihonRestoreInstallDir is invalid'
 }
 $files = @(Read-MsiTable 'File')
-foreach ($required in @('Mihondesk.exe','desktop-webview-host.jar','CHROMIUM-CREDITS.html','remove-background-tasks.ps1')) {
+foreach ($required in @('Mihondesk.exe','CHROMIUM-CREDITS.html','remove-background-tasks.ps1')) {
     if (-not ($files | Where-Object { $_[2].EndsWith($required) })) { throw "MSI required resource missing: $required" }
 }
-Write-Output "PASS: MSI $expectedVersion contains browser host, licenses, Remember-INSTALLDIR wiring, and deferred uninstall hook before RemoveFiles; browser JCEF runtime is downloaded on demand; execution not tested"
+Write-Output "PASS: MSI $expectedVersion contains licenses, Remember-INSTALLDIR wiring, and deferred uninstall hook before RemoveFiles; pages open in the system browser (no embedded JCEF); execution not tested"
