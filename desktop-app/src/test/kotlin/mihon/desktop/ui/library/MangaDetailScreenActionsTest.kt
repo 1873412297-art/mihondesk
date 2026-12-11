@@ -167,7 +167,9 @@ class MangaDetailScreenActionsTest {
     fun `chapter search toggle and filter works as expected`() = runComposeUiTest {
         val state = MangaDetailUiState(
             loading = false,
-            manga = sampleManga(),
+            // The full header (description, notes, genres) is taller than the 768px test window, so the lazy
+            // chapter rows below it are never composed; a short header keeps the filtered row on screen.
+            manga = sampleManga().copy(description = "", notes = "", categories = emptyList(), genreJson = "[]"),
             chapters = listOf(
                 chapter(201L, "Chapter 1 - Romance Dawn", read = true, number = 1.0),
                 chapter(202L, "Chapter 2 - They Call Him Straw Hat", read = false, number = 2.0),
