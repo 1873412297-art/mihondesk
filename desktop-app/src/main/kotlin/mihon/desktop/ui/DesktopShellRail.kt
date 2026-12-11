@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -211,17 +213,12 @@ internal fun RailEntry(
         )
         return
     }
-    val strings = LocalStrings.current
     val isSelected = destination == selected
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
-            hovered -> colors.surfaceContainerHigh
-            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
-        },
+        targetValue = railEntryBackground(colors, isSelected, hovered),
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "rail-entry-bg",
     )
@@ -248,40 +245,63 @@ internal fun RailEntry(
         color = containerColor,
         shape = RoundedCornerShape(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (isSelected) 20.dp else 0.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSelected) colors.primary else androidx.compose.ui.graphics.Color.Transparent),
-            )
-            Icon(
-                imageVector = destinationIcon(destination),
-                contentDescription = null,
-                tint = if (isSelected) colors.primary else contentColor,
-            )
-            Text(
-                text = strings.destinationLabel(destination),
-                maxLines = 1,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                modifier = Modifier.weight(1f),
-            )
-            if (badge != null) {
-                androidx.compose.material3.Badge(
-                    modifier = Modifier.testTag(badge.testTag),
-                    containerColor = if (badge.error) colors.error else colors.primary,
-                    contentColor = if (badge.error) colors.onError else colors.onPrimary,
-                ) { Text(badge.count.toString()) }
-            }
-        }
+        RailEntryContent(destination, isSelected, contentColor, badge)
     }
+}
+
+private fun railEntryBackground(colors: ColorScheme, isSelected: Boolean, hovered: Boolean): Color = when {
+    isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
+    hovered -> colors.surfaceContainerHigh
+    else -> colors.surfaceContainerHigh.copy(alpha = 0f)
+}
+
+@Composable
+private fun RailEntryContent(
+    destination: DesktopDestination,
+    isSelected: Boolean,
+    contentColor: Color,
+    badge: NavItemBadge?,
+) {
+    val strings = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(if (isSelected) 20.dp else 0.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (isSelected) colors.primary else Color.Transparent),
+        )
+        Icon(
+            imageVector = destinationIcon(destination),
+            contentDescription = null,
+            tint = if (isSelected) colors.primary else contentColor,
+        )
+        Text(
+            text = strings.destinationLabel(destination),
+            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            modifier = Modifier.weight(1f),
+        )
+        RailEntryBadge(badge)
+    }
+}
+
+@Composable
+private fun RailEntryBadge(badge: NavItemBadge?) {
+    if (badge == null) return
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.Badge(
+        modifier = Modifier.testTag(badge.testTag),
+        containerColor = if (badge.error) colors.error else colors.primary,
+        contentColor = if (badge.error) colors.onError else colors.onPrimary,
+    ) { Text(badge.count.toString()) }
 }
 
 @Composable

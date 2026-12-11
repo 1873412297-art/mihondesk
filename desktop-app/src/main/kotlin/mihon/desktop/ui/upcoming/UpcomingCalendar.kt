@@ -79,13 +79,9 @@ fun UpcomingCalendar(
     val locale = strings.locale
     val firstDayOfWeek = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
     val monthTitle = remember(selectedMonth, locale, strings) {
-        selectedMonth.format(
-            DateTimeFormatter.ofPattern(
-                strings.upcomingMonthPattern,
-                locale,
-            ),
-        )
+        selectedMonth.format(DateTimeFormatter.ofPattern(strings.upcomingMonthPattern, locale))
     }
+    val cells = remember(selectedMonth, firstDayOfWeek) { calendarCells(selectedMonth, firstDayOfWeek) }
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag(UPCOMING_CALENDAR_TEST_TAG),
@@ -98,80 +94,96 @@ fun UpcomingCalendar(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = monthTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag(UPCOMING_MONTH_HEADER_TEST_TAG),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onPreviousMonth,
-                        modifier = Modifier.testTag(UPCOMING_PREVIOUS_MONTH_TEST_TAG),
-                    ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = strings.text(UiText.PreviousMonth))
-                    }
-                    IconButton(
-                        onClick = onNextMonth,
-                        modifier = Modifier.testTag(UPCOMING_NEXT_MONTH_TEST_TAG),
-                    ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = strings.text(UiText.NextMonth))
-                    }
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                repeat(DAYS_PER_WEEK) { index ->
-                    val day = firstDayOfWeek.plus(index.toLong())
-                    Text(
-                        text = day.getDisplayName(TextStyle.SHORT, locale),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            val cells = remember(selectedMonth, firstDayOfWeek) {
-                buildList<LocalDate?> {
-                    val firstDate = selectedMonth.atDay(1)
-                    val leadingBlanks =
-                        (firstDate.dayOfWeek.value - firstDayOfWeek.value + DAYS_PER_WEEK) % DAYS_PER_WEEK
-                    repeat(leadingBlanks) { add(null) }
-                    for (day in 1..selectedMonth.lengthOfMonth()) {
-                        add(selectedMonth.atDay(day))
-                    }
-                    while (size % DAYS_PER_WEEK != 0) add(null)
-                }
-            }
-
+            UpcomingCalendarHeader(monthTitle, onPreviousMonth, onNextMonth)
+            UpcomingWeekdayRow(firstDayOfWeek, locale)
             cells.chunked(DAYS_PER_WEEK).forEach { week ->
                 Row(modifier = Modifier.fillMaxWidth()) {
                     week.forEach { date ->
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (date != null) {
-                                UpcomingCalendarDay(
-                                    date = date,
-                                    isSelected = date == selectedDate,
-                                    isToday = date == today,
-                                    isPast = date < today,
-                                    eventCount = eventCounts[date] ?: 0,
-                                    onClick = { onSelectDate(date) },
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.size(40.dp))
-                            }
+                            UpcomingCalendarCell(date, selectedDate, today, eventCounts, onSelectDate)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingCalendarCell(
+    date: LocalDate?,
+    selectedDate: LocalDate?,
+    today: LocalDate,
+    eventCounts: Map<LocalDate, Int>,
+    onSelectDate: (LocalDate) -> Unit,
+) {
+    if (date == null) {
+        Spacer(modifier = Modifier.size(40.dp))
+        return
+    }
+    UpcomingCalendarDay(
+        date = date,
+        isSelected = date == selectedDate,
+        isToday = date == today,
+        isPast = date < today,
+        eventCount = eventCounts[date] ?: 0,
+        onClick = { onSelectDate(date) },
+    )
+}
+
+private fun calendarCells(month: YearMonth, firstDayOfWeek: java.time.DayOfWeek): List<LocalDate?> = buildList {
+    val leadingBlanks = (month.atDay(1).dayOfWeek.value - firstDayOfWeek.value + DAYS_PER_WEEK) % DAYS_PER_WEEK
+    repeat(leadingBlanks) { add(null) }
+    for (day in 1..month.lengthOfMonth()) {
+        add(month.atDay(day))
+    }
+    while (size % DAYS_PER_WEEK != 0) add(null)
+}
+
+@Composable
+private fun UpcomingCalendarHeader(monthTitle: String, onPreviousMonth: () -> Unit, onNextMonth: () -> Unit) {
+    val strings = LocalStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = monthTitle,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag(UPCOMING_MONTH_HEADER_TEST_TAG),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onPreviousMonth,
+                modifier = Modifier.testTag(UPCOMING_PREVIOUS_MONTH_TEST_TAG),
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = strings.text(UiText.PreviousMonth))
+            }
+            IconButton(
+                onClick = onNextMonth,
+                modifier = Modifier.testTag(UPCOMING_NEXT_MONTH_TEST_TAG),
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = strings.text(UiText.NextMonth))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingWeekdayRow(firstDayOfWeek: java.time.DayOfWeek, locale: Locale) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        repeat(DAYS_PER_WEEK) { index ->
+            val day = firstDayOfWeek.plus(index.toLong())
+            Text(
+                text = day.getDisplayName(TextStyle.SHORT, locale),
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -216,11 +217,7 @@ private fun SettingsSectionRow(
     val hovered by interaction.collectIsHoveredAsState()
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
-            hovered -> colors.surfaceContainerHigh
-            else -> colors.surfaceContainerHigh.copy(alpha = 0f)
-        },
+        targetValue = navRowBackground(colors, isSelected, hovered),
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "settings-nav-bg",
     )
@@ -239,37 +236,52 @@ private fun SettingsSectionRow(
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (isSelected) 18.dp else 0.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSelected) colors.primary else Color.Transparent),
-            )
-            Icon(
-                imageVector = section.icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = when {
-                    isSelected -> colors.primary
-                    hovered -> colors.onSurface
-                    else -> colors.onSurfaceVariant
-                },
-            )
-            Text(
-                text = section.localized(strings),
-                color = if (isSelected) {
-                    colors.onPrimaryContainer
-                } else {
-                    colors.onSurface
-                },
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
+        SettingsSectionRowContent(strings, section, isSelected, hovered)
     }
+}
+
+@Composable
+private fun SettingsSectionRowContent(
+    strings: DesktopStrings,
+    section: SettingsSection,
+    isSelected: Boolean,
+    hovered: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(if (isSelected) 18.dp else 0.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (isSelected) colors.primary else Color.Transparent),
+        )
+        Icon(
+            imageVector = section.icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = navRowIconTint(colors, isSelected, hovered),
+        )
+        Text(
+            text = section.localized(strings),
+            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+private fun navRowBackground(colors: ColorScheme, isSelected: Boolean, hovered: Boolean): Color = when {
+    isSelected -> colors.primaryContainer.copy(alpha = 0.65f)
+    hovered -> colors.surfaceContainerHigh
+    else -> colors.surfaceContainerHigh.copy(alpha = 0f)
+}
+
+private fun navRowIconTint(colors: ColorScheme, isSelected: Boolean, hovered: Boolean): Color = when {
+    isSelected -> colors.primary
+    hovered -> colors.onSurface
+    else -> colors.onSurfaceVariant
 }

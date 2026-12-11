@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -195,42 +196,10 @@ private fun LibraryOverflowItems(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
     )
     displayModes.forEach { (mode, label, icon) ->
-        val selected = state.displayMode == mode
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = label,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            },
-            trailingIcon = {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            },
-            onClick = {
-                onDisplayModeChange(mode)
-                onDismiss()
-            },
-            modifier = Modifier.testTag("display-mode-${mode.name}"),
-        )
+        DisplayModeMenuItem(mode, label, icon, selected = state.displayMode == mode) {
+            onDisplayModeChange(mode)
+            onDismiss()
+        }
     }
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 4.dp),
@@ -256,23 +225,10 @@ private fun LibraryOverflowItems(
         modifier = Modifier.testTag("library-toggle-selection"),
     )
     if (failedCovers.isNotEmpty() && onRepairBrokenCovers != null) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    if (isRepairingCovers) {
-                        strings.coverRepairRunning
-                    } else {
-                        strings.coverRepairAction(failedCovers.size)
-                    },
-                )
-            },
-            enabled = !isRepairingCovers,
-            onClick = {
-                onDismiss()
-                onRepairBrokenCovers()
-            },
-            modifier = Modifier.testTag("library-repair-covers-button"),
-        )
+        RepairCoversMenuItem(strings, failedCovers.size, isRepairingCovers) {
+            onDismiss()
+            onRepairBrokenCovers()
+        }
     }
     if (!libraryIsEmpty) {
         DropdownMenuItem(
@@ -338,4 +294,58 @@ internal fun LibraryActionControls(
             }
         }
     }
+}
+
+@Composable
+private fun DisplayModeMenuItem(
+    mode: LibraryDisplayMode,
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = label,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) colors.primary else colors.onSurface,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.primary else colors.onSurfaceVariant,
+            )
+        },
+        trailingIcon = {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.testTag("display-mode-${mode.name}"),
+    )
+}
+
+@Composable
+private fun RepairCoversMenuItem(
+    strings: DesktopStrings,
+    failedCount: Int,
+    isRepairingCovers: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(if (isRepairingCovers) strings.coverRepairRunning else strings.coverRepairAction(failedCount)) },
+        enabled = !isRepairingCovers,
+        onClick = onClick,
+        modifier = Modifier.testTag("library-repair-covers-button"),
+    )
 }

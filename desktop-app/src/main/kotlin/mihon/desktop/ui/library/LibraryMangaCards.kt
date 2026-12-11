@@ -250,11 +250,7 @@ internal fun CompactMangaCard(
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     val borderColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> MaterialTheme.colorScheme.primary
-            hovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-        },
+        targetValue = compactCardBorderColor(MaterialTheme.colorScheme, isSelected, hovered),
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "compact-card-border",
     )
@@ -296,75 +292,7 @@ internal fun CompactMangaCard(
                 headers = itemCoverHeaders,
             )
 
-            // Bottom gradient overlay
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color(0x88000000),
-                                Color(0xD9000000),
-                            ),
-                        ),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = manga.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // Top-right unread badge
-            if (showUnreadBadge && manga.unreadCount > 0) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        text = manga.unreadCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-
-            // Selection Checkbox
-            if (showDownloadedBadge && manga.downloadedCount > 0) {
-                DownloadedBadge(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .testTag("library-item-downloaded-${manga.id}"),
-                )
-            }
-
-            if (isSelectionMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .background(Color(0x88000000), shape = CircleShape),
-                ) {
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { onClick() },
-                        modifier = Modifier.testTag("item-select-${manga.id}"),
-                    )
-                }
-            }
+            CompactCardOverlays(manga, isSelectionMode, isSelected, showUnreadBadge, showDownloadedBadge, onClick)
         }
     }
 }

@@ -187,12 +187,7 @@ fun SettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     val searchableEntries = remember(strings) { buildSearchableSettings(strings) }
     val matchingResults = remember(searchQuery, searchableEntries) {
-        if (searchQuery.isBlank()) {
-            emptyList()
-        } else {
-            val q = searchQuery.trim().lowercase()
-            searchableEntries.filter { it.matches(q, strings) }
-        }
+        matchingSettings(searchQuery, searchableEntries, strings)
     }
     Row(modifier = modifier.fillMaxSize().testTag("settings-screen")) {
         // Left side sections navigation
@@ -314,4 +309,14 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private fun matchingSettings(
+    query: String,
+    entries: List<SearchableSettingEntry>,
+    strings: DesktopStrings,
+): List<SearchableSettingEntry> {
+    if (query.isBlank()) return emptyList()
+    val q = query.trim().lowercase()
+    return entries.filter { it.matches(q, strings) }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -54,15 +55,7 @@ internal fun ReaderPageJumpDialog(
     var input by remember(currentPage) { mutableStateOf(currentPage.toString()) }
     val focusRequester = remember { FocusRequester() }
     val parsedPage = input.toIntOrNull()?.takeIf { it in 1..totalPages }
-    val presets = remember(totalPages) {
-        listOf(
-            1,
-            (totalPages * 0.25f).toInt().coerceIn(1, totalPages),
-            (totalPages * 0.5f).toInt().coerceIn(1, totalPages),
-            (totalPages * 0.75f).toInt().coerceIn(1, totalPages),
-            totalPages,
-        ).distinct()
-    }
+    val presets = remember(totalPages) { pageJumpPresets(totalPages) }
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
@@ -70,27 +63,7 @@ internal fun ReaderPageJumpDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.testTag("reader-page-jump-dialog"),
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(strings.text(UiText.ReaderPageSlider), style = MaterialTheme.typography.titleLarge)
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                ) {
-                    Text(
-                        text = strings.text(UiText.ReaderPagePosition, currentPage, totalPages),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                    )
-                }
-            }
-        },
+        title = { PageJumpTitle(currentPage, totalPages) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -103,17 +76,7 @@ internal fun ReaderPageJumpDialog(
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
                         .trackTextInputFocus()
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                (event.key == Key.Enter || event.key == Key.NumPadEnter) &&
-                                parsedPage != null
-                            ) {
-                                onJump(parsedPage - 1)
-                                true
-                            } else {
-                                false
-                            }
-                        }
+                        .onPreviewKeyEvent { event -> confirmsPageJump(event, parsedPage, onJump) }
                         .testTag("reader-page-jump-input"),
                 )
                 FlowRow(
@@ -121,39 +84,7 @@ internal fun ReaderPageJumpDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     presets.forEach { page ->
-                        val selected = page == currentPage
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                },
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { onJump(page - 1) }
-                                .testTag("reader-page-jump-preset-$page"),
-                        ) {
-                            Text(
-                                text = page.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
+                        PageJumpPreset(page, selected = page == currentPage) { onJump(page - 1) }
                     }
                 }
             }
@@ -173,4 +104,70 @@ internal fun ReaderPageJumpDialog(
             }
         },
     )
+}
+
+private fun pageJumpPresets(totalPages: Int): List<Int> = listOf(
+    1,
+    (totalPages * 0.25f).toInt().coerceIn(1, totalPages),
+    (totalPages * 0.5f).toInt().coerceIn(1, totalPages),
+    (totalPages * 0.75f).toInt().coerceIn(1, totalPages),
+    totalPages,
+).distinct()
+
+private fun confirmsPageJump(event: KeyEvent, parsedPage: Int?, onJump: (Int) -> Unit): Boolean {
+    val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+    if (event.type != KeyEventType.KeyDown || !isEnter || parsedPage == null) return false
+    onJump(parsedPage - 1)
+    return true
+}
+
+@Composable
+private fun PageJumpTitle(currentPage: Int, totalPages: Int) {
+    val strings = LocalStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(strings.text(UiText.ReaderPageSlider), style = MaterialTheme.typography.titleLarge)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+        ) {
+            Text(
+                text = strings.text(UiText.ReaderPagePosition, currentPage, totalPages),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageJumpPreset(page: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val borderColor = if (selected) {
+        colors.primary.copy(alpha = 0.5f)
+    } else {
+        colors.outlineVariant.copy(alpha = 0.45f)
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .testTag("reader-page-jump-preset-$page"),
+    ) {
+        Text(
+            text = page.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,13 +36,7 @@ import mihon.reader.session.ReaderSessionError
 @Composable
 internal fun ReaderErrorPanel(message: String, error: ReaderSessionError, retryable: Boolean, onRetry: () -> Unit) {
     val strings = LocalStrings.current
-    val reason = error.cause?.let { mihon.desktop.download.classifyDownloadFailure(it) }?.takeIf {
-        error.cause is mihon.reader.source.ReaderFailure.RemoteImage ||
-            (
-                error.code == ReaderErrorCode.SOURCE_UNAVAILABLE &&
-                    it != mihon.desktop.download.DownloadFailureReason.UNKNOWN
-                )
-    }
+    val reason = remember(error) { readerFailureReason(error) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier.padding(24.dp).widthIn(max = 760.dp),
@@ -56,20 +51,7 @@ internal fun ReaderErrorPanel(message: String, error: ReaderSessionError, retrya
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
+                ReaderErrorIcon()
                 Text(
                     if (reason == null) message else strings.text(reason.title),
                     modifier = Modifier.testTag("reader-error"),
@@ -77,16 +59,7 @@ internal fun ReaderErrorPanel(message: String, error: ReaderSessionError, retrya
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (reason != null) {
-                    Text(
-                        strings.text(reason.hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    mihon.desktop.ui.common.ErrorDetails(error.cause?.message, "reader-error")
-                } else if (!error.cause?.message.isNullOrBlank()) {
-                    mihon.desktop.ui.common.ErrorDetails(error.cause?.message, "reader-error")
-                }
+                ReaderErrorDetail(reason, error)
                 if (retryable) {
                     FilledTonalButton(
                         onClick = onRetry,
@@ -95,5 +68,47 @@ internal fun ReaderErrorPanel(message: String, error: ReaderSessionError, retrya
                 }
             }
         }
+    }
+}
+
+private fun readerFailureReason(error: ReaderSessionError): mihon.desktop.download.DownloadFailureReason? {
+    val cause = error.cause ?: return null
+    val reason = mihon.desktop.download.classifyDownloadFailure(cause)
+    val sourceUnavailable = error.code == ReaderErrorCode.SOURCE_UNAVAILABLE &&
+        reason != mihon.desktop.download.DownloadFailureReason.UNKNOWN
+    return reason.takeIf { cause is mihon.reader.source.ReaderFailure.RemoteImage || sourceUnavailable }
+}
+
+@Composable
+private fun ReaderErrorIcon() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+        modifier = Modifier.size(56.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderErrorDetail(reason: mihon.desktop.download.DownloadFailureReason?, error: ReaderSessionError) {
+    val strings = LocalStrings.current
+    val detail = error.cause?.message
+    if (reason != null) {
+        Text(
+            strings.text(reason.hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (reason != null || !detail.isNullOrBlank()) {
+        mihon.desktop.ui.common.ErrorDetails(detail, "reader-error")
     }
 }

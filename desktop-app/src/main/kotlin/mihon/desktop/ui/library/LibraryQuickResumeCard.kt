@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +63,6 @@ internal fun QuickResumeCard(
     onOpenDetails: () -> Unit,
     onContinueReading: () -> Unit,
 ) {
-    val strings = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val colors = MaterialTheme.colorScheme
@@ -74,16 +75,6 @@ internal fun QuickResumeCard(
         targetValue = if (hovered) colors.primary.copy(alpha = 0.5f) else colors.outlineVariant.copy(alpha = 0.42f),
         animationSpec = motionTween(MotionTokens.SHORT),
         label = "resume-card-border",
-    )
-    val resumeBtnContainer by animateColorAsState(
-        targetValue = if (hovered) colors.primary else colors.primaryContainer,
-        animationSpec = motionTween(MotionTokens.SHORT),
-        label = "resume-btn-bg",
-    )
-    val resumeBtnContent by animateColorAsState(
-        targetValue = if (hovered) colors.onPrimary else colors.onPrimaryContainer,
-        animationSpec = motionTween(MotionTokens.SHORT),
-        label = "resume-btn-fg",
     )
     val headers = remember(sourceBaseUrl, manga.thumbnailUrl) {
         coverHeaders(sourceBaseUrl, manga.thumbnailUrl)
@@ -125,115 +116,141 @@ internal fun QuickResumeCard(
                     headers = headers,
                 )
             }
+            QuickResumeInfo(manga, hovered, onContinueReading)
+        }
+    }
+}
 
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = manga.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!manga.author.isNullOrBlank()) {
-                        Text(
-                            text = manga.author.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val readCount = (manga.chapterCount - manga.unreadCount).coerceAtLeast(0L)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (manga.unreadCount > 0) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = colors.primaryContainer.copy(alpha = 0.72f),
-                                    contentColor = colors.onPrimaryContainer,
-                                ) {
-                                    Text(
-                                        text = strings.libraryUnreadCount(manga.unreadCount.toInt()),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = strings.chapterCountLabel(manga.chapterCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (manga.chapterCount > 0L) {
-                                Text(
-                                    text = "$readCount/${manga.chapterCount}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        if (manga.chapterCount > 0L) {
-                            val fraction = (readCount.toFloat() / manga.chapterCount.toFloat()).coerceIn(0f, 1f)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(colors.surfaceVariant.copy(alpha = 0.75f)),
-                            ) {
-                                if (fraction > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(fraction)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(colors.primary),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    DesktopTooltipBox(text = strings.text(UiText.ContextResumeReading)) {
-                        FilledIconButton(
-                            onClick = onContinueReading,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = resumeBtnContainer,
-                                contentColor = resumeBtnContent,
-                            ),
-                            modifier = Modifier.size(40.dp).testTag("library-quick-resume-${manga.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = strings.text(UiText.ContextResumeReading),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                }
+@Composable
+private fun RowScope.QuickResumeInfo(manga: LibraryManga, hovered: Boolean, onContinueReading: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = manga.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!manga.author.isNullOrBlank()) {
+                Text(
+                    text = manga.author.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            QuickResumeProgress(manga, Modifier.weight(1f))
+            QuickResumeButton(manga.id, hovered, onContinueReading)
+        }
+    }
+}
+
+@Composable
+private fun QuickResumeProgress(manga: LibraryManga, modifier: Modifier) {
+    val strings = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    val readCount = (manga.chapterCount - manga.unreadCount).coerceAtLeast(0L)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (manga.unreadCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.primaryContainer.copy(alpha = 0.72f),
+                    contentColor = colors.onPrimaryContainer,
+                ) {
+                    Text(
+                        text = strings.libraryUnreadCount(manga.unreadCount.toInt()),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            } else {
+                QuickResumeCaption(strings.chapterCountLabel(manga.chapterCount), colors.onSurfaceVariant)
+            }
+            if (manga.chapterCount > 0L) {
+                QuickResumeCaption("$readCount/${manga.chapterCount}", colors.onSurfaceVariant)
+            }
+        }
+        if (manga.chapterCount > 0L) {
+            QuickResumeBar((readCount.toFloat() / manga.chapterCount.toFloat()).coerceIn(0f, 1f))
+        }
+    }
+}
+
+@Composable
+private fun QuickResumeCaption(text: String, color: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun QuickResumeBar(fraction: Float) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(colors.surfaceVariant.copy(alpha = 0.75f)),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.primary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickResumeButton(mangaId: Long, hovered: Boolean, onContinueReading: () -> Unit) {
+    val strings = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (hovered) colors.primary else colors.primaryContainer,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "resume-btn-bg",
+    )
+    val content by animateColorAsState(
+        targetValue = if (hovered) colors.onPrimary else colors.onPrimaryContainer,
+        animationSpec = motionTween(MotionTokens.SHORT),
+        label = "resume-btn-fg",
+    )
+    DesktopTooltipBox(text = strings.text(UiText.ContextResumeReading)) {
+        FilledIconButton(
+            onClick = onContinueReading,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            modifier = Modifier.size(40.dp).testTag("library-quick-resume-$mangaId"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = strings.text(UiText.ContextResumeReading),
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
