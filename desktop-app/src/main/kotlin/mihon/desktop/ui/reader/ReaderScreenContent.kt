@@ -140,6 +140,7 @@ private fun ReaderGestureSurface(
         onTap = { holder.handleTap(it) },
         onDoubleTap = { holder.handleDoubleTap(it) },
         onPan = { delta, viewport -> holder.handlePan(delta, viewport, live = true) },
+        onPanEnd = { holder.commitLivePan() },
         onZoomBy = { factor, centroid, viewport -> holder.handleZoomBy(factor, centroid, viewport) },
         modifier = Modifier.fillMaxSize().testTag("reader-gesture-area"),
         onLongPress = { holder.openPageActions() },

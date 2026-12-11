@@ -1,7 +1,6 @@
 package mihon.desktop.ui.reader
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,13 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntSize
 import mihon.desktop.reader.input.InputPoint
 import mihon.desktop.reader.input.ReaderSideButton
 import mihon.reader.model.ReaderPan
@@ -24,7 +21,8 @@ import mihon.reader.model.ReaderViewport
 
 /**
  * Pointer-input edge for the reader surface. It only translates Compose pointer events into
- * semantic callbacks; state clamping and double-tap decisions live in [ReaderGesturePolicy].
+ * semantic callbacks; state clamping and double-tap decisions live in [ReaderGesturePolicy], and
+ * the one-to-one drag rule lives in [readerPageGestures].
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -36,6 +34,7 @@ internal fun ReaderGestureArea(
     onPan: (delta: ReaderPan, viewport: ReaderViewport) -> Unit,
     onZoomBy: (factor: Float, centroid: InputPoint, viewport: ReaderViewport) -> Unit,
     modifier: Modifier = Modifier,
+    onPanEnd: () -> Unit = {},
     onLongPress: (normalizedX: Float) -> Unit = {},
     onSecondaryClick: () -> Unit = {},
     onSideButton: (ReaderSideButton) -> Unit = {},
@@ -50,6 +49,7 @@ internal fun ReaderGestureArea(
     val currentOnSideButton by rememberUpdatedState(onSideButton)
     val currentOnPointerMove by rememberUpdatedState(onPointerMove)
     val currentOnPan by rememberUpdatedState(onPan)
+    val currentOnPanEnd by rememberUpdatedState(onPanEnd)
     val currentOnZoomBy by rememberUpdatedState(onZoomBy)
     val pointerButtonModifier = if (enabled) {
         Modifier.onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
@@ -94,29 +94,20 @@ internal fun ReaderGestureArea(
                     },
                 )
             }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                val areaSize = size
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val viewport = areaSize.toReaderViewport()
-                    if (zoom != 1f) {
-                        val inputCentroid = InputPoint(
-                            x = (centroid.x / viewport.width).coerceIn(0f, 1f),
-                            y = (centroid.y / viewport.height).coerceIn(0f, 1f),
-                        )
-                        currentOnZoomBy(zoom, inputCentroid, viewport)
-                    } else if (pan != Offset.Zero) {
-                        currentOnPan(ReaderPan(pan.x, pan.y), viewport)
-                    }
-                }
-            }
+            .readerPageGestures(
+                enabled = enabled,
+                onPan = { delta, viewport -> currentOnPan(ReaderPan(delta.x, delta.y), viewport) },
+                onPanEnd = { currentOnPanEnd() },
+                onZoom = { factor, centroid, viewport ->
+                    val inputCentroid = InputPoint(
+                        x = (centroid.x / viewport.width).coerceIn(0f, 1f),
+                        y = (centroid.y / viewport.height).coerceIn(0f, 1f),
+                    )
+                    currentOnZoomBy(factor, inputCentroid, viewport)
+                },
+            )
             .then(pointerButtonModifier)
             .then(pointerMoveModifier),
         content = content,
     )
 }
-
-private fun IntSize.toReaderViewport(): ReaderViewport = ReaderViewport(
-    width = width.coerceAtLeast(1),
-    height = height.coerceAtLeast(1),
-)
