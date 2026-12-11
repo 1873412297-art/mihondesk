@@ -285,7 +285,12 @@ internal fun resolveUpdateDelivery(
     executableDirectory: Path,
     directories: AppDirectories,
 ): UpdateDelivery = UpdateDelivery(
-    service = mihon.desktop.updates.DesktopAppUpdateService(distributionMode = layout.mode),
+    service = mihon.desktop.updates.DesktopAppUpdateService(
+        distributionMode = layout.mode,
+        localRuntimeSha256 = {
+            mihon.desktop.updates.RuntimeFingerprint.compute(executableDirectory.resolve("runtime"))
+        },
+    ),
     installer = if (isPortable) {
         mihon.desktop.updates.PortableUpdateHandoff(executableDirectory, directories.root)
     } else {

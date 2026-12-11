@@ -8,7 +8,10 @@ param(
     [string]$ExecutableName = 'Mihondesk.exe',
     [switch]$NoRestart,
     [Parameter(ParameterSetName = 'Update')][string]$HandoffToken = '',
-    [Parameter(ParameterSetName = 'Update')][long]$CallerStartMillis = 0
+    [Parameter(ParameterSetName = 'Update')][long]$CallerStartMillis = 0,
+    # Set for a layered portable delta (...-portable-app.zip): the archive carries everything except runtime/,
+    # which is copied from this installation after its fingerprint matched exactly this value.
+    [Parameter(ParameterSetName = 'Update')][ValidatePattern('^$|^[a-fA-F0-9]{64}$')][string]$AppLayerRuntimeSha256 = ''
 )
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'This updater requires Windows' }
@@ -46,6 +49,34 @@ function Get-ArchiveSha256([string]$Path) {
     finally { $stream.Dispose(); $digest.Dispose() }
 }
 
+# Same definition as RuntimeFingerprint.kt / build.gradle.kts / scripts/runtime-fingerprint.ps1.
+function Get-RuntimeFingerprint([string]$Directory) {
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw "Runtime directory is missing: $Directory" }
+    Assert-SafeTree $Directory
+    $base = [IO.Path]::GetFullPath($Directory).TrimEnd('\', '/')
+    $files = [Collections.Generic.List[string]]::new()
+    foreach ($file in [IO.Directory]::EnumerateFiles($base, '*', [IO.SearchOption]::AllDirectories)) { $files.Add($file.Substring($base.Length + 1).Replace('\', '/')) }
+    if ($files.Count -eq 0) { throw "Runtime directory is empty: $Directory" }
+    $files.Sort([StringComparer]::Ordinal)
+    $manifest = [Text.StringBuilder]::new()
+    foreach ($relative in $files) { [void]$manifest.Append((Get-ArchiveSha256 (Join-Path $base $relative)).ToLowerInvariant()).Append('  ').Append($relative).Append("`n") }
+    $digest = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($manifest.ToString())))).Replace('-', '').ToLowerInvariant() }
+    finally { $digest.Dispose() }
+}
+function Get-DeclaredRuntimeFingerprint([string]$Directory) {
+    $info = Join-Path $Directory 'app/mihon-image.properties'
+    if (-not (Test-Path -LiteralPath $info -PathType Leaf)) { return '' }
+    foreach ($line in [IO.File]::ReadAllLines($info)) { if ($line.Trim() -match '^runtimeSha256=([a-fA-F0-9]{64})$') { return $Matches[1].ToLowerInvariant() } }
+    return ''
+}
+function Add-VerifiedRuntime([string]$Candidate, [string]$Expected) {
+    if ((Get-DeclaredRuntimeFingerprint $Candidate) -cne $Expected) { throw 'App-layer update was built for a different runtime; use the full portable package' }
+    $localRuntime = Join-Path $targetResolved 'runtime'
+    if ((Get-RuntimeFingerprint $localRuntime) -cne $Expected) { throw 'Installed runtime does not match the app-layer update; use the full portable package' }
+    Copy-Item -LiteralPath $localRuntime -Destination (Join-Path $Candidate 'runtime') -Recurse -Force
+    if ((Get-RuntimeFingerprint (Join-Path $Candidate 'runtime')) -cne $Expected) { throw 'Copied runtime does not match its fingerprint' }
+}
 function Assert-NoReparse([string]$Path) {
     $current = [IO.Path]::GetFullPath($Path)
     while ($current) {
@@ -188,6 +219,7 @@ function Expand-ValidatedArchive([string]$Archive, [string]$Stage) {
                 if (-not $part -or $part -in @('.', '..') -or $part -match '[:<>"|?*\x00-\x1f]' -or $part -match '[. ]$' -or $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw 'Unsafe update archive path' }
             }
             if ($parts.Count -gt 1 -and $parts[1] -in @('data', $guardName)) { throw 'Update archive must not supply user data or update state' }
+            if ($AppLayerRuntimeSha256 -and $parts.Count -gt 1 -and $parts[1] -eq 'runtime') { throw 'App-layer update archive must not supply runtime files' }
             $unixType = ($entry.ExternalAttributes -shr 16) -band 0xF000
             if ($unixType -eq 0xA000 -or ($entry.ExternalAttributes -band 0x400)) { throw 'Update archive must not supply links' }
         }
@@ -271,6 +303,7 @@ try {
     } finally { $archive.Dispose() }
     if ((Get-ArchiveSha256 $stagedZip) -ne $ExpectedSha256) { throw 'Update SHA-256 mismatch' }
     $candidate = Expand-ValidatedArchive $stagedZip $paths.Stage
+    if ($AppLayerRuntimeSha256) { Add-VerifiedRuntime $candidate $AppLayerRuntimeSha256.ToLowerInvariant() }
     [IO.File]::WriteAllText((Join-Path $candidate '.portable'), '')
     Invoke-Validation $candidate (Join-Path $paths.Stage 'probe-data')
     [IO.File]::WriteAllText((Join-Path $candidate $guardName), $operationId)

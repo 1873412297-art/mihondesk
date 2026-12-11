@@ -26,6 +26,8 @@ data class AppReleaseAsset(
     val contentType: String = "",
     /** Published digest from latest.json; empty when the release was read from the GitHub API. */
     val sha256: String = "",
+    /** latest.json's runtime fingerprint for the portable app-layer asset; empty for every other asset. */
+    val runtimeSha256: String = "",
 )
 
 @Serializable
@@ -61,21 +63,23 @@ class DesktopAppUpdateService(
     private val downloadStream: suspend (String) -> InputStream = ::defaultDownloadStream,
     /** Reopens a download URL at a byte offset; null when the server does not honour the Range request. */
     private val resumeStream: suspend (String, Long) -> InputStream? = ::defaultResumeStream,
+    /** Fingerprint of the local portable runtime/ (see [RuntimeFingerprint]); hashed only when a release needs it. */
+    private val localRuntimeSha256: suspend () -> String? = { null },
 ) {
     suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
             val release = LatestReleaseFeed.fetchLatest(repository, fetchText)
             if (isNewerVersion(release.version, currentVersion)) {
+                val candidates = release.assets.filter {
+                    it.name.startsWith("mihondesk-${release.version}.", ignoreCase = true) ||
+                        it.name.startsWith("mihondesk-${release.version}-", ignoreCase = true) ||
+                        it.name.startsWith("MihonW-${release.version}.") ||
+                        it.name.startsWith("MihonW-${release.version}-")
+                }
+                val layered = distributionMode == DistributionMode.Portable && candidates.offersPortableAppLayer()
+                val local = if (layered) runCatching { localRuntimeSha256() }.getOrNull() else null
                 val matchedAsset =
-                    findBestAsset(
-                        release.assets.filter {
-                            it.name.startsWith("mihondesk-${release.version}.", ignoreCase = true) ||
-                                it.name.startsWith("mihondesk-${release.version}-", ignoreCase = true) ||
-                                it.name.startsWith("MihonW-${release.version}.") ||
-                                it.name.startsWith("MihonW-${release.version}-")
-                        },
-                        distributionMode,
-                    )
+                    if (layered) selectPortableAsset(candidates, local) else findBestAsset(candidates, distributionMode)
                 UpdateCheckResult.UpdateAvailable(release, currentVersion, matchedAsset)
             } else {
                 UpdateCheckResult.UpToDate(currentVersion)
@@ -308,9 +312,7 @@ class DesktopAppUpdateService(
         }
 
         fun findBestAsset(assets: List<AppReleaseAsset>, mode: DistributionMode): AppReleaseAsset? = when (mode) {
-            DistributionMode.Portable -> assets.singleOrNull {
-                Regex("(?:[Mm]ihondesk|MihonW)-[0-9]+\\.[0-9]+\\.[0-9]+-windows-x64-portable\\.zip").matches(it.name)
-            }
+            DistributionMode.Portable -> selectPortableAsset(assets, localRuntimeSha256 = null)
             DistributionMode.Installed -> selectInstalledAsset(assets)
         }
 
@@ -353,15 +355,7 @@ class DesktopAppUpdateService(
             connection.connectTimeout = 15000
             connection.readTimeout = 30000
             return try {
-                object : java.io.FilterInputStream(connection.inputStream) {
-                    override fun close() {
-                        try {
-                            super.close()
-                        } finally {
-                            connection.disconnect()
-                        }
-                    }
-                }
+                closingStream(connection)
             } catch (error: Exception) {
                 connection.disconnect()
                 throw error
@@ -380,19 +374,22 @@ class DesktopAppUpdateService(
                     connection.disconnect()
                     return null
                 }
-                object : java.io.FilterInputStream(connection.inputStream) {
-                    override fun close() {
-                        try {
-                            super.close()
-                        } finally {
-                            connection.disconnect()
-                        }
-                    }
-                }
+                closingStream(connection)
             } catch (error: Exception) {
                 connection.disconnect()
                 null
             }
         }
+
+        private fun closingStream(connection: java.net.HttpURLConnection): InputStream =
+            object : java.io.FilterInputStream(connection.inputStream) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+            }
     }
 }

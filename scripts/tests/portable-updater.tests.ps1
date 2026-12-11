@@ -5,6 +5,7 @@ $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $root = Join-Path $repository ('build/portable-updater-tests-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 $updater = Join-Path $repository 'scripts/mihondesk-updater.ps1'
+. (Join-Path $repository 'scripts/runtime-fingerprint.ps1')
 $results = [Collections.Generic.List[object]]::new()
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $source = Join-Path $root 'Probe.cs'
@@ -206,6 +207,60 @@ try {
             Assert-Original $fixture
             if ([IO.File]::ReadAllText((Join-Path $outside 'sentinel')) -ne 'keep') { throw 'Junction target changed' }
         } finally { [IO.Directory]::Delete($junction, $false) }
+    }
+    function New-AppLayerFixture([string]$Name, [string]$Mode = '') {
+        $fixture = New-Fixture $Name $Mode
+        New-Item -ItemType Directory -Path (Join-Path $fixture.Target 'runtime/lib/server'),(Join-Path $fixture.Payload 'app') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fixture.Target 'runtime/release'), 'JAVA_VERSION="21"')
+        [IO.File]::WriteAllText((Join-Path $fixture.Target 'runtime/lib/server/jvm.dll'), 'verified runtime')
+        $fixture.Runtime = Get-RuntimeFingerprint (Join-Path $fixture.Target 'runtime')
+        [IO.File]::WriteAllText((Join-Path $fixture.Payload 'app/mihon-image.properties'), "version=9.9.9`nruntimeSha256=$($fixture.Runtime)`n")
+        Repack-Fixture $fixture
+        return $fixture
+    }
+    function Assert-OriginalRuntime($Fixture, [string]$Directory = $Fixture.Target) {
+        if ((Get-RuntimeFingerprint (Join-Path $Directory 'runtime')) -ne $Fixture.Runtime) { throw "Runtime changed under $Directory" }
+    }
+    Test-Case 'app-layer delta installs new app files and keeps the verified runtime' {
+        $fixture = New-AppLayerFixture 'app-layer-success'
+        & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -AppLayerRuntimeSha256 $fixture.Runtime -NoRestart
+        if ((Get-FileHash -LiteralPath (Join-Path $fixture.Target 'Mihondesk.exe')).Hash -ne (Get-FileHash -LiteralPath $probe).Hash) { throw 'New executable not installed' }
+        if (-not (Test-Path -LiteralPath (Join-Path $fixture.Target 'app/mihon-image.properties'))) { throw 'New app layer not installed' }
+        Assert-OriginalRuntime $fixture
+        if ([IO.File]::ReadAllText((Join-Path $fixture.Target 'data/nested/keep.txt')) -ne 'private profile') { throw 'New installation lost profile' }
+        $backups = @(Get-ChildItem -LiteralPath $fixture.Directory -Directory -Force -Filter '.mihon-rollback-*')
+        if ($backups.Count -ne 1) { throw 'Missing full rollback directory' }
+        Assert-Original @{ Target = $backups[0].FullName }
+        Assert-OriginalRuntime $fixture $backups[0].FullName
+    }
+    Test-Case 'app-layer delta is refused when the local runtime differs' {
+        $fixture = New-AppLayerFixture 'app-layer-mismatch'
+        [IO.File]::WriteAllText((Join-Path $fixture.Target 'runtime/lib/server/jvm.dll'), 'upgraded runtime')
+        Assert-Fails { & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -AppLayerRuntimeSha256 $fixture.Runtime -NoRestart } 'Installed runtime does not match'
+        Assert-Original $fixture
+        if (@(Get-ChildItem -LiteralPath $fixture.Directory -Force -Filter '.mihon-stage-*').Count -ne 0) { throw 'Stage was not cleaned' }
+    }
+    Test-Case 'app-layer delta built for another runtime is refused' {
+        $fixture = New-AppLayerFixture 'app-layer-other-runtime'
+        Assert-Fails { & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -AppLayerRuntimeSha256 ('d' * 64) -NoRestart } 'different runtime'
+        Assert-Original $fixture
+        Assert-OriginalRuntime $fixture
+    }
+    Test-Case 'app-layer archive cannot supply runtime files' {
+        $fixture = New-AppLayerFixture 'app-layer-runtime-entry'
+        New-Item -ItemType Directory -Path (Join-Path $fixture.Payload 'runtime') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fixture.Payload 'runtime/release'), 'planted')
+        Repack-Fixture $fixture
+        Assert-Fails { & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -AppLayerRuntimeSha256 $fixture.Runtime -NoRestart } 'must not supply runtime'
+        Assert-Original $fixture
+        Assert-OriginalRuntime $fixture
+    }
+    Test-Case 'app-layer post-swap validation failure rolls back application and runtime' {
+        $fixture = New-AppLayerFixture 'app-layer-failed-probe' 'fail'
+        Assert-Fails { & $updater -ZipPath $fixture.Zip -TargetDir $fixture.Target -ExpectedSha256 $fixture.Hash -AppLayerRuntimeSha256 $fixture.Runtime -NoRestart } 'failed validation'
+        Assert-Original $fixture
+        Assert-OriginalRuntime $fixture
+        if (Test-Path -LiteralPath (Join-Path $fixture.Target '.mihon-update-in-progress')) { throw 'Restored application remains guarded' }
     }
     foreach ($interruptionPhase in @('after-swap', 'between-renames')) {
     Test-Case "terminated updater recovers $interruptionPhase using its durable journal" {

@@ -77,7 +77,33 @@ jobs:
 
       - name: Verify packaged Windows reader
         shell: pwsh
+        env:
+          # Pushes to main package the release-ready image (with the Drive OAuth client the release ships),
+          # so the release workflow can reuse it; pull requests never see the secret.
+          GDRIVE_CLIENT_SECRET: ${{ github.event_name == 'push' && secrets.GDRIVE_CLIENT_SECRET || '' }}
         run: .\scripts\verify-desktop-reader.ps1
+
+      - name: Release staging smoke test (latest.json, app-layer delta)
+        shell: pwsh
+        run: .\scripts\tests\release-staging.tests.ps1
+
+      # desktop-release.yml reuses this exact image for the same commit instead of rebuilding it
+      # (scripts/restore-ci-app-image.ps1); a dirty image is simply not offered and the release builds it.
+      - name: Check the verified image is release-clean
+        id: clean-image
+        if: github.event_name == 'push'
+        continue-on-error: true
+        shell: pwsh
+        run: .\scripts\verify-release-clean.ps1 -ImagePath desktop-app/build/compose/binaries/main/app/Mihondesk
+
+      - name: Upload the verified application image for the release workflow
+        if: github.event_name == 'push' && steps.clean-image.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mihondesk-windows-app-image-${{ github.sha }}
+          path: desktop-app/build/compose/binaries/main/app/Mihondesk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Windows reader failure evidence
         if: failure()

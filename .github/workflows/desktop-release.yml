@@ -61,6 +61,7 @@ jobs:
       actions: read
     outputs:
       version: ${{ steps.resolve.outputs.version }}
+      ci_run_id: ${{ steps.ci.outputs.run_id }}
     env:
       INPUT_VERSION: ${{ inputs.version }}
       SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
@@ -84,6 +85,7 @@ jobs:
           echo "version=$declared" >> "$GITHUB_OUTPUT"
 
       - name: Require a green Build & Test run for this commit
+        id: ci
         run: |
           set -euo pipefail
           if [ "$SKIP_CI_CHECK" = "true" ]; then
@@ -99,6 +101,9 @@ jobs:
             exit 1
           fi
           echo "Build & Test is green for $GITHUB_SHA"
+          # The newest green push run on main uploaded the verified Windows image the release can reuse.
+          run_id=$(jq -r '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main")] | sort_by(.run_started_at) | last | .id // empty' <<< "$runs")
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Build, verify and draft (Windows)
@@ -107,6 +112,7 @@ jobs:
     runs-on: windows-2025
     permissions:
       contents: write
+      actions: read
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       REPLACE: ${{ inputs.replace }}
@@ -146,9 +152,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
 
+      # Build & Test already compiled, unit-tested, packaged and launch-verified this commit's app image;
+      # reuse it when its provenance checks out, otherwise (expired, skip_ci_check, mismatch) build from source.
+      - name: Reuse the CI-verified application image
+        id: reuse
+        shell: pwsh
+        env:
+          CI_RUN_ID: ${{ needs.preflight.outputs.ci_run_id }}
+        run: >-
+          .\scripts\restore-ci-app-image.ps1 -RunId "$env:CI_RUN_ID" -Sha $env:GITHUB_SHA -Version $env:VERSION
+          -Repository $env:GITHUB_REPOSITORY -Destination desktop-app/build/compose/binaries/main/app/Mihondesk
+
       - name: Build release artifacts
         shell: pwsh
-        run: .\gradlew.bat :desktop-app:assembleWindowsRelease --console=plain
+        env:
+          REUSED_IMAGE: ${{ steps.reuse.outputs.reused }}
+        run: |
+          if ($env:REUSED_IMAGE -eq 'true') {
+            # Package the restored image: no app-image assembly, jlink, codec download/staging or ANGLE copy.
+            # (Compose's package tasks still list the module jars as inputs, so Gradle compiles them; unused.)
+            $skip = 'createDistributable', 'stageDistributionResources', 'jar', 'createRuntimeImage', 'prepareAppResources',
+              'checkRuntime', 'unpackDefaultComposeDesktopJvmApplicationResources' | ForEach-Object { '-x', ":desktop-app:$_" }
+            .\gradlew.bat :desktop-app:assembleWindowsRelease @skip --console=plain
+          } else {
+            .\gradlew.bat :desktop-app:assembleWindowsRelease --console=plain
+          }
+          if ($LASTEXITCODE -ne 0) { throw "assembleWindowsRelease failed ($LASTEXITCODE)" }
 
       - name: Verify clean application image
         shell: pwsh

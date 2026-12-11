@@ -323,6 +323,9 @@ if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = t
         val browserBin = project(":desktop-webview-host").layout.buildDirectory.dir("browser-runtime/bin")
         val angleLibraries = listOf("libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll")
         inputs.files(angleLibraries.map { browserBin.get().file(it) })
+        inputs.property("imageRevision", desktopRevision)
+        inputs.property("imageDirty", desktopDirty)
+        inputs.property("imageGdriveConfigured", gdriveClientSecret.map { it.isNotBlank() })
         doLast {
             val appDirectory = layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk/app").get().asFile
             angleLibraries.forEach { name ->
@@ -330,8 +333,30 @@ if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = t
                 check(source.isFile && source.length() > 0) { "Packaged ANGLE dependency missing: $source" }
                 source.copyTo(File(appDirectory, name), overwrite = true)
             }
+            // Provenance plus the runtime fingerprint the portable app-layer delta is matched against
+            // (RuntimeFingerprint.kt). The release workflow checks it before reusing a CI-built image.
+            File(appDirectory, "mihon-image.properties").writeText(
+                "version=$desktopVersion\nrevision=${desktopRevision.get()}\ndirty=${desktopDirty.get()}\n" +
+                    "gdriveConfigured=${gdriveClientSecret.get().isNotBlank()}\n" +
+                    "runtimeSha256=${runtimeFingerprint(File(appDirectory.parentFile, "runtime"))}\n",
+            )
         }
     }
+}
+
+/** Same definition as RuntimeFingerprint.kt and scripts/runtime-fingerprint.ps1. */
+fun runtimeFingerprint(runtime: File): String {
+    fun sha256(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    val files = runtime.walkTopDown().filter { it.isFile }
+        .map { it.relativeTo(runtime).invariantSeparatorsPath to it }
+        .sortedBy { it.first }.toList()
+    check(files.isNotEmpty()) { "Packaged runtime is missing: $runtime" }
+    return sha256(
+        files.joinToString("") { (name, file) ->
+            sha256(file.readBytes()) + "  " + name + "\n"
+        }.toByteArray(),
+    )
 }
 
 val verifyCleanDistribution by tasks.registering(Exec::class) {
@@ -429,6 +454,25 @@ val packagePortableZip by tasks.registering(Zip::class) {
     }
 }
 
+// The layered portable delta: the portable layout without runtime/. The updater installs it only on top of
+// a local runtime whose fingerprint equals app/mihon-image.properties' runtimeSha256 (docs/WINDOWS_RELEASE.md).
+val packagePortableAppZip by tasks.registering(Zip::class) {
+    dependsOn(packagePortableZip)
+    group = "compose desktop"
+    description = "Packages the portable app layer (everything but runtime/) for runtime-matched delta updates"
+    archiveBaseName.set("mihondesk")
+    archiveClassifier.set("windows-x64-portable-app")
+    archiveVersion.set(desktopVersion)
+    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
+    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) {
+        into("Mihondesk")
+        exclude("runtime", "runtime/**")
+    }
+    // packagePortableZip writes the marker before it runs.
+    from(layout.buildDirectory.file("compose/tmp/portable/.portable")) { into("Mihondesk") }
+    from(rootProject.file("scripts/mihondesk-updater.ps1")) { into("Mihondesk") }
+}
+
 // Compose clears its private resource directory during packaging. Package the finished image
 // directly so the verified WiX override survives and paths never pass through an argument file.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
@@ -474,7 +518,8 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 val assembleWindowsRelease by tasks.registering(Sync::class) {
     group = "distribution"
     description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest"
-    dependsOn("packageMsi", "packageExe", packagePortableZip)
+    // generateDesktopVersion explicitly: a release that reuses the CI image excludes createDistributable.
+    dependsOn("packageMsi", "packageExe", packagePortableZip, packagePortableAppZip, generateDesktopVersion)
     into(layout.buildDirectory.dir("releases/$desktopVersion"))
     from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
     from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
@@ -486,6 +531,7 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
         rename { "mihondesk-$desktopVersion.exe" }
     }
     from(packagePortableZip.flatMap { it.archiveFile })
+    from(packagePortableAppZip.flatMap { it.archiveFile })
     from(rootProject.file("desktop-version.txt"))
     from(generatedVersionResources) { include("mihon-build-info.properties") }
     doLast {

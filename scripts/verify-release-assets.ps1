@@ -32,7 +32,8 @@ $required = @(
     'mihon-build-info.properties',
     "mihondesk-$version.msi",
     "mihondesk-$version.exe",
-    "mihondesk-$version-windows-x64-portable.zip"
+    "mihondesk-$version-windows-x64-portable.zip",
+    "mihondesk-$version-windows-x64-portable-app.zip"
 )
 # The manifest covers every uploaded file except itself and latest.json (which mirrors the manifest).
 $manifested = @($required | Where-Object { $_ -notin 'SHA256SUMS.txt', 'latest.json' })
@@ -117,7 +118,16 @@ try {
             throw "latest.json size for $($item.name) is $($item.size), the attached file is $($attached.size)"
         }
     }
-    Write-Output "latest.json matches the manifest ($($feedNames.Count) assets)."
+    # Only the layered portable delta carries the additive runtimeSha256, and it must be a fingerprint.
+    $appLayerName = "mihondesk-$version-windows-x64-portable-app.zip"
+    foreach ($item in $feed.assets) {
+        $runtime = $item.PSObject.Properties['runtimeSha256']
+        if ($item.name -eq $appLayerName) {
+            if (-not $runtime -or [string]$runtime.Value -cnotmatch '^[a-f0-9]{64}$') { throw "latest.json has no valid runtimeSha256 for $appLayerName" }
+            $feedRuntime = [string]$runtime.Value
+        } elseif ($runtime) { throw "latest.json gives runtimeSha256 to $($item.name); only $appLayerName may carry it" }
+    }
+    Write-Output "latest.json matches the manifest ($($feedNames.Count) assets); app layer built for runtime $feedRuntime."
 
     # Compare the published hashes with the artifacts this checkout just built,
     # when they are available - that is the only way to catch an upload that
@@ -131,6 +141,12 @@ try {
             if ($actual -ne $entries[$name]) {
                 throw "Published hash for $name does not match the local build ($actual vs $($entries[$name]))"
             }
+        }
+        $localInfo = Join-Path $localRoot 'app-image/Mihondesk/app/mihon-image.properties'
+        if (Test-Path -LiteralPath $localInfo) {
+            . (Join-Path $PSScriptRoot 'runtime-fingerprint.ps1')
+            $localRuntime = Get-DeclaredRuntimeFingerprint ([IO.File]::ReadAllText($localInfo))
+            if ($localRuntime -ne $feedRuntime) { throw "latest.json runtimeSha256 $feedRuntime differs from the local image's $localRuntime" }
         }
         Write-Output "Published hashes match the local build under desktop-app/build/releases/$version."
     } else {

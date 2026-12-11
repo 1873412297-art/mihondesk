@@ -44,6 +44,10 @@ interface AppUpdateInstaller {
     val wizard: Boolean get() = false
     fun lastOutcome(): AppUpdateOutcome?
     suspend fun prepare(archive: Path, expectedSha256: String): PreparedAppUpdate
+
+    /** Applies a portable app-layer delta built for [runtimeSha256]; only the portable handoff supports it. */
+    suspend fun prepareAppLayer(archive: Path, expectedSha256: String, runtimeSha256: String): PreparedAppUpdate =
+        throw UnsupportedOperationException("App-layer updates require the portable updater")
 }
 
 /** Uses a trusted embedded helper; a downloaded archive is never executed as a script. */
@@ -91,7 +95,18 @@ class PortableUpdateHandoff(
         AppUpdateOutcome(succeeded, handoff.resolve("update.log"))
     }.getOrNull()
 
-    override suspend fun prepare(archive: Path, expectedSha256: String): PreparedAppUpdate {
+    override suspend fun prepare(archive: Path, expectedSha256: String): PreparedAppUpdate =
+        prepareHandoff(archive, expectedSha256, runtimeSha256 = null)
+
+    /** The helper copies the verified local runtime/ into the staged image, so rollback is unchanged. */
+    override suspend fun prepareAppLayer(archive: Path, expectedSha256: String, runtimeSha256: String) =
+        prepareHandoff(archive, expectedSha256, runtimeSha256.also { require(RUNTIME_SHA256.matches(it)) })
+
+    private suspend fun prepareHandoff(
+        archive: Path,
+        expectedSha256: String,
+        runtimeSha256: String?,
+    ): PreparedAppUpdate {
         check(available) { "Automatic updates require the default packaged portable profile" }
         require(Regex("[a-fA-F0-9]{64}").matches(expectedSha256)) { "A verified checksum is required" }
         val token = UUID.randomUUID().toString().replace("-", "")
@@ -105,7 +120,8 @@ class PortableUpdateHandoff(
                 requireNotNull(javaClass.getResourceAsStream("/mihondesk-updater.ps1")).use { Files.copy(it, script) }
                 writeReceipt(token)
                 val helper = ProcessBuilder(
-                    updaterCommand(script, archive, expectedSha256, token, updateCaller()),
+                    updaterCommand(script, archive, expectedSha256, token, updateCaller()) +
+                        (runtimeSha256?.let { listOf("-AppLayerRuntimeSha256", it) } ?: emptyList()),
                 ).redirectErrorStream(true).redirectOutput(handoff.resolve("update.log").toFile()).start()
                 awaitUpdaterReady(handoff, helper, token)
                 PreparedHandoffUpdate(handoff, helper, token)
@@ -170,6 +186,8 @@ class PortableUpdateHandoff(
         "-HandoffToken", token,
     )
 }
+
+private val RUNTIME_SHA256 = Regex("[a-f0-9]{64}")
 
 /** The running updater and its handoff token; commit/abort just write the corresponding marker. */
 private class PreparedHandoffUpdate(

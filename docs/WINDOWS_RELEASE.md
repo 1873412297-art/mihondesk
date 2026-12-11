@@ -9,10 +9,11 @@ mihondesk 是 AI 辅助开发的 Windows 漫画阅读器，基于 Mihon。当前
 | `mihondesk-<版本>.exe` | Windows 安装向导（保留为兼容桥：0.5.5 及更早的安装版应用内更新只识别 `.exe`，0.5.6 起优先 MSI） |
 | `mihondesk-<版本>.msi` | MSI 安装包 |
 | `mihondesk-<版本>-windows-x64-portable.zip` | 便携版，解压后运行 `mihondesk/mihondesk.exe` |
+| `mihondesk-<版本>-windows-x64-portable-app.zip` | 便携版**应用层增量包**：便携布局去掉 `runtime/`（内置 JBR）后的全部文件，只供应用内更新在本地运行时指纹匹配时使用（见下文“分层增量更新”） |
 | `mihondesk-<版本>-macos-arm64.dmg` | macOS（Apple Silicon）版，未签名、未公证；由发布工作流在草稿创建后附加 |
 | `mihon-build-info.properties` | 版本、源码提交和工作树状态 |
 | `SHA256SUMS.txt` | 文件摘要；列出随 Release 上传的 EXE、MSI、便携 ZIP、两个版本文件以及（如有）macOS DMG，每个文件恰好一行 |
-| `latest.json` | 应用内更新的静态版本信息（schema 1：`schemaVersion`、`version`、`tag`、`notes`、`assets[{name,size,sha256}]`，资产与 `SHA256SUMS.txt` 条目完全一致）；通过 `releases/latest/download/latest.json` 读取，不消耗 GitHub API 匿名配额 |
+| `latest.json` | 应用内更新的静态版本信息（schema 1：`schemaVersion`、`version`、`tag`、`notes`、`assets[{name,size,sha256}]`，资产与 `SHA256SUMS.txt` 条目完全一致）；通过 `releases/latest/download/latest.json` 读取，不消耗 GitHub API 匿名配额。应用层增量包条目额外带可选字段 `runtimeSha256`（旧版读取器忽略未知字段） |
 
 下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）。图源网页、登录与网页验证使用本机已安装的 Microsoft Edge 或 Google Chrome（优先 Edge），由应用通过仅监听 127.0.0.1 的 DevTools 协议（CDP）驱动：每次使用独立的临时浏览器配置目录（位于用户数据的 cache/browser 下，用后删除，不读写你自己的浏览器配置），登录或 Cloudflare 验证得到的 Cookie（含 HttpOnly 与 cf_clearance）及对应 User-Agent 会自动写回应用；扩展需要的网页执行 JS 在无界面（headless）的 Edge/Chrome 中完成。安装包不内置也不按需下载任何 JCEF/Chromium 运行时。若本机没有 Edge/Chrome，验证页退回系统默认浏览器打开，需要手动在设置中导入 Cookie；可用环境变量 `MIHON_CDP_BROWSER_BIN` 指定其他 Chromium 内核浏览器。
 
@@ -51,12 +52,31 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 
 该工作流依次执行：
 
-- **preflight**：解析版本，并查询同一提交上 `Build & Test`（`build.yml`）是否有成功的已完成运行；没有（未跑、仍在跑或失败）就直接失败。仅紧急情况下可勾选 `skip_ci_check` 跳过。
-- **windows**：构建、发行包洁净检查、MSI 门禁、便携版冒烟、便携更新器故障注入，然后创建**草稿** Release，上传 `scripts/stage-release-upload.ps1` 生成的文件集。
+- **preflight**：解析版本，并查询同一提交上 `Build & Test`（`build.yml`）是否有成功的已完成运行；没有（未跑、仍在跑或失败）就直接失败。仅紧急情况下可勾选 `skip_ci_check` 跳过。同时记录该提交最新一次成功的 `main` push 运行 ID（`ci_run_id`）。
+- **windows**：先尝试复用 CI 已验证的应用镜像（见下文“CI 与发布去重”），再打包 MSI / EXE / 便携 ZIP / 应用层增量包，执行发行包洁净检查、MSI 门禁、便携版冒烟、便携更新器故障注入，然后创建**草稿** Release，上传 `scripts/stage-release-upload.ps1` 生成的文件集。
 - **macos**（可选）：构建 DMG 并附加到草稿，同时把 DMG 的 SHA-256 写入草稿里的 `SHA256SUMS.txt` 和 `latest.json`（格式与 Windows 条目一致，重复运行不会产生重复行）。
 - **publish**：仅当所有已请求的构建都成功且 `publish`（默认开启）为真时运行：先对草稿执行 `scripts/verify-release-assets.ps1 -AllowDraft`，通过后 `gh release edit --draft=false --latest` 发布，再对已发布的 Release 完整复验。任何构建失败或被取消，草稿原样保留，不会发布。
 
 仍需在 VM 上手工验证（见下方清单中的 2A 实测、1D、2C）的版本，请把 `publish` 设为 false 只生成草稿，验证完成后用 **Desktop release (publish)**（`desktop-release-publish.yml`）手动发布。重建已有版本需勾选 `replace`。
+
+### CI 与发布去重
+
+同一提交原先会被编译两次：`Build & Test` 的 Windows 任务（`verify-desktop-reader.ps1`）完成单元测试、`spotlessCheck`、打包并实际启动打包后的阅读器做三阶段验证；发布工作流随后又从源码完整编译、jlink、暂存编解码器并重新生成同一个应用镜像。现在：
+
+- `build.yml` 仅在 **push 到 main** 时注入 `GDRIVE_CLIENT_SECRET`（PR 永远拿不到），让 CI 打出与发行版一致的镜像；验证通过后对镜像执行 `verify-release-clean.ps1`，干净才以 `mihondesk-windows-app-image-<sha>` 上传（保留 30 天）。不干净只是不提供复用（`continue-on-error`），CI 不因此变红。
+- 发布工作流用 `scripts/restore-ci-app-image.ps1` 复用该镜像，前提全部满足：运行 ID 属于 `build.yml`、`push` 事件、`main` 分支、结论成功、`head_sha` 等于本次发布提交；工件存在且未过期；镜像内 `app/mihon-image.properties` 的 `version`、`revision`（完整 SHA）、`dirty=false`、`gdriveConfigured=true` 全部吻合，且重新计算的 `runtime/` 指纹与声明一致。之后运行 `assembleWindowsRelease` 并以 `-x` 排除 `createDistributable`、`stageDistributionResources`、`jar`、`createRuntimeImage`、`prepareAppResources`、`checkRuntime`、`unpackDefaultComposeDesktopJvmApplicationResources`：不再组装应用镜像、jlink、下载 / 暂存 ImageMagick 编解码器或复制 ANGLE，MSI / EXE / 便携 ZIP / 增量包直接由 CI 实际启动验证过的同一份字节打包。（Compose 的打包任务仍把各模块 jar 声明为输入，所以 Gradle 仍会编译模块，但产物不会进入发行包；彻底省掉编译需要把 jpackage 调用移出 Compose 任务，留作后续。）
+- 任何一项不满足（`skip_ci_check`、工件过期或缺失、来源或指纹不符、下载失败）都会给出 `::warning::` 和步骤摘要，并**自动退回从源码完整构建**，不会静默失败。
+- 发布侧特有的检查全部保留：洁净镜像检查、MSI 静态门禁、便携版冒烟、便携更新器故障注入、`verify-release-assets.ps1`（草稿与发布后各一次）。
+
+### 分层增量更新（便携版）
+
+便携版由 `runtime/`（jlink 生成的 JBR 21，约占体积大头、很少变化）和应用层（`Mihondesk.exe`、`app/` 下的 jar / 资源 / 配置、`.portable`、`mihondesk-updater.ps1`）组成。
+
+- **运行时指纹**：对 `runtime/` 下所有普通文件按相对路径（`/` 分隔、序数排序）生成 `<sha256>  <路径>\n` 行，再对这些行的 UTF-8 求 SHA-256。同一定义实现于 `RuntimeFingerprint.kt`、`build.gradle.kts` 的 `runtimeFingerprint()`、`scripts/runtime-fingerprint.ps1` 和（自包含的）`mihondesk-updater.ps1`。构建时写入镜像的 `app/mihon-image.properties`（`runtimeSha256=`，同时记录 version / revision / dirty / gdriveConfigured）。
+- **发行**：`packagePortableAppZip` 生成 `…-windows-x64-portable-app.zip`（排除 `runtime/`），`assembleWindowsRelease` 收集它；`stage-release-upload.ps1` 重新计算镜像运行时指纹、核对增量包不含 `runtime/` 且声明同一指纹，再把它写入 `SHA256SUMS.txt` 与 `latest.json`（仅该条目带 `runtimeSha256`）；`verify-release-assets.ps1` 强制要求该资产、合法的 `runtimeSha256` 且其他资产不得携带该字段，本地有构建时还与本地镜像比对。
+- **选择**：便携模式检查更新时，只有 `latest.json` 提供唯一的增量包且带合法 `runtimeSha256` 时才计算本地 `runtime/` 指纹；完全一致才下载增量包，否则（JDK 升级导致指纹变化、本地运行时缺失 / 含链接 / 无法读取、走 GitHub API 回退路径、旧版本 Release 没有增量包）一律选完整便携 ZIP。安装版从不选它，0.5.x 及更早版本的匹配规则也不会命中它。
+- **应用与回滚**：`PortableUpdateHandoff.prepareAppLayer` 给更新器传 `-AppLayerRuntimeSha256`。更新器在校验压缩包 SHA-256 后：拒绝含 `runtime/` 的增量包；要求包内声明的指纹等于参数；重新计算本地 `runtime/` 指纹并比对；把本地运行时**复制**进暂存目录后再算一次指纹。此后暂存目录就是一份完整镜像，沿用原有的验证启动、日志式双重命名、交换后验证与失败回滚（原目录含原 `runtime/` 整体保留为回滚副本）。准备阶段的任何不符都发生在应用退出之前，原安装不受影响。
+- **安装版（MSI）不做增量**：MSI 管理的 `Program Files` 文件不能在 Windows Installer 之外改写（会破坏修复 / 卸载 / 版本登记）。若将来要给安装版做增量，需要整体迁移到 Velopack 一类自带增量与回滚的安装框架：新的安装位置（每用户 `%LocalAppData%`）、一次性从 MSI 迁移并卸载旧 MSI、放弃 P1 的 `msiexec /passive` 流程、改写更新器与发布资产，并在 VM 上完整验证升级 / 回滚 / 卸载，属于破坏性迁移，当前不做。
 
 ## 发版检查清单（每次发版强制执行，缺一不发）
 

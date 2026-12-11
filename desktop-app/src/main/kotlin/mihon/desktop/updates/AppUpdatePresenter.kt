@@ -287,7 +287,16 @@ class AppUpdatePresenter(
         mutableState.value = state.value.copy(phase = AppUpdatePhase.PreparingUpdate, installFailed = false)
         var prepared: PreparedAppUpdate? = null
         try {
-            prepared = requireNotNull(installer).prepare(file, checksum)
+            val layer = state.value.release?.matchedAsset?.takeIf { it.isPortableAppLayer() }
+            prepared = requireNotNull(installer).let { target ->
+                if (layer ==
+                    null
+                ) {
+                    target.prepare(file, checksum)
+                } else {
+                    target.prepareAppLayer(file, checksum, layer.runtimeSha256)
+                }
+            }
             mutableState.value = state.value.copy(phase = AppUpdatePhase.Exiting)
             prepared.commit()
             onExit()

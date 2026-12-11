@@ -17,7 +17,8 @@ import mihon.desktop.logging.DesktopLogger
  * \`releases/latest/download/\` redirect, which is not metered like the anonymous REST API.
  *
  * Schema 1: {"schemaVersion":1,"version":"X.Y.Z","tag":"vX.Y.Z","notes":"…",
- * "assets":[{"name":"…","size":N,"sha256":"…"}]} where assets are exactly the SHA256SUMS.txt entries.
+ * "assets":[{"name":"…","size":N,"sha256":"…"}]} where assets are exactly the SHA256SUMS.txt entries; the
+ * portable app-layer asset adds "runtimeSha256" (see [RuntimeFingerprint]), an optional field older readers skip.
  * Download URLs are never read from the file: they are rebuilt in the canonical form the updater trusts.
  */
 object LatestReleaseFeed {
@@ -65,7 +66,15 @@ object LatestReleaseFeed {
             require(size > 0) { "Asset size is missing" }
             val digest = asset.string("sha256")
             require(sha256.matches(digest)) { "Asset checksum is missing" }
-            AppReleaseAsset(name = name, downloadUrl = download + name, size = size, sha256 = digest.lowercase())
+            // Additive, optional: only the portable app-layer asset carries it; older readers ignore it.
+            val runtime = asset["runtimeSha256"]?.jsonPrimitive?.contentOrNull?.lowercase()?.takeIf(sha256::matches)
+            AppReleaseAsset(
+                name = name,
+                downloadUrl = download + name,
+                size = size,
+                sha256 = digest.lowercase(),
+                runtimeSha256 = runtime.orEmpty(),
+            )
         }
         require(assets.isNotEmpty() && assets.distinctBy { it.name }.size == assets.size) { "Bad asset list" }
         return AppReleaseInfo(
