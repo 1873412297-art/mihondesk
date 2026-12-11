@@ -79,6 +79,19 @@ internal val UI_TEXT_ENGLISH_A: Map<UiText, String> = mapOf(
         "The updater will check the new app, wait for a safe shutdown, then update and restart.",
     UiText.AppUpdatePreviousSuccess to "The previous update completed.",
     UiText.AppUpdatePreviousFailed to "The previous update did not complete. Review its log before retrying.",
+    UiText.AppUpdatePreviousFailedCode to
+        "The previous update failed (Windows Installer code {0}). Nothing was changed; review the log, then retry.",
+    UiText.AppUpdatePreviousRebootRequired to
+        "The update was installed. Restart Windows to finish replacing files that were in use.",
+    UiText.AppUpdatePreviousCancelled to
+        "The update was cancelled at the administrator prompt or in Windows Installer, so nothing was changed. " +
+        "Choose Restart to update to try again.",
+    UiText.AppUpdatePreviousBusy to
+        "Another installation was running, so the update could not start. Let it finish, then retry.",
+    UiText.AppUpdateMsiHint to
+        "Windows will ask for administrator permission. MihonDesk then closes, a Windows Installer progress " +
+        "window shows the update, and MihonDesk reopens when it finishes.",
+    UiText.AppUpdateExitingMsi to "Closing for the update. Approve the Windows administrator prompt to continue…",
     UiText.AppUpdateLog to "View log",
     UiText.AppUpdateTitle to "App updates",
     UiText.AppUpdateCheck to "Check for updates",

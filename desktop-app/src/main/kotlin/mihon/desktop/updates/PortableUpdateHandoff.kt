@@ -12,7 +12,25 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-data class AppUpdateOutcome(val succeeded: Boolean, val logFile: Path)
+/** How the last hand-over ended, as far as the next start can tell from the helper's result file. */
+enum class AppUpdateOutcomeKind {
+    Succeeded,
+
+    /** Installed, but Windows needs a restart to replace files that were in use (msiexec 3010). */
+    RebootRequired,
+
+    /** The user declined the UAC prompt (1223) or cancelled Windows Installer (1602); nothing changed. */
+    Cancelled,
+    Failed,
+}
+
+data class AppUpdateOutcome(
+    val succeeded: Boolean,
+    val logFile: Path,
+    val kind: AppUpdateOutcomeKind = if (succeeded) AppUpdateOutcomeKind.Succeeded else AppUpdateOutcomeKind.Failed,
+    /** The installer exit code (or 1223 for a declined UAC prompt) when one was recorded. */
+    val exitCode: Int? = null,
+)
 
 interface PreparedAppUpdate {
     fun commit()

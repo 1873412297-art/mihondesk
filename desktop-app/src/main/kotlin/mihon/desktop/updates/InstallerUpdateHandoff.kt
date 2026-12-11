@@ -23,7 +23,7 @@ internal fun selectInstalledAsset(assets: List<AppReleaseAsset>): AppReleaseAsse
 
 /**
  * One-click update for installed builds: once MihonDesk has exited, a hidden PowerShell helper runs
- * the verified MSI silently in-place at [applicationDirectory] (elevating via UAC when needed), or
+ * the verified MSI in-place with Windows Installer's progress-only UI (`/passive`) at [applicationDirectory] (elevating via UAC when needed), or
  * falls back to the interactive EXE setup program when a release provides only `.exe`, then
  * reopens MihonDesk. The helper's result and MSI log are written to [stateDirectory] for the next start.
  */
@@ -57,11 +57,10 @@ class InstallerUpdateHandoff(
 
     override fun lastOutcome(): AppUpdateOutcome? = runCatching {
         if (!Files.isRegularFile(result, NOFOLLOW_LINKS) || Files.size(result) > 4096) return null
-        // msiexec and the jpackage setup program return 3010 for success with a reboot pending.
-        val code = Files.readString(result).trim()
-        val succeeded = code == "exit=0" || code == "exit=3010"
+        val (kind, code) = classifyOutcome(Files.readString(result).trim())
+        val succeeded = kind == AppUpdateOutcomeKind.Succeeded || kind == AppUpdateOutcomeKind.RebootRequired
         val logFile = if (!succeeded && Files.isRegularFile(msiLog, NOFOLLOW_LINKS)) msiLog else result
-        AppUpdateOutcome(succeeded = succeeded, logFile = logFile)
+        AppUpdateOutcome(succeeded = succeeded, logFile = logFile, kind = kind, exitCode = code)
     }.onFailure { DesktopLogger.warn("AppUpdate", "Could not read installer update outcome", it) }.getOrNull()
 
     override suspend fun prepare(archive: Path, expectedSha256: String): PreparedAppUpdate {
@@ -129,13 +128,21 @@ class InstallerUpdateHandoff(
             ${'$'}installDir = '${quoteMsiArgPath(installDirectory).replace("'", "''")}'
             ${'$'}msiLog = ${quote(msiLog)}
             ${'$'}launcher = ${quote(launcher)}
-            ${'$'}msiArgs = '/i "' + ${'$'}msi + '" /qn /norestart INSTALLDIR="' + ${'$'}installDir + '" /L*v "' + ${'$'}msiLog + '"'
+            ${'$'}msiArgs = '/i "' + ${'$'}msi + '" /passive /norestart INSTALLDIR="' + ${'$'}installDir + '" /L*v "' + ${'$'}msiLog + '"'
             try {
                 try { Wait-Process -Id $callerPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
-                ${'$'}setup = Start-Process -FilePath ${'$'}msiexec -ArgumentList ${'$'}msiArgs $verbClause-WindowStyle Hidden -PassThru -Wait
+                ${'$'}setup = Start-Process -FilePath ${'$'}msiexec -ArgumentList ${'$'}msiArgs $verbClause-PassThru -Wait
                 Set-Content -LiteralPath ${'$'}log -Value "exit=${'$'}(${'$'}setup.ExitCode)" -Encoding ascii
             } catch {
-                Set-Content -LiteralPath ${'$'}log -Value "error=${'$'}(${'$'}_.Exception.Message)" -Encoding ascii
+                ${'$'}cancelled = ${'$'}false
+                for (${'$'}e = ${'$'}_.Exception; ${'$'}e; ${'$'}e = ${'$'}e.InnerException) {
+                    if (${'$'}e -is [System.ComponentModel.Win32Exception] -and ${'$'}e.NativeErrorCode -eq 1223) { ${'$'}cancelled = ${'$'}true }
+                }
+                if (${'$'}cancelled) {
+                    Set-Content -LiteralPath ${'$'}log -Value 'cancelled=1223' -Encoding ascii
+                } else {
+                    Set-Content -LiteralPath ${'$'}log -Value "error=${'$'}(${'$'}_.Exception.Message)" -Encoding ascii
+                }
             } finally {
                 if (Test-Path -LiteralPath ${'$'}launcher) {
                     try { Start-Process -FilePath ${'$'}launcher } catch {}
@@ -158,6 +165,20 @@ class InstallerUpdateHandoff(
     """.trimIndent()
 
     private companion object {
+        /** msiexec and the jpackage setup program return 3010 for success with a reboot pending. */
+        fun classifyOutcome(line: String): Pair<AppUpdateOutcomeKind, Int?> {
+            if (line == "cancelled=1223") return AppUpdateOutcomeKind.Cancelled to 1223
+            val code = Regex("exit=(-?[0-9]{1,10})").matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
+                ?: return AppUpdateOutcomeKind.Failed to null
+            val kind = when (code) {
+                0 -> AppUpdateOutcomeKind.Succeeded
+                3010, 1641 -> AppUpdateOutcomeKind.RebootRequired
+                1602, 1223 -> AppUpdateOutcomeKind.Cancelled
+                else -> AppUpdateOutcomeKind.Failed
+            }
+            return kind to code
+        }
+
         fun isMsi(path: Path): Boolean = path.fileName.toString().lowercase().endsWith(".msi")
 
         fun isExe(path: Path): Boolean = path.fileName.toString().lowercase().endsWith(".exe")

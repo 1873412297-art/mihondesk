@@ -82,9 +82,9 @@ class InstallerUpdateHandoffTest {
         script shouldContain "\$msiLog = '$escapedMsiLog'"
         script shouldContain "\$launcher = '$escapedLauncher'"
         script shouldContain
-            """${'$'}msiArgs = '/i "' + ${'$'}msi + '" /qn /norestart INSTALLDIR="' + ${'$'}installDir + '" /L*v "' + ${'$'}msiLog + '"'"""
+            """${'$'}msiArgs = '/i "' + ${'$'}msi + '" /passive /norestart INSTALLDIR="' + ${'$'}installDir + '" /L*v "' + ${'$'}msiLog + '"'"""
         script shouldContain
-            "Start-Process -FilePath \$msiexec -ArgumentList \$msiArgs -Verb RunAs -WindowStyle Hidden -PassThru -Wait"
+            "Start-Process -FilePath \$msiexec -ArgumentList \$msiArgs -Verb RunAs -PassThru -Wait"
         script shouldContain "} finally {"
         script shouldContain "if (Test-Path -LiteralPath \$launcher)"
         script shouldContain "Start-Process -FilePath \$launcher"
@@ -139,7 +139,7 @@ class InstallerUpdateHandoffTest {
         started.size shouldBe 1
         val msiScript = decode(started.single())
         msiScript shouldContain "Wait-Process -Id ${self.pid()}"
-        msiScript shouldContain "/qn /norestart"
+        msiScript shouldContain "/passive /norestart"
 
         val (goodExe, goodExeSha) = setup(content = "exe setup program", fileName = "mihondesk-9.9.0.exe")
         val preparedExe = handoff.prepare(goodExe, goodExeSha)
@@ -158,17 +158,38 @@ class InstallerUpdateHandoffTest {
 
         Files.writeString(log, "exit=0\r\n")
         Files.writeString(msiLog, "verbose msi log")
-        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = true, logFile = log)
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(true, log, AppUpdateOutcomeKind.Succeeded, 0)
 
         Files.delete(msiLog)
         Files.writeString(log, "exit=3010")
-        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = true, logFile = log)
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(true, log, AppUpdateOutcomeKind.RebootRequired, 3010)
 
+        // The user closed or cancelled the Windows Installer progress window.
         Files.writeString(log, "exit=1602")
-        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = false, logFile = log)
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(false, log, AppUpdateOutcomeKind.Cancelled, 1602)
+
+        // The user declined the UAC prompt, so msiexec never started.
+        Files.writeString(log, "cancelled=1223")
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(false, log, AppUpdateOutcomeKind.Cancelled, 1223)
+
+        Files.writeString(log, "exit=1618")
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(false, log, AppUpdateOutcomeKind.Failed, 1618)
+
+        Files.writeString(log, "error=Access is denied")
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(false, log, AppUpdateOutcomeKind.Failed, null)
 
         Files.writeString(msiLog, "detailed msi failure")
-        handoff.lastOutcome() shouldBe AppUpdateOutcome(succeeded = false, logFile = msiLog)
+        Files.writeString(log, "exit=1603")
+        handoff.lastOutcome() shouldBe AppUpdateOutcome(false, msiLog, AppUpdateOutcomeKind.Failed, 1603)
+    }
+
+    @Test
+    fun `the msi helper records a declined UAC prompt as a cancellation`() {
+        val handoff = handoff(mutableListOf())
+        val script = decode(handoff.helperCommand(root.resolve("mihondesk-9.9.0.msi"), callerPid = 7))
+        script shouldContain "[System.ComponentModel.Win32Exception]"
+        script shouldContain "NativeErrorCode -eq 1223"
+        script shouldContain "cancelled=1223"
     }
 
     @Test

@@ -91,7 +91,7 @@ class InstallerUpdateHandoffWindowsTest {
     }
 
     @ParameterizedTest
-    @CsvSource("0, true", "1603, false")
+    @CsvSource("0, true", "3010, true", "1602, false", "1603, false")
     fun `the msi helper passes silent in-place arguments, records exit code, and relaunches`(
         exitCode: Int,
         expectedSucceeded: Boolean,
@@ -143,7 +143,7 @@ class InstallerUpdateHandoffWindowsTest {
         Files.readString(log).trim() shouldBe "exit=$exitCode"
 
         val expectedArgs =
-            "/i \"$msi\" /qn /norestart INSTALLDIR=\"$app\" /L*v \"$msiLog\""
+            "/i \"$msi\" /passive /norestart INSTALLDIR=\"$app\" /L*v \"$msiLog\""
         Files.readString(argsFile).trim() shouldBe expectedArgs
 
         val outcome = handoff.lastOutcome()

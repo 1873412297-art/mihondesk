@@ -27,14 +27,15 @@ Write-Output "Release $Tag has $($names.Count) asset(s): $($names -join ', ')"
 
 $required = @(
     'SHA256SUMS.txt',
+    'latest.json',
     'desktop-version.txt',
     'mihon-build-info.properties',
     "mihondesk-$version.msi",
     "mihondesk-$version.exe",
     "mihondesk-$version-windows-x64-portable.zip"
 )
-# The manifest covers every uploaded file except itself.
-$manifested = @($required | Where-Object { $_ -ne 'SHA256SUMS.txt' })
+# The manifest covers every uploaded file except itself and latest.json (which mirrors the manifest).
+$manifested = @($required | Where-Object { $_ -notin 'SHA256SUMS.txt', 'latest.json' })
 $missing = @($required | Where-Object { $_ -notin $names })
 if ($missing.Count -gt 0) {
     throw "Release $Tag is missing required asset(s): $($missing -join ', ')"
@@ -93,6 +94,30 @@ try {
     foreach ($name in $entries.Keys) {
         if ($name -notin $names) { throw "Manifest lists $name, which is not attached to the release" }
     }
+
+    # latest.json (schema 1) is what the updater reads first; it must describe this release and list
+    # exactly the manifest's files with the same hashes and the attached sizes.
+    gh release download $Tag --repo $Repository --pattern 'latest.json' --dir $tempDir --clobber | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not download latest.json from $Tag" }
+    $feed = [IO.File]::ReadAllText((Join-Path $tempDir 'latest.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+    if ($feed.schemaVersion -ne 1) { throw "latest.json has schemaVersion '$($feed.schemaVersion)', expected 1" }
+    if ($feed.version -ne $version -or $feed.tag -ne "v$version") {
+        throw "latest.json describes $($feed.tag) / $($feed.version), not v$version"
+    }
+    $feedNames = @($feed.assets | ForEach-Object { $_.name })
+    if (@($feedNames | Sort-Object -Unique).Count -ne $feedNames.Count) { throw 'latest.json lists an asset twice' }
+    $difference = @(Compare-Object -ReferenceObject @($entries.Keys) -DifferenceObject $feedNames)
+    if ($difference.Count -gt 0) {
+        throw "latest.json assets differ from SHA256SUMS.txt: $(($difference | ForEach-Object { "$($_.SideIndicator)$($_.InputObject)" }) -join ', ')"
+    }
+    foreach ($item in $feed.assets) {
+        if ($item.sha256 -ne $entries[$item.name]) { throw "latest.json hash for $($item.name) differs from SHA256SUMS.txt" }
+        $attached = $release.assets | Where-Object { $_.name -eq $item.name } | Select-Object -First 1
+        if ([long]$item.size -ne [long]$attached.size) {
+            throw "latest.json size for $($item.name) is $($item.size), the attached file is $($attached.size)"
+        }
+    }
+    Write-Output "latest.json matches the manifest ($($feedNames.Count) assets)."
 
     # Compare the published hashes with the artifacts this checkout just built,
     # when they are available - that is the only way to catch an upload that

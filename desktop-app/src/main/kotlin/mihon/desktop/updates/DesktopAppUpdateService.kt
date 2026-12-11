@@ -24,6 +24,8 @@ data class AppReleaseAsset(
     val downloadUrl: String,
     val size: Long = 0,
     val contentType: String = "",
+    /** Published digest from latest.json; empty when the release was read from the GitHub API. */
+    val sha256: String = "",
 )
 
 @Serializable
@@ -62,9 +64,7 @@ class DesktopAppUpdateService(
 ) {
     suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val url = "https://api.github.com/repos/$repository/releases/latest"
-            val jsonText = fetchText(url)
-            val release = parseReleaseJson(jsonText)
+            val release = LatestReleaseFeed.fetchLatest(repository, fetchText)
             if (isNewerVersion(release.version, currentVersion)) {
                 val matchedAsset =
                     findBestAsset(
@@ -210,6 +210,7 @@ class DesktopAppUpdateService(
             if (match.groupValues[2] == asset.name) match.groupValues[1] else null
         }.toList()
         require(matches.size == 1) { "Missing or ambiguous checksum" }
+        require(asset.sha256.isEmpty() || asset.sha256.equals(matches.single(), true)) { "Checksum mismatch" }
         matches.single()
     }
 

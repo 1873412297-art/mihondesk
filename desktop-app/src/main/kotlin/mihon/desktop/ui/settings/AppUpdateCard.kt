@@ -26,6 +26,7 @@ import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
 import mihon.desktop.updates.AppUpdateOutcome
+import mihon.desktop.updates.AppUpdateOutcomeKind
 import mihon.desktop.updates.AppUpdatePhase
 import mihon.desktop.updates.AppUpdateState
 import mihon.desktop.updates.DesktopAppUpdateService
@@ -68,7 +69,7 @@ fun AppUpdateCard(
             if (state.savedFile != null) {
                 Text(strings.text(UiText.AppUpdateReady), Modifier.testTag("app-update-saved"))
                 Text(
-                    strings.text(installHint(canInstall, installsWithWizard)),
+                    strings.text(installHint(canInstall, installsWithWizard, state.installsMsi())),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -139,7 +140,7 @@ private fun UpdateStatusText(state: AppUpdateState) {
         AppUpdatePhase.Cancelled -> UiText.AppUpdateCancelled
         AppUpdatePhase.Failed -> UiText.AppUpdateFailed
         AppUpdatePhase.PreparingUpdate -> UiText.AppUpdatePreparingInstall
-        AppUpdatePhase.Exiting -> UiText.AppUpdateExiting
+        AppUpdatePhase.Exiting -> if (state.installsMsi()) UiText.AppUpdateExitingMsi else UiText.AppUpdateExiting
     }
     status?.let {
         val color = if (state.phase == AppUpdatePhase.Failed) {
@@ -194,11 +195,10 @@ private fun UpdateOutcomeRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            strings.text(
-                if (outcome.succeeded) UiText.AppUpdatePreviousSuccess else UiText.AppUpdatePreviousFailed,
-            ),
-            modifier = Modifier.weight(1f),
+            strings.text(previousOutcomeText(outcome), outcome.exitCode ?: 0),
+            modifier = Modifier.weight(1f).testTag("app-update-outcome"),
             style = MaterialTheme.typography.bodySmall,
+            color = if (outcome.succeeded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
         )
         TextButton(onOpenLog, Modifier.testTag("app-update-log")) { Text(strings.text(UiText.AppUpdateLog)) }
         TextButton(onDismissOutcome, Modifier.testTag("app-update-dismiss-outcome")) {
@@ -288,9 +288,25 @@ private fun downloadActionLabel(phase: AppUpdatePhase, canInstall: Boolean): UiT
 
 private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / 1048576.0)
 
-private fun installHint(canInstall: Boolean, wizard: Boolean): UiText = when {
+/** What the last installer hand-over ended with; the failure code is passed as the text's argument. */
+internal fun previousOutcomeText(outcome: AppUpdateOutcome): UiText = when (outcome.kind) {
+    AppUpdateOutcomeKind.Succeeded -> UiText.AppUpdatePreviousSuccess
+    AppUpdateOutcomeKind.RebootRequired -> UiText.AppUpdatePreviousRebootRequired
+    AppUpdateOutcomeKind.Cancelled -> UiText.AppUpdatePreviousCancelled
+    AppUpdateOutcomeKind.Failed -> when (outcome.exitCode) {
+        null -> UiText.AppUpdatePreviousFailed
+        1618 -> UiText.AppUpdatePreviousBusy
+        else -> UiText.AppUpdatePreviousFailedCode
+    }
+}
+
+private fun AppUpdateState.installsMsi(): Boolean =
+    release?.matchedAsset?.name?.endsWith(".msi", ignoreCase = true) == true
+
+private fun installHint(canInstall: Boolean, wizard: Boolean, msi: Boolean): UiText = when {
     !canInstall -> UiText.AppUpdateManual
     wizard -> UiText.AppUpdateWizardHint
+    msi -> UiText.AppUpdateMsiHint
     else -> UiText.AppUpdateAutomaticHint
 }
 

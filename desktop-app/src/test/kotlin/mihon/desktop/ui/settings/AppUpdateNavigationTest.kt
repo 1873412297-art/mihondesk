@@ -46,6 +46,8 @@ class AppUpdateNavigationTest {
             val calls = AtomicInteger()
             val streamGate = CompletableDeferred<Unit>()
             val service = DesktopAppUpdateService(fetchText = {
+                // Releases without latest.json answer 404 and the API is used; only API/checksum reads count.
+                if (it.endsWith("latest.json")) throw java.io.FileNotFoundException(it)
                 calls.incrementAndGet()
                 if (it.endsWith("latest")) json else "$hash  $name"
             }, downloadStream = {

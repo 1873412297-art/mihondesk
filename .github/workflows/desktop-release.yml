@@ -169,17 +169,22 @@ jobs:
         shell: pwsh
         run: .\scripts\tests\portable-updater.tests.ps1
 
-      - name: Stage the uploaded file set
-        shell: pwsh
-        run: .\scripts\stage-release-upload.ps1 -Version $env:VERSION -OutputDirectory release-upload
-
-      - name: Create draft release
+      - name: Compose release notes
         shell: pwsh
         run: |
           $notes = Get-Content -LiteralPath "docs/desktop-release-notes-$env:VERSION.md" -Raw
           $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           $notes = $notes.TrimEnd() + "`n`n### 构建与验证`n`n本版安装包由 [发布构建]($run) 生成，同一构建中通过了发行包洁净检查、MSI 门禁、便携版冒烟与便携更新器故障注入测试。`n"
           Set-Content -LiteralPath release-notes.md -Value $notes -Encoding utf8NoBOM
+
+      # Also writes latest.json (the updater's API-free release feed) with the same notes as the release body.
+      - name: Stage the uploaded file set
+        shell: pwsh
+        run: .\scripts\stage-release-upload.ps1 -Version $env:VERSION -OutputDirectory release-upload -NotesFile release-notes.md
+
+      - name: Create draft release
+        shell: pwsh
+        run: |
           $files = Get-ChildItem -LiteralPath release-upload -File | ForEach-Object { $_.FullName }
           if ($env:REPLACE -eq 'true') {
             gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY *> $null
@@ -245,7 +250,7 @@ jobs:
           cp "${dmgs[0]}" "$target"
           gh release upload "v${VERSION}" "$target" --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: Add the DMG to SHA256SUMS.txt
+      - name: Add the DMG to SHA256SUMS.txt and latest.json
         run: |
           set -euo pipefail
           target="mihondesk-${VERSION}-macos-arm64.dmg"
@@ -263,6 +268,14 @@ jobs:
           } | LC_ALL=C sort -k2 | awk '{ printf "%s\r\n", $0 }' > "$work/new/SHA256SUMS.txt"
           cat "$work/new/SHA256SUMS.txt"
           gh release upload "v${VERSION}" "$work/new/SHA256SUMS.txt" --clobber --repo "$GITHUB_REPOSITORY"
+          # latest.json mirrors SHA256SUMS.txt (scripts/stage-release-upload.ps1); replace any earlier DMG entry.
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$work/old"
+          size=$(stat -f%z "$target")
+          jq --arg n "$target" --arg s "$sum" --argjson z "$size" \
+            '.assets = ([.assets[] | select(.name != $n)] + [{name: $n, size: $z, sha256: $s}] | sort_by(.name))' \
+            "$work/old/latest.json" > "$work/new/latest.json"
+          jq -e --arg v "$VERSION" '.schemaVersion == 1 and .version == $v and .tag == ("v" + $v)' "$work/new/latest.json" > /dev/null
+          gh release upload "v${VERSION}" "$work/new/latest.json" --clobber --repo "$GITHUB_REPOSITORY"
 
   publish:
     name: Verify assets and publish

@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$Version,
     [string]$ReleaseRoot,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    # Release notes embedded in latest.json; defaults to docs/desktop-release-notes-<version>.md when present.
+    [string]$NotesFile
 )
 $ErrorActionPreference = 'Stop'
 
@@ -11,6 +13,10 @@ $ErrorActionPreference = 'Stop'
 #   * the in-app updater requires a SHA256SUMS.txt with exactly one entry for the asset it downloads,
 #     and only the three installer/portable artifacts plus the two version files are ever uploaded;
 #   * the release checklist requires the manifest to list nothing but the uploaded files.
+#   * latest.json (schema 1) lets the updater find the release without the rate-limited REST API; its
+#     assets are exactly the SHA256SUMS.txt entries (the macOS job adds the DMG to both).
+# The installer EXE stays: every installed build up to 0.5.5 only recognises the .exe asset for
+# in-app updates (0.5.6 is the first that prefers the MSI), so dropping it would strand them.
 # Keep this set in sync with scripts/verify-release-assets.ps1.
 
 if (-not $ReleaseRoot) {
@@ -66,9 +72,37 @@ $lines = $uploaded | ForEach-Object {
 }
 Set-Content -LiteralPath (Join-Path $OutputDirectory 'SHA256SUMS.txt') -Value $lines -Encoding ascii
 
+if (-not $NotesFile) {
+    $NotesFile = Join-Path (Split-Path -Parent $PSScriptRoot) "docs/desktop-release-notes-$Version.md"
+}
+$notes = if (Test-Path -LiteralPath $NotesFile) {
+    [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).Path, [Text.Encoding]::UTF8).Trim()
+} else { '' }
+$feedAssets = @($uploaded | ForEach-Object {
+    $path = Join-Path $OutputDirectory $_
+    [ordered]@{
+        name = $_
+        size = [long](Get-Item -LiteralPath $path).Length
+        sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+})
+$feed = [ordered]@{
+    schemaVersion = 1
+    version = $Version
+    tag = "v$Version"
+    notes = $notes
+    assets = $feedAssets
+}
+[IO.File]::WriteAllText(
+    (Join-Path $OutputDirectory 'latest.json'),
+    ($feed | ConvertTo-Json -Depth 5),
+    (New-Object Text.UTF8Encoding($false))
+)
+
 Write-Host "Staged in ${OutputDirectory}:"
 foreach ($name in $uploaded) { Write-Host "  $name" }
 Write-Host "  SHA256SUMS.txt ($($uploaded.Count) entries)"
+Write-Host "  latest.json (schema 1, $($uploaded.Count) assets)"
 Write-Host ''
-Write-Host "Upload these $($uploaded.Count + 1) files to the release, then run:"
+Write-Host "Upload these $($uploaded.Count + 2) files to the release, then run:"
 Write-Host "  scripts/verify-release-assets.ps1 -Tag v$Version"

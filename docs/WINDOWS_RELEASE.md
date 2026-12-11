@@ -6,12 +6,13 @@ mihondesk 是 AI 辅助开发的 Windows 漫画阅读器，基于 Mihon。当前
 
 | 文件 | 用途 |
 | --- | --- |
-| `mihondesk-<版本>.exe` | Windows 安装向导 |
+| `mihondesk-<版本>.exe` | Windows 安装向导（保留为兼容桥：0.5.5 及更早的安装版应用内更新只识别 `.exe`，0.5.6 起优先 MSI） |
 | `mihondesk-<版本>.msi` | MSI 安装包 |
 | `mihondesk-<版本>-windows-x64-portable.zip` | 便携版，解压后运行 `mihondesk/mihondesk.exe` |
 | `mihondesk-<版本>-macos-arm64.dmg` | macOS（Apple Silicon）版，未签名、未公证；由发布工作流在草稿创建后附加 |
 | `mihon-build-info.properties` | 版本、源码提交和工作树状态 |
 | `SHA256SUMS.txt` | 文件摘要；列出随 Release 上传的 EXE、MSI、便携 ZIP、两个版本文件以及（如有）macOS DMG，每个文件恰好一行 |
+| `latest.json` | 应用内更新的静态版本信息（schema 1：`schemaVersion`、`version`、`tag`、`notes`、`assets[{name,size,sha256}]`，资产与 `SHA256SUMS.txt` 条目完全一致）；通过 `releases/latest/download/latest.json` 读取，不消耗 GitHub API 匿名配额 |
 
 下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）。图源网页、登录与网页验证使用本机已安装的 Microsoft Edge 或 Google Chrome（优先 Edge），由应用通过仅监听 127.0.0.1 的 DevTools 协议（CDP）驱动：每次使用独立的临时浏览器配置目录（位于用户数据的 cache/browser 下，用后删除，不读写你自己的浏览器配置），登录或 Cloudflare 验证得到的 Cookie（含 HttpOnly 与 cf_clearance）及对应 User-Agent 会自动写回应用；扩展需要的网页执行 JS 在无界面（headless）的 Edge/Chrome 中完成。安装包不内置也不按需下载任何 JCEF/Chromium 运行时。若本机没有 Edge/Chrome，验证页退回系统默认浏览器打开，需要手动在设置中导入 Cookie；可用环境变量 `MIHON_CDP_BROWSER_BIN` 指定其他 Chromium 内核浏览器。
 
@@ -52,7 +53,7 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 
 - **preflight**：解析版本，并查询同一提交上 `Build & Test`（`build.yml`）是否有成功的已完成运行；没有（未跑、仍在跑或失败）就直接失败。仅紧急情况下可勾选 `skip_ci_check` 跳过。
 - **windows**：构建、发行包洁净检查、MSI 门禁、便携版冒烟、便携更新器故障注入，然后创建**草稿** Release，上传 `scripts/stage-release-upload.ps1` 生成的文件集。
-- **macos**（可选）：构建 DMG 并附加到草稿，同时把 DMG 的 SHA-256 写入草稿里的 `SHA256SUMS.txt`（格式与 Windows 条目一致，重复运行不会产生重复行）。
+- **macos**（可选）：构建 DMG 并附加到草稿，同时把 DMG 的 SHA-256 写入草稿里的 `SHA256SUMS.txt` 和 `latest.json`（格式与 Windows 条目一致，重复运行不会产生重复行）。
 - **publish**：仅当所有已请求的构建都成功且 `publish`（默认开启）为真时运行：先对草稿执行 `scripts/verify-release-assets.ps1 -AllowDraft`，通过后 `gh release edit --draft=false --latest` 发布，再对已发布的 Release 完整复验。任何构建失败或被取消，草稿原样保留，不会发布。
 
 仍需在 VM 上手工验证（见下方清单中的 2A 实测、1D、2C）的版本，请把 `publish` 设为 false 只生成草稿，验证完成后用 **Desktop release (publish)**（`desktop-release-publish.yml`）手动发布。重建已有版本需勾选 `replace`。
@@ -66,7 +67,7 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 - [ ] **2C 应用内更新真实通道**：对真实已发布 release 资产完成 检查→下载→清单/SHA 校验→交接→启动 端到端一次；断点续传与校验失败路径各一次。
 - [ ] **1D 快速回归**：干净 VM 上干净安装 + 启动 + 备份导出冒烟通过。
 - [ ] **1F CI 绿**：同一提交上桌面端格式检查与关键测试全绿（CI run 链接附 release 说明）。不要求 Android 单测或 APK。发布工作流的 preflight 会自动强制检查这一项。
-- [ ] **2D Release 资产完整**：`scripts/verify-release-assets.ps1 -Tag v<版本>` 通过。该脚本断言 Release 同时带有 `SHA256SUMS.txt`、`desktop-version.txt`、`mihon-build-info.properties` 与三件与版本号一致的产物，清单对每个产物（含已附加的 macOS DMG）各有一行哈希、且不列出未附加的文件，各资产下载地址为应用内更新器接受的规范形式（草稿阶段用 `-AllowDraft`，只跳过地址与“已发布”两项断言）。**缺 `SHA256SUMS.txt` 会让应用内更新直接失败**，即使手动下载一切正常。
+- [ ] **2D Release 资产完整**：`scripts/verify-release-assets.ps1 -Tag v<版本>` 通过。该脚本断言 Release 同时带有 `SHA256SUMS.txt`、`latest.json`、`desktop-version.txt`、`mihon-build-info.properties` 与三件与版本号一致的产物，清单对每个产物（含已附加的 macOS DMG）各有一行哈希、且不列出未附加的文件，各资产下载地址为应用内更新器接受的规范形式；`latest.json` 必须为 schema 1、描述本版本，且资产名、SHA-256 与清单逐一一致、大小与附件一致（草稿阶段用 `-AllowDraft`，只跳过地址与“已发布”两项断言）。**缺 `SHA256SUMS.txt` 会让应用内更新直接失败**，即使手动下载一切正常。
 
 历史事故区（`msi-upgrade-rollback`、便携交接、应用内更新反复出现 hotfix 的版本）必须在 release 说明中引用当版本项证据链接。
 
@@ -94,11 +95,11 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 
 ## 更新
 
-“关于”页面提供主动检查更新、版本说明和更新包下载。它查询 `1873412297-art/mihondesk` 最新正式 Release，只选择同版本的 Windows 安装包或 x64 便携包。下载必须具有官方 Release 的 `SHA256SUMS.txt` 唯一匹配条目，并通过文件大小及 SHA-256 校验才会保存到用户选择的位置；下载或校验失败、在保存前取消，均不会替换已有目标文件。Windows 临时占用目标文件时会短暂重试，持续占用则保留原文件并提示失败。切换页面不会取消下载，主动取消会等待网络读取退出及临时文件清理，网络读取最长等待 30 秒。
+“关于”页面提供主动检查更新、版本说明和更新包下载。它先读取最新正式 Release 附带的 `latest.json`（经 github.com 的 `releases/latest/download/` 跳转，不走 REST API，不受匿名 60 次/小时限制）；该文件不存在（0.5.6 及更早的 Release 没有它，返回 404）、无法读取或内容不可信时，才回退查询 `1873412297-art/mihondesk` 的 GitHub API，API 被限流（403/429）时提示稍后重试的分钟数。下载地址一律按规范形式重建，`latest.json` 中的 SHA-256 还必须与 `SHA256SUMS.txt` 一致。只选择同版本的 Windows 安装包或 x64 便携包。下载必须具有官方 Release 的 `SHA256SUMS.txt` 唯一匹配条目，并通过文件大小及 SHA-256 校验才会保存到用户选择的位置；下载或校验失败、在保存前取消，均不会替换已有目标文件。Windows 临时占用目标文件时会短暂重试，持续占用则保留原文件并提示失败。切换页面不会取消下载，主动取消会等待网络读取退出及临时文件清理，网络读取最长等待 30 秒。
 
 默认 `data` 目录的便携版下载完成后可选择“退出并更新”：应用使用随自身打包的更新器，先校验归档和试启动新程序，收到准备就绪信号后才正常退出。更新器核对原进程身份、等待安全退出并复制配置；成功后启动新程序，失败且旧目录可用时重新打开旧程序。“关于”显示上次更新结果与日志。准备阶段可取消；程序目录上级的 `.mihon-handoff-<标识>` 保留此次日志和交接记录。
 
-**安装版**：Release 同时带有 `.msi` 和 `.exe` 时，应用内更新优先使用已校验的 MSI：应用退出后，隐藏的 PowerShell 辅助进程以管理员权限（每台机器安装，所以会弹一次 UAC；取消 UAC 则更新不会进行）执行 `msiexec /i … /qn /norestart INSTALLDIR=<当前安装目录>`，在原目录静默升级，完成后自动重新打开程序，并在“关于”里显示上次更新结果；MSI 日志保存在数据目录下 `updates` 文件夹的 `installer-msi.log`。升级期间没有进度窗口，可能需要等待较长时间。只有 `.exe` 时仍打开安装向导。开发环境或使用外部配置目录的便携版暂不显示自动更新按钮，仍可打开下载位置和发布页面，便携版也可按下文使用手动更新器。没有匹配附件或有效校验清单时，不能从应用内下载更新。
+**安装版**：Release 同时带有 `.msi` 和 `.exe` 时，应用内更新优先使用已校验的 MSI。点击“重启以更新”前，界面依次显示下载进度、SHA-256 校验、退出前检查，并提示 Windows 会请求管理员权限；应用退出后，隐藏的 PowerShell 辅助进程以管理员权限（每台机器安装，会弹一次 UAC）执行 `msiexec /i … /passive /norestart INSTALLDIR=<当前安装目录>`，在原目录升级，期间显示 Windows Installer 的进度条窗口，完成后无论结果如何都会重新打开程序，并在“关于”里显示上次更新结果：成功；已安装但需重启 Windows（3010）；在 UAC 提示中点了“否”（1223）或取消了安装程序（1602）——提示未作任何改动、可直接点“重启以更新”重试（已校验的安装包会被复用，无需重新下载）；另一个安装正在进行（1618）；其他失败显示 Windows Installer 代码并可查看日志。MSI 日志保存在数据目录下 `updates` 文件夹的 `installer-msi.log`。只有 `.exe` 时仍打开安装向导。`.exe` 继续随 Release 发布：0.5.5 及更早版本的安装版应用内更新器只匹配 `.exe`，去掉它会让这些用户无法一键升级。开发环境或使用外部配置目录的便携版暂不显示自动更新按钮，仍可打开下载位置和发布页面，便携版也可按下文使用手动更新器。没有匹配附件或有效校验清单时，不能从应用内下载更新。
 
 便携包包含 `mihondesk-updater.ps1`。新更新器会锁住便携版配置、校验暂存 ZIP 的 SHA-256、检查归档路径并验证新程序，再复制完整 `data` 目录。它保留完整旧程序和旧数据，并在新程序成功打开复制后的数据库后确认更新。后续验证失败则恢复旧目录，同时保留失败的新目录供检查。不能把带个人数据、链接或不安全路径的 ZIP 用作更新包。
 
