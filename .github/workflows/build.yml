@@ -87,3 +87,5 @@ jobs:
           path: |
             desktop-app/build/compose/binaries/main/app/Mihondesk/Mihondesk.exe
             desktop-app/build/verification/reader
+            desktop-app/build/test-results/test
+            desktop-app/build/reports/tests/test

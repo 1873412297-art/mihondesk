@@ -118,6 +118,7 @@ class InstallerUpdateHandoffWindowsTest {
         Files.writeString(
             app.resolve(launcherName),
             "@echo off\r\n" +
+                "chcp 65001 >nul\r\n" +
                 "echo relaunched> \"$relaunchedMarker\"\r\n" +
                 "exit /b 0\r\n",
         )
@@ -150,10 +151,10 @@ class InstallerUpdateHandoffWindowsTest {
         outcome?.logFile shouldBe if (expectedSucceeded) log else msiLog
 
         // The finally block starts the launcher asynchronously; wait briefly for its marker.
-        // Hosted runners can take several seconds to start the detached launcher.
-        val relaunchDeadline = System.nanoTime() + 30_000_000_000L
+        // The launcher is started detached and asynchronously; give a slow host a few seconds.
+        val relaunchDeadline = System.nanoTime() + 15_000_000_000L
         while (!Files.exists(relaunchedMarker) && System.nanoTime() < relaunchDeadline) Thread.sleep(100)
-        Files.exists(relaunchedMarker) shouldBe true
+        check(Files.exists(relaunchedMarker)) { "Launcher did not relaunch. Helper output:\n$output" }
     }
 
     @Test

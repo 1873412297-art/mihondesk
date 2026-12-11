@@ -17,8 +17,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.kotest.matchers.collections.shouldContain
@@ -198,27 +200,32 @@ class ReaderScreenTest {
     fun `reading input hides chrome at 2500ms while semantics remain and center reveals it`() = runComposeUiTest(
         testTimeout = UI_TEST_TIMEOUT,
     ) {
-        mainClock.autoAdvance = false
-        val session = FakeReaderSession(ready())
-        setReaderScreen(session, settingsStore())
+        try {
+            mainClock.autoAdvance = false
+            val session = FakeReaderSession(ready())
+            setReaderScreen(session, settingsStore())
 
-        onNodeWithTag("reader-next-region").performClick()
-        mainClock.advanceTimeBy(2_600)
-        waitForIdle()
-        onNodeWithTag("reader-chrome")
-            .assert(SemanticsMatcher.expectValue(ReaderChromeVisibleKey, false))
-        onNodeWithTag("reader-top-reveal").assertExists()
-        onNodeWithTag("reader-bottom-reveal").assertExists()
-        onNodeWithTag("reader-back")
-            .assertExists()
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
+            onNodeWithTag("reader-next-region").performClick()
+            mainClock.advanceTimeBy(2_600)
+            waitForIdle()
+            onNodeWithTag("reader-chrome")
+                .assert(SemanticsMatcher.expectValue(ReaderChromeVisibleKey, false))
+            onNodeWithTag("reader-top-reveal").assertExists()
+            onNodeWithTag("reader-bottom-reveal").assertExists()
+            onNodeWithTag("reader-back")
+                .assertExists()
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
 
-        onNodeWithTag("reader-center-region").performClick()
-        mainClock.advanceTimeBy(400)
-        waitForIdle()
-        onNodeWithTag("reader-chrome")
-            .assert(SemanticsMatcher.expectValue(ReaderChromeVisibleKey, true))
-        session.actions shouldContain ReaderAction.Next
+            onNodeWithTag("reader-center-region").performClick()
+            mainClock.advanceTimeBy(400)
+            waitForIdle()
+            onNodeWithTag("reader-chrome")
+                .assert(SemanticsMatcher.expectValue(ReaderChromeVisibleKey, true))
+            session.actions shouldContain ReaderAction.Next
+        } catch (error: AssertionError) {
+            // Slow CI hosts only: keep the semantics tree in the report so a missing node is diagnosable.
+            throw AssertionError(error.message + "\n" + onRoot(useUnmergedTree = true).printToString(), error)
+        }
     }
 
     @Test
