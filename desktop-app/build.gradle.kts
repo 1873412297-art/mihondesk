@@ -238,11 +238,10 @@ tasks.test {
 
 val distributionResourcesRoot = layout.buildDirectory.dir("distribution-resources")
 val stageDistributionResources by tasks.registering(Sync::class) {
+    // stageBrowserRuntime still runs so createDistributable can copy ANGLE DLLs from it,
+    // but the full JBR+JCEF tree is no longer embedded: it ships as packageBrowserRuntime.
     dependsOn(stageReaderCodec, ":desktop-webview-host:installDist", ":desktop-webview-host:stageBrowserRuntime")
     from(readerCodecResourcesRoot)
-    from(project(":desktop-webview-host").layout.buildDirectory.dir("browser-runtime")) {
-        into("windows/browser/runtime")
-    }
     from(project(":desktop-webview-host").layout.buildDirectory.dir("install/desktop-webview-host")) {
         into("windows/browser/app")
     }
@@ -477,7 +476,12 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 val assembleWindowsRelease by tasks.registering(Sync::class) {
     group = "distribution"
     description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest"
-    dependsOn("packageMsi", "packageExe", packagePortableZip)
+    dependsOn(
+        "packageMsi",
+        "packageExe",
+        packagePortableZip,
+        ":desktop-webview-host:packageBrowserRuntime",
+    )
     into(layout.buildDirectory.dir("releases/$desktopVersion"))
     from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
     from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
@@ -489,6 +493,11 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
         rename { "mihondesk-$desktopVersion.exe" }
     }
     from(packagePortableZip.flatMap { it.archiveFile })
+    from(
+        project(
+            ":desktop-webview-host",
+        ).layout.buildDirectory.file("distributions/mihondesk-browser-runtime-jbr21-win-x64.zip"),
+    )
     from(rootProject.file("desktop-version.txt"))
     from(generatedVersionResources) { include("mihon-build-info.properties") }
     doLast {
@@ -511,6 +520,13 @@ val assembleWindowsRelease by tasks.registering(Sync::class) {
         }.toList()
         check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
         check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
+        check(lines.any { it.endsWith("mihondesk-browser-runtime-jbr21-win-x64.zip") }) {
+            "Browser runtime archive missing"
+        }
+        val embeddedCef = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/runtime/bin/libcef.dll")
+        check(!embeddedCef.isFile) {
+            "Browser runtime must not be embedded in the app image (found $embeddedCef)"
+        }
         manifest.writeText(lines.joinToString("\n", postfix = "\n"))
     }
 }

@@ -48,13 +48,17 @@ internal fun browserErrorClosesSession(sessionReady: Boolean): Boolean = !sessio
 
 /** A browser process is created only by open(), one capability and process per source session. */
 class DesktopWebViewManager(
-    internal val browserRuntime: Path,
+    browserRuntime: Path,
     internal val hostDistribution: Path,
     internal val cacheDirectory: Path,
     internal val network: DesktopNetworkHelper,
     internal val cookies: DesktopCookieStore,
     internal val idleTimeoutMillis: Long = 120_000,
+    private val runtimeProvisioner: BrowserRuntimeProvisioner? = null,
 ) : AutoCloseable {
+    @Volatile
+    internal var browserRuntime: Path = browserRuntime
+        private set
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val sessions = ConcurrentHashMap<String, BrowserSession>()
     val activeSessionCount: Int get() = sessions.size
@@ -68,12 +72,9 @@ class DesktopWebViewManager(
     ): BrowserSession {
         require(url.toHttpUrl().scheme in setOf("http", "https"))
         require(extensionId.isNotBlank())
-        val release = browserRuntime.resolve("release")
-        check(Files.isRegularFile(release) && Files.readString(release).contains("JAVA_VERSION=\"21.")) {
+        browserRuntime = runtimeProvisioner?.ensureReady(browserRuntime) ?: browserRuntime
+        check(BrowserRuntimePaths.isValid(browserRuntime)) {
             "Independent Java 21 browser runtime is missing"
-        }
-        check(Files.isRegularFile(browserRuntime.resolve("bin/libcef.dll"))) {
-            "Browser Chromium native runtime is missing"
         }
         check(Files.isDirectory(hostDistribution.resolve("lib"))) { "Browser host distribution is missing" }
         val id = UUID.randomUUID().toString()

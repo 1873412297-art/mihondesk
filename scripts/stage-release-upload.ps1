@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 # `assembleWindowsRelease` (whose SHA256SUMS.txt deliberately covers the whole app-image tree so the
 # local build can be checked in full). Two consumers constrain the uploaded form:
 #   * the in-app updater requires a SHA256SUMS.txt with exactly one entry for the asset it downloads,
-#     and only the three artifacts plus the two version files are ever uploaded;
+#     and only the installer/portable artifacts, the on-demand browser runtime zip, plus the two version files are ever uploaded;
 #   * the release checklist requires the manifest to list nothing but the uploaded files.
 # Keep this set in sync with scripts/verify-release-assets.ps1.
 
@@ -23,7 +23,8 @@ if (-not $OutputDirectory) {
 $artifacts = @(
     "mihondesk-$Version.msi",
     "mihondesk-$Version.exe",
-    "mihondesk-$Version-windows-x64-portable.zip"
+    "mihondesk-$Version-windows-x64-portable.zip",
+    "mihondesk-browser-runtime-jbr21-win-x64.zip"
 )
 $support = @('desktop-version.txt', 'mihon-build-info.properties')
 

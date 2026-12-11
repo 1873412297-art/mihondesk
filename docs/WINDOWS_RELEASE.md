@@ -13,7 +13,7 @@ mihondesk 是 AI 辅助开发的 Windows 漫画阅读器，基于 Mihon。当前
 | `mihon-build-info.properties` | 版本、源码提交和工作树状态 |
 | `SHA256SUMS.txt` | 文件摘要；列出随 Release 上传的 EXE、MSI、便携 ZIP、两个版本文件以及（如有）macOS DMG，每个文件恰好一行 |
 
-下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）；网页辅助进程使用独立 Java 21/JCEF 运行时。
+下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）。网页辅助进程所需的独立 Java 21/JCEF 运行时不再打进安装包，首次使用网页功能时从同版本 GitHub Release 的 `mihondesk-browser-runtime-jbr21-win-x64.zip` 下载到用户数据目录并校验 SHA-256。
 
 ## 数据与升级兼容
 

@@ -96,17 +96,11 @@ object DesktopRuntimeFactory {
             )
             val appExceptionHandler = desktopAppExceptionHandler()
             val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + appExceptionHandler)
-            val browserResources = resolveBrowserResources()
-            val webViews = mihon.desktop.webview.DesktopWebViewManager(
-                browserRuntime = environment["MIHON_WEBVIEW_RUNTIME"]?.let(Path::of)
-                    ?: browserResources?.resolve("runtime")
-                    ?: Path.of("desktop-webview-host/build/browser-runtime").toAbsolutePath(),
-                hostDistribution = environment["MIHON_WEBVIEW_HOST_DISTRIBUTION"]?.let(Path::of)
-                    ?: browserResources?.resolve("app")
-                    ?: Path.of("desktop-webview-host/build/install/desktop-webview-host").toAbsolutePath(),
-                cacheDirectory = directories.cache.resolve("browser"),
-                network = networkHelper,
-                cookies = cookieStore,
+            val webViews = buildDesktopWebViewManager(
+                environment = environment,
+                directories = directories,
+                networkHelper = networkHelper,
+                cookieStore = cookieStore,
             )
 
             val extensionDir = directories.root.resolve("extensions").toFile()

@@ -250,6 +250,42 @@ internal fun createGoogleDriveSync(
     }.getOrNull()
 }
 
+internal fun buildDesktopWebViewManager(
+    environment: Map<String, String>,
+    directories: AppDirectories,
+    networkHelper: mihon.desktop.extension.DesktopNetworkHelper,
+    cookieStore: mihon.desktop.extension.DesktopCookieStore,
+): mihon.desktop.webview.DesktopWebViewManager {
+    val browserResources = resolveBrowserResources()
+    val packagedBrowserRuntime = browserResources?.resolve("runtime")
+    val developmentBrowserRuntime =
+        Path.of("desktop-webview-host/build/browser-runtime").toAbsolutePath()
+    val downloadedBrowserRuntime = directories.root.resolve("browser-runtime")
+    val explicitBrowserRuntime = environment["MIHON_WEBVIEW_RUNTIME"]?.let(Path::of)
+    val initialBrowserRuntime = mihon.desktop.webview.BrowserRuntimePaths.resolveExisting(
+        explicit = explicitBrowserRuntime,
+        packagedRuntime = packagedBrowserRuntime,
+        downloadedRuntime = downloadedBrowserRuntime,
+        developmentRuntime = if (browserResources == null) developmentBrowserRuntime else null,
+    ) ?: (
+        explicitBrowserRuntime
+            ?: packagedBrowserRuntime
+            ?: downloadedBrowserRuntime
+        )
+    return mihon.desktop.webview.DesktopWebViewManager(
+        browserRuntime = initialBrowserRuntime,
+        hostDistribution = environment["MIHON_WEBVIEW_HOST_DISTRIBUTION"]?.let(Path::of)
+            ?: browserResources?.resolve("app")
+            ?: Path.of("desktop-webview-host/build/install/desktop-webview-host").toAbsolutePath(),
+        cacheDirectory = directories.cache.resolve("browser"),
+        network = networkHelper,
+        cookies = cookieStore,
+        runtimeProvisioner = mihon.desktop.webview.BrowserRuntimeProvisioner(
+            installDirectory = downloadedBrowserRuntime,
+        ),
+    )
+}
+
 internal fun resolveBrowserResources(): Path? =
     System.getProperty("compose.application.resources.dir")?.let(Path::of)?.resolve("browser")
 

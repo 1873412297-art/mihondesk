@@ -31,7 +31,8 @@ $required = @(
     'mihon-build-info.properties',
     "mihondesk-$version.msi",
     "mihondesk-$version.exe",
-    "mihondesk-$version-windows-x64-portable.zip"
+    "mihondesk-$version-windows-x64-portable.zip",
+    'mihondesk-browser-runtime-jbr21-win-x64.zip'
 )
 # The manifest covers every uploaded file except itself.
 $manifested = @($required | Where-Object { $_ -ne 'SHA256SUMS.txt' })

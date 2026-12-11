@@ -61,6 +61,16 @@ tasks.register<Copy>("stageBrowserRuntime") {
     into(layout.buildDirectory.dir("browser-runtime"))
 }
 
+// Runtime-only archive attached to GitHub Releases and downloaded on first WebView use.
+// The host app jars stay inside the Windows packages; only the JBR+JCEF tree is deferred.
+tasks.register<Zip>("packageBrowserRuntime") {
+    dependsOn("stageBrowserRuntime")
+    archiveFileName.set("mihondesk-browser-runtime-jbr21-win-x64.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(layout.buildDirectory.dir("browser-runtime"))
+}
+
+// Local/dev convenience: host distribution + runtime in one zip (not a release asset).
 tasks.register<Zip>("browserBundle") {
     dependsOn("installDist", "stageBrowserRuntime")
     archiveFileName.set("mihonw-browser-host-jbr21-win-x64.zip")
