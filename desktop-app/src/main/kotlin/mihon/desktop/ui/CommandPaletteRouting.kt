@@ -177,11 +177,9 @@ internal fun paletteSourceSearch(runtime: DesktopRuntime) =
     )
 
 internal fun routePaletteTarget(ctx: AppShellContext, target: mihon.desktop.ui.palette.PaletteTarget) {
-    val runtime = ctx.runtime
     val session = ctx.session
     val navigator = ctx.navigator
     val libraryPresenter = ctx.libraryPresenter
-    val presenterScope = ctx.presenterScope
     when (target) {
         is mihon.desktop.ui.palette.PaletteTarget.Manga -> {
             libraryPresenter.openMangaDetail(target.mangaId)
@@ -195,46 +193,54 @@ internal fun routePaletteTarget(ctx: AppShellContext, target: mihon.desktop.ui.p
             ctx.browseRequests.openManga(target.source, target.manga)
             navigator.navigate(DesktopDestination.Browse)
         }
-        is mihon.desktop.ui.palette.PaletteTarget.Command -> when (target.command) {
-            mihon.desktop.ui.palette.PaletteCommand.OpenLibrary -> navigator.navigate(DesktopDestination.Library)
-            mihon.desktop.ui.palette.PaletteCommand.OpenUpdates -> navigator.navigate(DesktopDestination.Updates)
-            mihon.desktop.ui.palette.PaletteCommand.OpenHistory -> navigator.navigate(DesktopDestination.History)
-            mihon.desktop.ui.palette.PaletteCommand.OpenBrowse -> navigator.navigate(DesktopDestination.Browse)
-            mihon.desktop.ui.palette.PaletteCommand.OpenDownloads -> navigator.navigate(
-                DesktopDestination.Downloads,
-            )
-            mihon.desktop.ui.palette.PaletteCommand.OpenStats -> navigator.navigate(DesktopDestination.Stats)
-            mihon.desktop.ui.palette.PaletteCommand.OpenUpcoming -> navigator.navigate(DesktopDestination.Upcoming)
-            mihon.desktop.ui.palette.PaletteCommand.UpdateLibrary -> {
-                presenterScope.launch { runtime.libraryUpdateScheduler?.triggerUpdateNow() }
-            }
-            mihon.desktop.ui.palette.PaletteCommand.OpenRandomManga -> {
-                val manga = ctx.libraryPresenter.state.value.items.randomOrNull()
-                if (manga != null) {
-                    ctx.libraryPresenter.openMangaDetail(manga.id)
-                    navigator.navigate(DesktopDestination.MangaDetails(manga.id))
-                } else {
-                    presenterScope.launch {
-                        ctx.snackbarHostState.showSnackbar(ctx.strings.text(UiText.EmptyLibraryRandom))
-                    }
-                }
-            }
-            mihon.desktop.ui.palette.PaletteCommand.ToggleIncognito -> {
-                ctx.session.preferences = runtime.preferences.updatePreferences {
-                    it.copy(incognitoMode = !it.incognitoMode)
-                }
-            }
-            mihon.desktop.ui.palette.PaletteCommand.CycleThemeMode -> {
-                val next = when (ctx.session.preferences.themeMode) {
-                    mihon.desktop.preferences.ThemeMode.System -> mihon.desktop.preferences.ThemeMode.Light
-                    mihon.desktop.preferences.ThemeMode.Light -> mihon.desktop.preferences.ThemeMode.Dark
-                    mihon.desktop.preferences.ThemeMode.Dark -> mihon.desktop.preferences.ThemeMode.System
-                }
-                ctx.session.preferences = runtime.preferences.updatePreferences { it.copy(themeMode = next) }
-            }
-            mihon.desktop.ui.palette.PaletteCommand.ShowShortcuts -> session.showShortcutsHelp = true
-            mihon.desktop.ui.palette.PaletteCommand.ToggleNavigationRail ->
-                ctx.layoutPrefs.requestRailToggle()
+        is mihon.desktop.ui.palette.PaletteTarget.Command -> routePaletteCommand(ctx, target.command)
+    }
+}
+
+private fun routePaletteCommand(ctx: AppShellContext, command: mihon.desktop.ui.palette.PaletteCommand) {
+    val runtime = ctx.runtime
+    val session = ctx.session
+    val navigator = ctx.navigator
+    val presenterScope = ctx.presenterScope
+    when (command) {
+        mihon.desktop.ui.palette.PaletteCommand.OpenLibrary -> navigator.navigate(DesktopDestination.Library)
+        mihon.desktop.ui.palette.PaletteCommand.OpenUpdates -> navigator.navigate(DesktopDestination.Updates)
+        mihon.desktop.ui.palette.PaletteCommand.OpenHistory -> navigator.navigate(DesktopDestination.History)
+        mihon.desktop.ui.palette.PaletteCommand.OpenBrowse -> navigator.navigate(DesktopDestination.Browse)
+        mihon.desktop.ui.palette.PaletteCommand.OpenDownloads -> navigator.navigate(
+            DesktopDestination.Downloads,
+        )
+        mihon.desktop.ui.palette.PaletteCommand.OpenStats -> navigator.navigate(DesktopDestination.Stats)
+        mihon.desktop.ui.palette.PaletteCommand.OpenUpcoming -> navigator.navigate(DesktopDestination.Upcoming)
+        mihon.desktop.ui.palette.PaletteCommand.UpdateLibrary -> {
+            presenterScope.launch { runtime.libraryUpdateScheduler?.triggerUpdateNow() }
         }
+        mihon.desktop.ui.palette.PaletteCommand.OpenRandomManga -> {
+            val manga = ctx.libraryPresenter.state.value.items.randomOrNull()
+            if (manga != null) {
+                ctx.libraryPresenter.openMangaDetail(manga.id)
+                navigator.navigate(DesktopDestination.MangaDetails(manga.id))
+            } else {
+                presenterScope.launch {
+                    ctx.snackbarHostState.showSnackbar(ctx.strings.text(UiText.EmptyLibraryRandom))
+                }
+            }
+        }
+        mihon.desktop.ui.palette.PaletteCommand.ToggleIncognito -> {
+            ctx.session.preferences = runtime.preferences.updatePreferences {
+                it.copy(incognitoMode = !it.incognitoMode)
+            }
+        }
+        mihon.desktop.ui.palette.PaletteCommand.CycleThemeMode -> {
+            val next = when (ctx.session.preferences.themeMode) {
+                mihon.desktop.preferences.ThemeMode.System -> mihon.desktop.preferences.ThemeMode.Light
+                mihon.desktop.preferences.ThemeMode.Light -> mihon.desktop.preferences.ThemeMode.Dark
+                mihon.desktop.preferences.ThemeMode.Dark -> mihon.desktop.preferences.ThemeMode.System
+            }
+            ctx.session.preferences = runtime.preferences.updatePreferences { it.copy(themeMode = next) }
+        }
+        mihon.desktop.ui.palette.PaletteCommand.ShowShortcuts -> session.showShortcutsHelp = true
+        mihon.desktop.ui.palette.PaletteCommand.ToggleNavigationRail ->
+            ctx.layoutPrefs.requestRailToggle()
     }
 }
