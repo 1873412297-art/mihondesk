@@ -41,6 +41,7 @@ import mihon.desktop.ui.common.LocalSearchFocusRequester
 import mihon.desktop.ui.common.LocalSnackbarHostState
 import mihon.desktop.ui.common.LocalTextInputTracker
 import mihon.desktop.ui.common.TextInputTracker
+import mihon.desktop.ui.library.LocalContinueReadingCollapse
 import mihon.desktop.ui.shortcut.ShortcutCaptureState
 import mihon.desktop.ui.splash.StartupHandoff
 import mihon.desktop.updates.AppUpdatePresenter
@@ -165,6 +166,7 @@ private fun AppProviders(
             LocalSearchFocusRequester provides app.searchFocus,
             LocalTextInputTracker provides tracker,
             LocalMouseBackGuard provides mouseBackGuard,
+            LocalContinueReadingCollapse provides app.state.continueReadingCollapse,
             content = content,
         )
     }

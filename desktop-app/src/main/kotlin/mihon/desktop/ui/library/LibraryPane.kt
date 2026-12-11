@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
 import mihon.desktop.category.SYSTEM_UNCATEGORIZED_CATEGORY
@@ -87,6 +88,7 @@ internal fun LibraryPane(
     onOpenRandomManga: () -> Unit = {},
     onContinueReading: ((Long) -> Unit)? = null,
     sourceBaseUrlFor: (Long) -> String? = { null },
+    stableWidthDp: Dp? = null,
     modifier: Modifier,
 ) {
     val strings = LocalStrings.current
@@ -96,9 +98,7 @@ internal fun LibraryPane(
     var showDisplayOptions by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier) {
-        val compactTopBar = maxWidth < 820.dp
-        val stackHeader = maxWidth < 600.dp
-
+        val header = libraryHeaderLayout(stableWidthDp ?: maxWidth)
         val headerActions: @Composable () -> Unit = {
             LibraryHeaderActions(
                 state = state,
@@ -123,7 +123,7 @@ internal fun LibraryPane(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (stackHeader) {
+            if (header.stacked) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -144,7 +144,7 @@ internal fun LibraryPane(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            } else if (compactTopBar) {
+            } else if (header.compact) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

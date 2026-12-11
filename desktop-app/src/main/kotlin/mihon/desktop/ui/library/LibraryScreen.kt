@@ -169,6 +169,9 @@ fun LibraryScreen(
         val maxPane = (maxWidth * DETAIL_PANE_MAX_FRACTION).coerceAtLeast(DETAIL_PANE_MIN_WIDTH)
         val paneWidth = rawPaneWidth.coerceIn(DETAIL_PANE_MIN_WIDTH, maxPane)
         val gridWidth = maxWidth - paneWidth - DETAIL_PANE_GAP
+        // The header keeps its row layout while the pane narrows the column, so the grid does not
+        // move under the pointer that opened or closed the pane.
+        val areaWidth = maxWidth
         // Live drag width is read in the layout phase only, so dragging a divider relayouts the pane
         // instead of recomposing the grid and the detail pane on every pointer move.
         val livePaneWidthPx = remember { mutableFloatStateOf(Float.NaN) }
@@ -195,6 +198,7 @@ fun LibraryScreen(
                 Row(modifier = Modifier.fillMaxSize().closeOnMouseBack(if (sideBySide) onBackFromDetail else null)) {
                     LibraryPane(
                         state = state,
+                        stableWidthDp = areaWidth,
                         onQueryChange = onQueryChange,
                         onMangaSelected = { id ->
                             // Clicking the open book again closes its pane.

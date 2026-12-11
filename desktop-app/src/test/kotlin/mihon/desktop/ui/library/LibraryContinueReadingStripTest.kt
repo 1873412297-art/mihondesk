@@ -3,6 +3,7 @@ package mihon.desktop.ui.library
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
@@ -70,6 +71,57 @@ class LibraryContinueReadingStripTest {
         onNodeWithTag("library-resume-strip-toggle").performClick()
         waitForIdle()
         onNodeWithTag("library-resume-card-2").assertDoesNotExist()
+    }
+
+    @Test
+    fun `collapsed continue reading stays collapsed after the library screen is recreated`() = runComposeUiTest {
+        val collapse = ContinueReadingCollapse()
+        val items = listOf(manga(2L, "Latest Read", lastRead = 500L))
+
+        setContent {
+            CompositionLocalProvider(LocalContinueReadingCollapse provides collapse) {
+                MihonDesktopTheme {
+                    Box(Modifier.requiredSize(960.dp, 640.dp)) {
+                        LibraryScreen(
+                            state = LibraryUiState(loading = false, items = items),
+                            onQueryChange = {},
+                            onMangaSelected = {},
+                            onImportBackup = {},
+                            onImportLocal = {},
+                            onContinueReading = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        onNodeWithTag("library-resume-card-2").assertExists()
+        onNodeWithTag("library-resume-strip-toggle").performClick()
+        waitForIdle()
+        onNodeWithTag("library-resume-card-2").assertDoesNotExist()
+        collapse.collapsed.value shouldBe true
+
+        setContent {
+            CompositionLocalProvider(LocalContinueReadingCollapse provides collapse) {
+                MihonDesktopTheme {
+                    Box(Modifier.requiredSize(960.dp, 640.dp)) {
+                        LibraryScreen(
+                            state = LibraryUiState(loading = false, items = items),
+                            onQueryChange = {},
+                            onMangaSelected = {},
+                            onImportBackup = {},
+                            onImportLocal = {},
+                            onContinueReading = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        waitForIdle()
+        onNodeWithTag("library-resume-strip").assertExists()
+        onNodeWithTag("library-resume-card-2").assertDoesNotExist()
+        collapse.collapsed.value shouldBe true
     }
 
     @Test

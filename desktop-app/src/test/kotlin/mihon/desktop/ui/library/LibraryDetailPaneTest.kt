@@ -194,6 +194,65 @@ class LibraryDetailPaneTest {
     }
 
     @Test
+    fun `a wide library keeps the search field beside the title, and the pane does not move it`() =
+        runDesktopComposeUiTest(1600, 1000) {
+            val h = Harness().apply { selected = null }
+            screen(1400.dp, h)
+            // One row: the closed-pane header keeps the search beside the title, not full width below it.
+            val closed = onNodeWithTag("library-search").getBoundsInRoot()
+            ((closed.right - closed.left) <= 340.dp) shouldBe true
+            val gridTop = onNodeWithTag("library-view-comfortable").getBoundsInRoot().top
+            onNodeWithTag("library-item-7").performClick()
+            waitForIdle()
+            onNodeWithTag("library-detail-card").assertExists()
+            val opened = onNodeWithTag("library-search").getBoundsInRoot()
+            ((opened.right - opened.left) <= 340.dp) shouldBe true
+            opened.top shouldBe closed.top
+            onNodeWithTag("library-view-comfortable").getBoundsInRoot().top shouldBe gridTop
+        }
+
+    @Test
+    fun `an 1100dp window keeps its header height when the pane opens`() = runDesktopComposeUiTest(1600, 1000) {
+        val h = Harness().apply { selected = null }
+        screen(1100.dp, h)
+        val gridTop = onNodeWithTag("library-view-comfortable").getBoundsInRoot().top
+        val searchTop = onNodeWithTag("library-search").getBoundsInRoot().top
+        onNodeWithTag("library-item-7").performClick()
+        waitForIdle()
+        onNodeWithTag("library-detail-card").assertExists()
+        onNodeWithTag("library-search").getBoundsInRoot().top shouldBe searchTop
+        onNodeWithTag("library-view-comfortable").getBoundsInRoot().top shouldBe gridTop
+    }
+
+    @Test
+    fun `a 1000dp window keeps its header height when the pane opens`() = runDesktopComposeUiTest(1600, 1000) {
+        val h = Harness().apply { selected = null }
+        screen(1000.dp, h)
+        val gridTop = onNodeWithTag("library-view-comfortable").getBoundsInRoot().top
+        val searchTop = onNodeWithTag("library-search").getBoundsInRoot().top
+        onNodeWithTag("library-item-7").performClick()
+        waitForIdle()
+        onNodeWithTag("library-detail-card").assertExists()
+        onNodeWithTag("library-search").getBoundsInRoot().top shouldBe searchTop
+        onNodeWithTag("library-view-comfortable").getBoundsInRoot().top shouldBe gridTop
+    }
+
+    @Test
+    fun `opening and closing a manga leaves the grid where the finger is`() = runDesktopComposeUiTest(1600, 1000) {
+        val h = Harness().apply { selected = null }
+        screen(640.dp, h)
+        onNodeWithTag("library-view-comfortable").performScrollToIndex(45)
+        waitForIdle()
+        val before = onNodeWithTag("library-item-46").getBoundsInRoot().top
+        onNodeWithTag("library-item-46").performClick()
+        waitForIdle()
+        onNodeWithTag("manga-detail-back").performClick()
+        waitForIdle()
+        val after = onNodeWithTag("library-item-46").getBoundsInRoot().top
+        after shouldBe before
+    }
+
+    @Test
     fun `a narrow pane moves edit info and tracking into the overflow menu first`() =
         runDesktopComposeUiTest(1600, 1000) {
             val h = Harness().apply { paneWidth = 380 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import mihon.desktop.extension.MissingSourceInfo
 import mihon.desktop.preferences.DesktopPreferences
+import mihon.desktop.ui.library.ContinueReadingCollapse
 import mihon.desktop.ui.library.ImportActionState
 import mihon.desktop.ui.settings.SettingsSection
 import mihon.desktop.ui.splash.StartupHandoff
@@ -53,6 +54,9 @@ internal class AppSessionState(
 
     /** Chapter "Open in WebView": resolved source descriptor and absolute URL. */
     var chapterWebViewRequest by mutableStateOf<Pair<SourceDescriptor, String>?>(null)
+
+    /** Survives leaving the library screen; not a preference. */
+    val continueReadingCollapse = ContinueReadingCollapse()
 }
 
 /** Adding a manga to the library first is required before these organisation actions. */
