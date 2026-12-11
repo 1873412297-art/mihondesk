@@ -39,7 +39,7 @@ detekt 已把其中可机器检查的部分设为构建失败项（见 `config/d
 
 - 所有 `AutoCloseable` / `Closeable`（QuickJs、ZipFile、7z 句柄、Process、Socket、FileChannel）必须用
   `.use { }` 或由持有者的 `close()` 明确释放；长生命周期持有者自己实现 `AutoCloseable`。
-- 子进程（extension-host、webview-host）的生命周期必须绑定到父进程：父进程退出 / 管道断开时子进程必须退出。
+- 子进程（extension-host、CDP 控制的 Edge/Chrome）的生命周期必须绑定到父进程：父进程退出 / 管道断开时子进程必须退出。
 
 ## 仓库结构须知（改之前先读）
 
@@ -50,7 +50,7 @@ detekt 已把其中可机器检查的部分设为构建失败项（见 `config/d
   Android/KMP 约定插件：它们没有模块使用，却会让访问不了 Google Maven 的环境连 `./gradlew help` 都失败。
 - 桌面端入口：`desktop-app/src/main/kotlin/mihon/desktop/Main.kt`；运行时组装：`DesktopRuntime.kt`。
 - 扩展宿主是独立进程：`extension-host/`（`--extension-host` 子命令启动），通过 `extension-sdk` 的 IPC 通信。
-- JCEF 浏览器是按需启动的独立进程：`desktop-webview-host/`，由 `DesktopWebViewManager` 管理。
+- 图源网页使用本机 Edge/Chrome，经 CDP（仅 127.0.0.1、独立临时配置目录）按需启动，由 `DesktopWebViewManager`（`desktop-app/.../webview/cdp/`）管理；`desktop-webview-host/` 只为 Windows 打包暂存 JBR 中的 ANGLE DLL。
 - `mobile-companion/` 是独立的 Android 伴侣应用（自有 Gradle 工程，不在根 `settings.gradle.kts` 中），
   通过 `./gradlew -p mobile-companion ...` 构建；它复用 `:sync` 模块做 Google Drive 书架同步。它不是上游 Mihon 模块，
   不要把它并入根构建，也不要让桌面端模块依赖它。修改 `sync` 时要同时跑 `./gradlew -p mobile-companion :app:testDebugUnitTest`。
@@ -82,7 +82,7 @@ Windows（与 CI 的 Windows job 一致，`desktop-app` 的测试依赖打包的
 Linux / macOS：`desktop-app:test` 里有一批只能在 Windows 通过的测试（`magick.exe`、`kernel32`、超过 255 字节的
 文件名），只跑与平台无关的模块；locale 必须是 UTF-8（测试夹具有中文路径）。本机没有 JetBrains Runtime 21
 （且 Gradle 无法自动下载）时，用 `MIHON_JBR_HOME` 指一个 JDK 21，再加 `-x :desktop-webview-host:detekt`
-（JCEF 宿主只能用 JBR 配置）：
+（该模块为暂存 ANGLE DLL 只能用 JBR 工具链配置）：
 
 ```bash
 LC_ALL=C.UTF-8 ./gradlew spotlessApply detekt checkFileLength :reader-core:test :sync:test :extension-sdk:test :extension-host:test :desktop-library-data:test

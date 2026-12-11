@@ -4,7 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Kills helper processes (extension hosts, the JCEF web view host) when this JVM shuts down.
+ * Kills helper processes (extension hosts, the Edge/Chrome browsers driven over CDP) when this JVM shuts down.
  *
  * Owners still close their children normally; this covers the paths where that never runs
  * (`exitProcess` from a command, an uncaught startup failure, Ctrl+C). Children additionally exit

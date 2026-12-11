@@ -13,7 +13,7 @@ mihondesk 是 AI 辅助开发的 Windows 漫画阅读器，基于 Mihon。当前
 | `mihon-build-info.properties` | 版本、源码提交和工作树状态 |
 | `SHA256SUMS.txt` | 文件摘要；列出随 Release 上传的 EXE、MSI、便携 ZIP、两个版本文件以及（如有）macOS DMG，每个文件恰好一行 |
 
-下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）。图源网页与验证页在系统默认浏览器中打开，不再内置或按需下载独立的 JCEF/Chromium 运行时。
+下载入口：[GitHub Releases](https://github.com/1873412297-art/mihondesk/releases/latest)。发行包内置 JetBrains Runtime 21（JBR）。图源网页、登录与网页验证使用本机已安装的 Microsoft Edge 或 Google Chrome（优先 Edge），由应用通过仅监听 127.0.0.1 的 DevTools 协议（CDP）驱动：每次使用独立的临时浏览器配置目录（位于用户数据的 cache/browser 下，用后删除，不读写你自己的浏览器配置），登录或 Cloudflare 验证得到的 Cookie（含 HttpOnly 与 cf_clearance）及对应 User-Agent 会自动写回应用；扩展需要的网页执行 JS 在无界面（headless）的 Edge/Chrome 中完成。安装包不内置也不按需下载任何 JCEF/Chromium 运行时。若本机没有 Edge/Chrome，验证页退回系统默认浏览器打开，需要手动在设置中导入 Cookie；可用环境变量 `MIHON_CDP_BROWSER_BIN` 指定其他 Chromium 内核浏览器。
 
 ## 数据与升级兼容
 

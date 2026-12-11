@@ -2,11 +2,16 @@ import org.gradle.jvm.toolchain.JvmVendorSpec
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.kotlin.serialization)
     alias(mihonx.plugins.spotless)
-    application
 }
 
+/*
+ * Source web pages now run in the user's installed Edge/Chrome over DevTools (see
+ * desktop-app mihon.desktop.webview.cdp), so the former JCEF helper application is gone.
+ * This module only stages a JetBrains Runtime 21 (JCEF build) so that desktop-app's
+ * createDistributable can copy its version-pinned ANGLE DLLs (libEGL, libGLESv2,
+ * d3dcompiler_47) beside Skiko on Windows. Nothing from this runtime is packaged otherwise.
+ */
 kotlin {
     jvmToolchain {
         languageVersion.set(JavaLanguageVersion.of(21))
@@ -17,27 +22,8 @@ val browserJava = javaToolchains.launcherFor {
     languageVersion.set(JavaLanguageVersion.of(21))
     vendor.set(JvmVendorSpec.JETBRAINS)
 }
-val jcefApi by tasks.registering(Jar::class) {
-    archiveFileName.set("jcef-compile-api.jar")
-    from(browserJava.map { zipTree(it.metadata.installationPath.file("jmods/jcef.jmod")) }) {
-        include("classes/**")
-        exclude("classes/META-INF/MANIFEST.MF", "classes/module-info.class")
-        eachFile { path = path.removePrefix("classes/") }
-        includeEmptyDirs = false
-    }
-}
-application {
-    mainClass.set("mihon.webview.MainKt")
-    applicationDefaultJvmArgs = listOf("--add-modules=jcef", "--add-exports=java.desktop/sun.awt=ALL-UNNAMED")
-}
-dependencies {
-    compileOnly(files(jcefApi))
-    implementation(libs.kotlinx.serialization.json)
-    testImplementation(libs.bundles.test)
-    testRuntimeOnly(libs.junit.platform.launcher)
-}
-tasks.test { useJUnitPlatform() }
-// This runtime belongs exclusively to the browser helper; the desktop application's runtime is unchanged.
+
+// Source of the ANGLE DLLs that desktop-app copies next to Skiko on Windows.
 tasks.register<Copy>("stageBrowserRuntime") {
     doFirst {
         val release = browserJava.get().metadata.installationPath.file("release").asFile.readText()
@@ -59,22 +45,4 @@ tasks.register<Copy>("stageBrowserRuntime") {
         exclude("**/*.pdb", "**/classes*.jsa", "**/ct.sym")
     }
     into(layout.buildDirectory.dir("browser-runtime"))
-}
-
-// Runtime-only archive attached to GitHub Releases and downloaded on first WebView use.
-// The host app jars stay inside the Windows packages; only the JBR+JCEF tree is deferred.
-tasks.register<Zip>("packageBrowserRuntime") {
-    dependsOn("stageBrowserRuntime")
-    archiveFileName.set("mihondesk-browser-runtime-jbr21-win-x64.zip")
-    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    from(layout.buildDirectory.dir("browser-runtime"))
-}
-
-// Local/dev convenience: host distribution + runtime in one zip (not a release asset).
-tasks.register<Zip>("browserBundle") {
-    dependsOn("installDist", "stageBrowserRuntime")
-    archiveFileName.set("mihonw-browser-host-jbr21-win-x64.zip")
-    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    from(layout.buildDirectory.dir("install/desktop-webview-host")) { into("app") }
-    from(layout.buildDirectory.dir("browser-runtime")) { into("runtime") }
 }

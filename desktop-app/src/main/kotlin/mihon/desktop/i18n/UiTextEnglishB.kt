@@ -196,9 +196,12 @@ internal val UI_TEXT_ENGLISH_B: Map<UiText, String> = mapOf(
     UiText.DownloadMoveDown to "Move down",
     UiText.SourceNumberFallback to "Source #{0}",
     UiText.SourceWebPageInstructions to
-        "The source page opened in your system browser. Finish sign-in or verification there, import cookies in Settings if needed, then return here to retry.",
-    UiText.SourceWebPageOpening to "Opening source page in your browser…",
-    UiText.SourceWebPageClosed to "The source window was closed. Reopen it if verification is unfinished.",
+        "The source page opened in a separate Edge/Chrome window. Finish sign-in or verification there; cookies are saved to the app automatically. Then return here to retry.",
+    UiText.SourceWebPageOpening to "Opening source page in Edge/Chrome…",
+    UiText.SourceWebPageClosed to
+        "The browser window was closed. Cookies collected so far were saved; reopen it if verification is unfinished.",
+    UiText.SourceWebPageFallback to
+        "Microsoft Edge or Google Chrome was not found, so the page opened in your default browser. Cookies cannot be synced automatically: import them in Settings, then return here to retry.",
     UiText.SourceWebPageDoneRetry to "Done, retry",
     UiText.SourceWebPageUnavailable to "This chapter has no web address for its source.",
     UiText.EmptyLibraryRandom to "The library is empty.",

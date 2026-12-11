@@ -81,7 +81,7 @@ class DesktopNetworkHelper(
     private val domainRegistry = ExtensionDomainRegistry()
     private val memoryCookies = ConcurrentHashMap<String, List<Cookie>>()
 
-    /** The policy in effect now, for child processes that open their own connections (JCEF). */
+    /** The policy in effect now, for child processes that open their own connections (Edge/Chrome). */
     fun currentPolicy(): DesktopNetworkPolicy = policyProvider().validate()
 
     fun userAgentFor(url: String): String = cookieStore?.getUserAgent(url.toHttpUrl().host)

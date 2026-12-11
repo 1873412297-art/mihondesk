@@ -238,7 +238,7 @@ tasks.test {
 
 val distributionResourcesRoot = layout.buildDirectory.dir("distribution-resources")
 val stageDistributionResources by tasks.registering(Sync::class) {
-    // No embedded JCEF host/runtime: pages open in the system browser.
+    // No embedded JCEF host/runtime: pages run in the installed Edge/Chrome over CDP.
     // createDistributable still depends on stageBrowserRuntime separately for ANGLE DLLs.
     dependsOn(stageReaderCodec)
     from(readerCodecResourcesRoot)

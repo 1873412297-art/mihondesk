@@ -20,9 +20,9 @@ Windows 相关模块主要包括：
 | `reader-core` | 阅读会话、本地格式、图片与内存管理 |
 | `desktop-library-data` | 桌面书库与持久化 |
 | `extension-sdk` / `extension-host` | 扩展契约、兼容层与隔离宿主 |
-| `desktop-webview-host` | 独立网页窗口与浏览器运行时 |
+| `desktop-webview-host` | 仅为 Windows 打包暂存 ANGLE 图形库（网页使用本机 Edge/Chrome，经 CDP 驱动） |
 
-请熟悉 Kotlin 与 Gradle；界面工作使用 Compose Desktop。构建使用仓库中的 Gradle Wrapper，Windows 安装包需要在 Windows 环境生成。主程序以 Java 17 字节码编译，打包与运行使用 JetBrains Runtime 21（构建时由 Gradle 解析，可用 `MIHON_JBR_HOME` 指定）；浏览器辅助进程使用独立 Java 21/JCEF 运行时。
+请熟悉 Kotlin 与 Gradle；界面工作使用 Compose Desktop。构建使用仓库中的 Gradle Wrapper，Windows 安装包需要在 Windows 环境生成。主程序以 Java 17 字节码编译，打包与运行使用 JetBrains Runtime 21（构建时由 Gradle 解析，可用 `MIHON_JBR_HOME` 指定）；图源网页使用本机已安装的 Edge/Chrome（CDP），不再有独立浏览器运行时。
 
 在已经配置好本仓库构建环境的 PowerShell 中：
 

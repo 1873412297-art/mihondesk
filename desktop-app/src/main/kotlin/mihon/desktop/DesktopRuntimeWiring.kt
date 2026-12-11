@@ -256,23 +256,15 @@ internal fun buildDesktopWebViewManager(
     networkHelper: mihon.desktop.extension.DesktopNetworkHelper,
     cookieStore: mihon.desktop.extension.DesktopCookieStore,
 ): mihon.desktop.webview.DesktopWebViewManager {
-    // Pages open in the system browser. Paths below remain only for optional JCEF test hooks.
-    val browserResources = resolveBrowserResources()
+    // Source pages run in the installed Edge/Chrome over DevTools; throwaway profiles live in the cache.
+    val browserEnvironment = System.getenv() + environment
     return mihon.desktop.webview.DesktopWebViewManager(
-        browserRuntime = environment["MIHON_WEBVIEW_RUNTIME"]?.let(Path::of)
-            ?: browserResources?.resolve("runtime")
-            ?: Path.of("desktop-webview-host/build/browser-runtime").toAbsolutePath(),
-        hostDistribution = environment["MIHON_WEBVIEW_HOST_DISTRIBUTION"]?.let(Path::of)
-            ?: browserResources?.resolve("app")
-            ?: Path.of("desktop-webview-host/build/install/desktop-webview-host").toAbsolutePath(),
         cacheDirectory = directories.cache.resolve("browser"),
         network = networkHelper,
         cookies = cookieStore,
+        locateBrowser = { mihon.desktop.webview.cdp.CdpBrowserLocator(environment = browserEnvironment).locate() },
     )
 }
-
-internal fun resolveBrowserResources(): Path? =
-    System.getProperty("compose.application.resources.dir")?.let(Path::of)?.resolve("browser")
 
 internal fun resolveBackgroundScheduler(
     directories: AppDirectories,

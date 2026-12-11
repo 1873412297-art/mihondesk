@@ -167,6 +167,25 @@ class DesktopCookieStore(
         saveToDisk()
     }
 
+    /**
+     * A cf_clearance minted by the app-controlled browser only works with that browser's
+     * User-Agent, so it replaces whatever agent was stored for the domain before.
+     */
+    @Synchronized
+    fun rememberVerifiedUserAgent(domain: String, userAgent: String) {
+        val ua = userAgent.trim()
+        val norm = normalizeDomain(domain)
+        if (ua.isEmpty() || norm.isEmpty()) return
+        val existing = memoryMap[norm]
+        if (existing?.customUserAgent == ua) return
+        memoryMap[norm] = DomainCookieConfig(
+            domain = norm,
+            cookies = existing?.cookies ?: emptyMap(),
+            customUserAgent = ua,
+        )
+        saveToDisk()
+    }
+
     fun setCookies(
         domain: String,
         cookies: Map<String, String>,

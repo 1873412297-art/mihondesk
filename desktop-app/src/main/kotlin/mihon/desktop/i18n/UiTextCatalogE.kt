@@ -39,6 +39,7 @@ open class UiTextCatalogE : UiTextCatalogD() {
     val SourceWebPageClosed = UiText()
     val SourceWebPageDoneRetry = UiText()
     val SourceWebPageUnavailable = UiText()
+    val SourceWebPageFallback = UiText()
     val EmptyLibraryRandom = UiText()
     val NetworkFailureSiteBlocked = UiText()
     val SourceVerifyInWebView = UiText()

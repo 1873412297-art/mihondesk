@@ -20,7 +20,7 @@ GRADLE_ARGS=("$@")
 if [ ${#GRADLE_ARGS[@]} -eq 0 ]; then
     GRADLE_ARGS=(
         spotlessCheck detekt checkFileLength
-        :reader-core:test :desktop-webview-host:test
+        :reader-core:test
         :desktop-library-data:test :extension-host:test :sync:test :desktop-app:test
     )
 fi
