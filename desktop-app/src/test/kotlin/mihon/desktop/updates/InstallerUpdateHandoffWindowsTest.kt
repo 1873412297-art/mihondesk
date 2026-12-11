@@ -150,15 +150,10 @@ class InstallerUpdateHandoffWindowsTest {
         outcome?.logFile shouldBe if (expectedSucceeded) log else msiLog
 
         // The finally block starts the launcher asynchronously; wait briefly for its marker.
-        var relaunched = false
-        repeat(50) {
-            if (Files.exists(relaunchedMarker)) {
-                relaunched = true
-                return@repeat
-            }
-            Thread.sleep(100)
-        }
-        relaunched shouldBe true
+        // Hosted runners can take several seconds to start the detached launcher.
+        val relaunchDeadline = System.nanoTime() + 30_000_000_000L
+        while (!Files.exists(relaunchedMarker) && System.nanoTime() < relaunchDeadline) Thread.sleep(100)
+        Files.exists(relaunchedMarker) shouldBe true
     }
 
     @Test
