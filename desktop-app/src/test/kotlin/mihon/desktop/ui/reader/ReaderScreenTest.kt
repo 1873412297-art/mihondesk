@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import mihon.desktop.reader.DesktopReaderSettings
 import mihon.desktop.reader.DesktopReaderSettingsStore
 import mihon.desktop.reader.ReaderColorFilter
 import mihon.desktop.ui.UI_TEST_TIMEOUT
+import mihon.desktop.ui.motion.LocalReducedMotion
 import mihon.reader.image.IntRect
 import mihon.reader.image.TileKey
 import mihon.reader.model.FrameId
@@ -472,21 +474,24 @@ class ReaderScreenTest {
         onRetryChapter: suspend () -> Unit = {},
         debugEnabled: Boolean = false,
     ) {
+        // Pin motion so the result does not depend on the host OS animation setting (CI runners disable it).
         setContent {
-            MaterialTheme {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                    Box(Modifier.requiredSize(width.dp, height.dp)) {
-                        ReaderScreen(
-                            session = session,
-                            title = "Manga title",
-                            chapterTitle = "Chapter 7",
-                            settingsStore = store,
-                            onBack = onBack,
-                            onFullscreen = onFullscreen,
-                            onBorderless = onBorderless,
-                            onRetryChapter = onRetryChapter,
-                            debugEnabled = debugEnabled,
-                        )
+            CompositionLocalProvider(LocalReducedMotion provides false) {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                        Box(Modifier.requiredSize(width.dp, height.dp)) {
+                            ReaderScreen(
+                                session = session,
+                                title = "Manga title",
+                                chapterTitle = "Chapter 7",
+                                settingsStore = store,
+                                onBack = onBack,
+                                onFullscreen = onFullscreen,
+                                onBorderless = onBorderless,
+                                onRetryChapter = onRetryChapter,
+                                debugEnabled = debugEnabled,
+                            )
+                        }
                     }
                 }
             }
