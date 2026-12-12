@@ -39,6 +39,7 @@ function Assert-Verifier([string]$Image, [bool]$ShouldPass, [string]$Label, [str
     if ($passed -ne $ShouldPass -or ($Expect -and $output -notmatch [regex]::Escape($Expect))) {
         throw ("FAIL $Label (exit $LASTEXITCODE): " + $output)
     }
+    $global:LASTEXITCODE = 0
     Write-Host "ok - $Label"
 }
 
