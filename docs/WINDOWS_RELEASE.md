@@ -41,7 +41,22 @@ mihondesk 的 Windows 发行产物（EXE、MSI、便携 ZIP）已实现功能可
 
 发行包不预装图源或扩展仓库，也不包含账号或阅读数据。首次使用请自行添加仓库或安装扩展。
 
-EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `scripts/verify-release-clean.ps1`。检查会拒绝个人数据目录、已安装扩展包、偏好文件、Cookie 和数据库。用于验证的独立数据目录、日志与升级备份放在发行目录以外。
+EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`（复用 CI 镜像时为 `verifyPrebuiltCleanDistribution`），打包前执行 `scripts/verify-release-clean.ps1`。检查会拒绝个人数据目录、已安装扩展包、偏好文件、Cookie 和数据库。用于验证的独立数据目录、日志与升级备份放在发行目录以外。
+
+## 应用层瘦身（AppSlimming）
+
+Windows 的 `createDistributable` 在复制 ANGLE 之后、写 `mihon-image.properties` 之前执行 `build.gradle.kts` 的 `AppSlimming`，只删除 Windows x64 镜像**不可能加载**的字节（`runtime/` 不受影响，指纹不变）：
+
+| jar | 处理 | 体积 |
+| --- | --- | --- |
+| `sqlite-jdbc` | 只保留 `org/sqlite/native/Windows/x86_64/` 原生库（其他 OS / 架构的 `.so` / `.dylib` / `.dll` 删除） | 14.43 MB → 0.80 MB |
+| `jna` | 只保留 `com/sun/jna/win32-x86-64/`（其他平台的 `libjnidispatch` 删除） | 1.95 MB → 0.34 MB |
+| `material-icons-extended-desktop` | 只保留镜像内任何类引用到的图标类及其传递引用（图标类按名字静态链接，没有反射加载） | 37.77 MB → 0.26 MB |
+
+- 处理是确定性的（条目顺序与时间戳保留），修改规则时递增 `AppSlimming.REVISION` 让 `createDistributable` 重新运行。
+- `scripts/verify-app-slimming.ps1`（任务 `verifyAppSlimming` / `verifyPrebuiltAppSlimming`，所有安装包与便携包都依赖它；CI 也对上传前的镜像执行）**独立**复核：两个 jar 恰好只含 Windows x64 原生库，且镜像内被引用的每个图标类都存在。`scripts/tests/app-slimming.tests.ps1` 用合成镜像验证复核脚本能抓住外来原生库、缺失原生库和被误删的图标。
+- 实测（0.5.6 本地构建）：`app/` 225.8 MB → 173.1 MB；完整便携 ZIP 192.4 MB → 141.4 MB；应用层增量包 161.0 MB → 110.0 MB；MSI 193.4 MB → 142.4 MB；EXE 194.0 MB → 143.0 MB。
+- 刻意未动：`magick.exe`（30 MB，单文件静态构建，已只暂存 `magick.exe` + 配置 XML / ICC + 许可，WebP / AVIF / JXL / HEIC 解码都在这一个文件里）；`skiko-windows-x64.dll` 与 `icudtl.dat`（Skia 渲染与文本排版）；ANGLE DLL；`r8` / `icu4j` / `antlr4`（dex2jar 的传递依赖，扩展转换路径可能用到，未经逐类证明不删）；`CHROMIUM-CREDITS.html`（ANGLE 的许可归属，14 MB 但压缩率高）。
 
 ## 发布流程（GitHub Actions）
 
@@ -64,7 +79,7 @@ EXE、MSI 和便携 ZIP 都依赖 `verifyCleanDistribution`，打包前执行 `s
 同一提交原先会被编译两次：`Build & Test` 的 Windows 任务（`verify-desktop-reader.ps1`）完成单元测试、`spotlessCheck`、打包并实际启动打包后的阅读器做三阶段验证；发布工作流随后又从源码完整编译、jlink、暂存编解码器并重新生成同一个应用镜像。现在：
 
 - `build.yml` 仅在 **push 到 main** 时注入 `GDRIVE_CLIENT_SECRET`（PR 永远拿不到），让 CI 打出与发行版一致的镜像；验证通过后对镜像执行 `verify-release-clean.ps1`，干净才以 `mihondesk-windows-app-image-<sha>` 上传（保留 30 天）。不干净只是不提供复用（`continue-on-error`），CI 不因此变红。
-- 发布工作流用 `scripts/restore-ci-app-image.ps1` 复用该镜像，前提全部满足：运行 ID 属于 `build.yml`、`push` 事件、`main` 分支、结论成功、`head_sha` 等于本次发布提交；工件存在且未过期；镜像内 `app/mihon-image.properties` 的 `version`、`revision`（完整 SHA）、`dirty=false`、`gdriveConfigured=true` 全部吻合，且重新计算的 `runtime/` 指纹与声明一致。之后运行 `assembleWindowsRelease` 并以 `-x` 排除 `createDistributable`、`stageDistributionResources`、`jar`、`createRuntimeImage`、`prepareAppResources`、`checkRuntime`、`unpackDefaultComposeDesktopJvmApplicationResources`：不再组装应用镜像、jlink、下载 / 暂存 ImageMagick 编解码器或复制 ANGLE，MSI / EXE / 便携 ZIP / 增量包直接由 CI 实际启动验证过的同一份字节打包。（Compose 的打包任务仍把各模块 jar 声明为输入，所以 Gradle 仍会编译模块，但产物不会进入发行包；彻底省掉编译需要把 jpackage 调用移出 Compose 任务，留作后续。）
+- 发布工作流用 `scripts/restore-ci-app-image.ps1` 复用该镜像，前提全部满足：运行 ID 属于 `build.yml`、`push` 事件、`main` 分支、结论成功、`head_sha` 等于本次发布提交；工件存在且未过期；镜像内 `app/mihon-image.properties` 的 `version`、`revision`（完整 SHA）、`dirty=false`、`gdriveConfigured=true` 全部吻合，且重新计算的 `runtime/` 指纹与声明一致。之后运行 `assembleWindowsReleaseFromPrebuiltImage`：它的任务图里**没有任何编译任务**（无 `compileKotlin` / `compileJava` / `jar` / `createRuntimeImage` / `createDistributable` / `prepareAppResources`，可用 `--dry-run` 核对），只有 `checkPrebuiltImage`（镜像 `version` 等于 `desktop-version.txt`、重新计算的 `runtime/` 指纹等于声明）、`verifyPrebuilt{AppSlimming,CleanDistribution,RuntimeModules}`、`packagePrebuilt{Msi,Exe,PortableZip,PortableAppZip}` 与 `generateDesktopVersion`。MSI / EXE / 便携 ZIP / 增量包直接由 CI 实际启动验证过的同一份字节打包。两条路径由 `build.gradle.kts` 的 `registerWindowsPackaging("")` / `registerWindowsPackaging("Prebuilt")` 注册，共用同一个 `jpackageWindows()`（jpackage 参数、WiX 路径、升级 UUID、图标、版本）、同一套校验脚本、同一归档布局与 `writeReleaseManifest()`（`SHA256SUMS.txt`）；同一镜像两条路径产出的便携 ZIP / 增量包逐字节一致（MSI / EXE 含 jpackage 时间戳，哈希不同）。
 - 任何一项不满足（`skip_ci_check`、工件过期或缺失、来源或指纹不符、下载失败）都会给出 `::warning::` 和步骤摘要，并**自动退回从源码完整构建**，不会静默失败。
 - 发布侧特有的检查全部保留：洁净镜像检查、MSI 静态门禁、便携版冒烟、便携更新器故障注入、`verify-release-assets.ps1`（草稿与发布后各一次）。
 

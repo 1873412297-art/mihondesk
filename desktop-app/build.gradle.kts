@@ -6,6 +6,9 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -314,6 +317,9 @@ compose.desktop {
     }
 }
 
+// The finished Windows application image every release artifact wraps.
+val appImageDirectory = layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")
+
 // Skiko loads ANGLE beside its own native DLL. Reuse the version-pinned, licensed browser
 // payload, without changing the main Java runtime or downloading a second native dependency.
 // Windows only: the macOS distribution uses the JBR's native graphics stack.
@@ -326,13 +332,15 @@ if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = t
         inputs.property("imageRevision", desktopRevision)
         inputs.property("imageDirty", desktopDirty)
         inputs.property("imageGdriveConfigured", gdriveClientSecret.map { it.isNotBlank() })
+        inputs.property("appSlimming", AppSlimming.REVISION)
         doLast {
-            val appDirectory = layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk/app").get().asFile
+            val appDirectory = appImageDirectory.get().dir("app").asFile
             angleLibraries.forEach { name ->
                 val source = browserBin.get().file(name).asFile
                 check(source.isFile && source.length() > 0) { "Packaged ANGLE dependency missing: $source" }
                 source.copyTo(File(appDirectory, name), overwrite = true)
             }
+            AppSlimming.apply(appDirectory, logger)
             // Provenance plus the runtime fingerprint the portable app-layer delta is matched against
             // (RuntimeFingerprint.kt). The release workflow checks it before reusing a CI-built image.
             File(appDirectory, "mihon-image.properties").writeText(
@@ -341,6 +349,90 @@ if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = t
                     "runtimeSha256=${runtimeFingerprint(File(appDirectory.parentFile, "runtime"))}\n",
             )
         }
+    }
+}
+
+/**
+ * Removes bytes the Windows x64 image can never load (docs/WINDOWS_RELEASE.md, 应用层瘦身): other platforms'
+ * natives inside sqlite-jdbc and JNA, and Material extended icons that no class in the image references
+ * (kept: every referenced icon plus everything those classes reference in turn). Deterministic: entries keep
+ * their order and timestamps. scripts/verify-app-slimming.ps1 re-checks the result independently.
+ */
+object AppSlimming {
+    const val REVISION = 1
+    private const val SQLITE_NATIVE = "org/sqlite/native/"
+    private const val SQLITE_KEEP = "org/sqlite/native/Windows/x86_64/"
+    private val jnaNative = Regex("^com/sun/jna/([a-z0-9]+-[a-z0-9-]+)/")
+    private val iconClass = Regex(
+        "^androidx/compose/material/icons/(automirrored/)?(filled|outlined|rounded|sharp|twotone)/[^/]+\\.class$",
+    )
+    private val iconReference = Regex("androidx/compose/material/icons/[A-Za-z0-9_/$]+")
+
+    fun apply(appDirectory: File, logger: org.gradle.api.logging.Logger) {
+        val jars = appDirectory.listFiles { file -> file.isFile && file.extension == "jar" }.orEmpty()
+            .sortedBy { it.name }
+        fun single(prefix: Regex): File {
+            val matches = jars.filter { prefix.containsMatchIn(it.name) }
+            check(matches.size == 1) {
+                "Expected one jar matching $prefix in $appDirectory, found ${matches.map { it.name }}"
+            }
+            return matches.single()
+        }
+        val sqlite = single(Regex("^sqlite-jdbc-\\d"))
+        val jna = single(Regex("^jna-\\d"))
+        val icons = single(Regex("^material-icons-extended-desktop-\\d"))
+        rewrite(sqlite, logger) { name ->
+            !name.startsWith(SQLITE_NATIVE) || name.startsWith(SQLITE_KEEP) || SQLITE_KEEP.startsWith(name)
+        }
+        rewrite(jna, logger) { name -> jnaNative.find(name)?.groupValues?.get(1)?.let { it == "win32-x86-64" } ?: true }
+        val referenced = mutableSetOf<String>()
+        jars.filter { it != icons }.forEach { jar -> ZipFile(jar).use { zip -> referenced += references(zip) } }
+        val keep = ZipFile(icons).use { zip ->
+            val kept = mutableSetOf<String>()
+            val pending = ArrayDeque(referenced.map { "$it.class" }.filter { zip.getEntry(it) != null })
+            while (pending.isNotEmpty()) {
+                val entry = pending.removeFirst()
+                if (!kept.add(entry)) continue
+                val bytes = zip.getInputStream(zip.getEntry(entry)).use { it.readBytes() }
+                iconReference.findAll(String(bytes, Charsets.ISO_8859_1)).map { "${it.value}.class" }
+                    .filter { it !in kept && zip.getEntry(it) != null }.forEach(pending::addLast)
+            }
+            kept
+        }
+        rewrite(icons, logger) { name -> !iconClass.matches(name) || name in keep }
+    }
+
+    private fun references(zip: ZipFile): Set<String> =
+        zip.entries().asSequence().filter { it.name.endsWith(".class") }.flatMap { entry ->
+            val text = zip.getInputStream(entry).use { String(it.readBytes(), Charsets.ISO_8859_1) }
+            if ("androidx/compose/material/icons/" in
+                text
+            ) {
+                iconReference.findAll(text).map { it.value }
+            } else {
+                emptySequence()
+            }
+        }.toSet()
+
+    private fun rewrite(jar: File, logger: org.gradle.api.logging.Logger, keep: (String) -> Boolean) {
+        val temporary = File(jar.parentFile, "${jar.name}.slim")
+        var dropped = 0
+        ZipFile(jar).use { zip ->
+            ZipOutputStream(temporary.outputStream().buffered()).use { out ->
+                zip.entries().asSequence().forEach { entry ->
+                    if (keep(entry.name)) {
+                        out.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
+                        zip.getInputStream(entry).use { it.copyTo(out) }
+                        out.closeEntry()
+                    } else {
+                        dropped++
+                    }
+                }
+            }
+        }
+        val before = jar.length()
+        Files.move(temporary.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("AppSlimming: ${jar.name}: dropped $dropped entries, $before -> ${jar.length()} bytes")
     }
 }
 
@@ -359,37 +451,16 @@ fun runtimeFingerprint(runtime: File): String {
     )
 }
 
-val verifyCleanDistribution by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Rejects user profiles and installed extensions before Windows packaging"
-    dependsOn("createDistributable")
-    commandLine(
-        "powershell.exe",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        rootProject.file("scripts/verify-release-clean.ps1").absolutePath,
-        "-ImagePath",
-        layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk").get().asFile.absolutePath,
-    )
-}
-
-val verifyRuntimeModules by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Rejects packaged runtimes missing JDK modules the app reaches at runtime"
-    dependsOn("createDistributable")
-    commandLine(
-        "powershell.exe",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        rootProject.file("scripts/verify-runtime-modules.ps1").absolutePath,
-        "-ImagePath",
-        layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk").get().asFile.absolutePath,
-    )
-}
+fun imageCheckCommand(script: String) = listOf(
+    "powershell.exe",
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    rootProject.file("scripts/$script").absolutePath,
+    "-ImagePath",
+    appImageDirectory.get().asFile.absolutePath,
+)
 
 val verifyReleaseRuntimeModules by tasks.registering(Exec::class) {
     group = "verification"
@@ -424,145 +495,211 @@ tasks.configureEach {
     }
 }
 
-val packagePortableZip by tasks.registering(Zip::class) {
-    dependsOn(verifyCleanDistribution)
-    dependsOn(verifyRuntimeModules)
-    group = "compose desktop"
-    description = "Packages the portable distribution as a standalone ZIP archive"
+/**
+ * The single jpackage invocation behind both packaging paths. Compose clears its private resource directory
+ * during packaging, so the finished image is packaged directly: the verified WiX override survives and paths
+ * never pass through an argument file.
+ */
+fun jpackageWindows(format: String) {
+    val output = layout.buildDirectory.dir("compose/binaries/main/$format").get().asFile
+    output.mkdirs()
+    val artifact = File(output, "Mihondesk-$desktopVersion.$format")
+    if (artifact.exists()) check(artifact.delete()) { "Cannot replace previous $artifact" }
+    val arguments = listOf(
+        File(installerJavaHome, "bin/jpackage.exe").absolutePath,
+        "--type", format,
+        "--app-image", appImageDirectory.get().asFile.absolutePath,
+        "--dest", output.absolutePath,
+        "--name", "Mihondesk", "--app-version", desktopVersion,
+        "--vendor", "Mihondesk", "--description", "Mihondesk manga reader for Windows",
+        "--icon", project.file("src/main/resources/icon.ico").absolutePath,
+        "--resource-dir", project.file("packaging/windows").absolutePath,
+        "--license-file", rootProject.file("LICENSE").absolutePath,
+        "--win-dir-chooser", "--win-menu", "--win-shortcut",
+        "--win-menu-group", "Mihondesk", "--win-upgrade-uuid", "07E02BEA-9179-4E54-A1AF-CFC185C91398",
+    )
+    val process = ProcessBuilder(arguments).inheritIO()
+    val environment = process.environment()
+    val pathKey = environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+    environment[pathKey] = rootProject.layout.buildDirectory.dir("wix311").get().asFile.absolutePath +
+        File.pathSeparator + environment[pathKey].orEmpty()
+    check(process.start().waitFor() == 0) { "jpackage $format failed" }
+    check(artifact.isFile) { "jpackage did not produce $artifact" }
+}
 
-    archiveBaseName.set("mihondesk")
-    archiveClassifier.set("windows-x64-portable")
-    archiveVersion.set(desktopVersion)
-    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
-
-    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) {
-        into("Mihondesk")
+// A restored CI image (scripts/restore-ci-app-image.ps1) must still describe this checkout's version and carry
+// the runtime its fingerprint declares; the restore script has already matched revision, dirty and Drive flags.
+val checkPrebuiltImage by tasks.registering {
+    group = "verification"
+    description = "Checks the prebuilt app image's version and runtime fingerprint before packaging it as-is"
+    doLast {
+        val image = appImageDirectory.get().asFile
+        val properties = File(image, "app/mihon-image.properties")
+        check(File(image, "Mihondesk.exe").isFile && properties.isFile) {
+            "No prebuilt application image at $image (restore it or use assembleWindowsRelease)"
+        }
+        val declared = Properties().apply { properties.reader().use { load(it) } }
+        check(declared.getProperty("version") == desktopVersion) {
+            "Prebuilt image is version ${declared.getProperty("version")}, not $desktopVersion"
+        }
+        val runtime = runtimeFingerprint(File(image, "runtime"))
+        check(declared.getProperty("runtimeSha256") == runtime) {
+            "Prebuilt image runtime fingerprint $runtime differs from the declared ${declared.getProperty(
+                "runtimeSha256",
+            )}"
+        }
     }
+}
 
+/**
+ * Registers one complete Windows packaging chain. Variant "" builds the image from source (createDistributable,
+ * Compose's packageMsi/packageExe); variant "Prebuilt" packages the image already in appImageDirectory with no
+ * compile, jar, jlink or createDistributable task in its graph. Both share every check, jpackage argument,
+ * archive layout and the SHA256SUMS.txt manifest.
+ */
+fun registerWindowsPackaging(variant: String) {
+    val prebuilt = variant.isNotEmpty()
+    val image: Any = if (prebuilt) checkPrebuiltImage else "createDistributable"
+    val checks = listOf(
+        Triple(
+            "verify${variant}CleanDistribution",
+            "verify-release-clean.ps1",
+            "Rejects user profiles and installed extensions before Windows packaging",
+        ),
+        Triple(
+            "verify${variant}RuntimeModules",
+            "verify-runtime-modules.ps1",
+            "Rejects packaged runtimes missing JDK modules the app reaches at runtime",
+        ),
+        Triple(
+            "verify${variant}AppSlimming",
+            "verify-app-slimming.ps1",
+            "Proves the slimmed app jars hold every class the image references",
+        ),
+    ).map { (taskName, script, summary) ->
+        tasks.register<Exec>(taskName) {
+            group = "verification"
+            description = summary
+            dependsOn(image)
+            commandLine(imageCheckCommand(script))
+        }
+    }
     val markerFile = layout.buildDirectory.file("compose/tmp/portable/.portable")
-    doFirst {
-        val file = markerFile.get().asFile
-        file.parentFile.mkdirs()
-        file.writeText("")
+    val portable = tasks.register<Zip>("package${variant}PortableZip") {
+        dependsOn(checks)
+        group = "compose desktop"
+        description = "Packages the portable distribution as a standalone ZIP archive"
+        archiveBaseName.set("mihondesk")
+        archiveClassifier.set("windows-x64-portable")
+        archiveVersion.set(desktopVersion)
+        destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
+        from(appImageDirectory) { into("Mihondesk") }
+        doFirst {
+            val file = markerFile.get().asFile
+            file.parentFile.mkdirs()
+            file.writeText("")
+        }
+        from(markerFile) { into("Mihondesk") }
+        from(rootProject.file("scripts/mihondesk-updater.ps1")) { into("Mihondesk") }
     }
-    from(markerFile) {
-        into("Mihondesk")
+    // The layered portable delta: the portable layout without runtime/. The updater installs it only on top of
+    // a local runtime whose fingerprint equals app/mihon-image.properties' runtimeSha256 (docs/WINDOWS_RELEASE.md).
+    val portableApp = tasks.register<Zip>("package${variant}PortableAppZip") {
+        dependsOn(portable)
+        group = "compose desktop"
+        description = "Packages the portable app layer (everything but runtime/) for runtime-matched delta updates"
+        archiveBaseName.set("mihondesk")
+        archiveClassifier.set("windows-x64-portable-app")
+        archiveVersion.set(desktopVersion)
+        destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
+        from(appImageDirectory) {
+            into("Mihondesk")
+            exclude("runtime", "runtime/**")
+        }
+        // The portable ZIP task writes the marker before it runs.
+        from(markerFile) { into("Mihondesk") }
+        from(rootProject.file("scripts/mihondesk-updater.ps1")) { into("Mihondesk") }
     }
-
-    from(rootProject.file("scripts/mihondesk-updater.ps1")) {
-        into("Mihondesk")
+    val installers: List<Any> = if (prebuilt) {
+        listOf("msi", "exe").map { format ->
+            tasks.register("packagePrebuilt${format.replaceFirstChar { it.uppercase() }}") {
+                group = "distribution"
+                description = "Packages the prebuilt app image as a Windows $format with jpackage (no compilation)"
+                dependsOn(checks, ":unzipWix")
+                inputs.dir(project.file("packaging/windows"))
+                inputs.file(project.file("src/main/resources/icon.ico"))
+                doLast { jpackageWindows(format) }
+            }
+        }
+    } else {
+        listOf("packageMsi", "packageExe")
+    }
+    tasks.register<Sync>(if (prebuilt) "assembleWindowsReleaseFromPrebuiltImage" else "assembleWindowsRelease") {
+        group = "distribution"
+        description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest" +
+            if (prebuilt) " from the prebuilt app image, without compiling" else ""
+        dependsOn(installers, portable, portableApp, generateDesktopVersion)
+        into(layout.buildDirectory.dir("releases/$desktopVersion"))
+        from(appImageDirectory) { into("app-image/Mihondesk") }
+        from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
+            include("Mihondesk-$desktopVersion.msi")
+            rename { "mihondesk-$desktopVersion.msi" }
+        }
+        from(layout.buildDirectory.dir("compose/binaries/main/exe")) {
+            include("Mihondesk-$desktopVersion.exe")
+            rename { "mihondesk-$desktopVersion.exe" }
+        }
+        from(portable.flatMap { it.archiveFile })
+        from(portableApp.flatMap { it.archiveFile })
+        from(rootProject.file("desktop-version.txt"))
+        from(generatedVersionResources) { include("mihon-build-info.properties") }
+        doLast { writeReleaseManifest(destinationDir) }
     }
 }
 
-// The layered portable delta: the portable layout without runtime/. The updater installs it only on top of
-// a local runtime whose fingerprint equals app/mihon-image.properties' runtimeSha256 (docs/WINDOWS_RELEASE.md).
-val packagePortableAppZip by tasks.registering(Zip::class) {
-    dependsOn(packagePortableZip)
-    group = "compose desktop"
-    description = "Packages the portable app layer (everything but runtime/) for runtime-matched delta updates"
-    archiveBaseName.set("mihondesk")
-    archiveClassifier.set("windows-x64-portable-app")
-    archiveVersion.set(desktopVersion)
-    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/portable"))
-    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) {
-        into("Mihondesk")
-        exclude("runtime", "runtime/**")
+fun writeReleaseManifest(destinationDir: File) {
+    val root = destinationDir.toPath()
+    val manifest = root.resolve("SHA256SUMS.txt").toFile()
+    val lines = destinationDir.walkTopDown().filter {
+        it.isFile && it != manifest
+    }.sortedBy { it.path }.map { file ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) } + "  " +
+            root.relativize(file.toPath()).toString().replace('\\', '/')
+    }.toList()
+    check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
+    check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
+    val embeddedCef = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/runtime/bin/libcef.dll")
+    check(!embeddedCef.isFile) {
+        "Browser runtime must not be embedded in the app image (found $embeddedCef)"
     }
-    // packagePortableZip writes the marker before it runs.
-    from(layout.buildDirectory.file("compose/tmp/portable/.portable")) { into("Mihondesk") }
-    from(rootProject.file("scripts/mihondesk-updater.ps1")) { into("Mihondesk") }
+    val embeddedHost = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/app")
+    check(!embeddedHost.exists()) {
+        "Browser host must not be embedded in the app image (found $embeddedHost)"
+    }
+    manifest.writeText(lines.joinToString("\n", postfix = "\n"))
 }
 
-// Compose clears its private resource directory during packaging. Package the finished image
-// directly so the verified WiX override survives and paths never pass through an argument file.
+registerWindowsPackaging("")
+registerWindowsPackaging("Prebuilt")
+
+// Compose's own installer tasks run the shared jpackage invocation over the image createDistributable built.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     if (name in setOf("packageMsi", "packageExe")) {
-        dependsOn(verifyCleanDistribution)
-        dependsOn(verifyRuntimeModules)
+        dependsOn("verifyCleanDistribution", "verifyRuntimeModules", "verifyAppSlimming")
         inputs.dir(project.file("packaging/windows"))
         inputs.file(project.file("src/main/resources/icon.ico"))
         actions.clear()
-        doLast {
-            val format = if (name == "packageMsi") "msi" else "exe"
-            val output = layout.buildDirectory.dir("compose/binaries/main/$format").get().asFile
-            output.mkdirs()
-            val artifact = File(output, "Mihondesk-$desktopVersion.$format")
-            if (artifact.exists()) check(artifact.delete()) { "Cannot replace previous $artifact" }
-            val arguments = listOf(
-                File(installerJavaHome, "bin/jpackage.exe").absolutePath,
-                "--type", format,
-                "--app-image",
-                layout.buildDirectory.dir(
-                    "compose/binaries/main/app/Mihondesk",
-                ).get().asFile.absolutePath,
-                "--dest", output.absolutePath,
-                "--name", "Mihondesk", "--app-version", desktopVersion,
-                "--vendor", "Mihondesk", "--description", "Mihondesk manga reader for Windows",
-                "--icon", project.file("src/main/resources/icon.ico").absolutePath,
-                "--resource-dir", project.file("packaging/windows").absolutePath,
-                "--license-file", rootProject.file("LICENSE").absolutePath,
-                "--win-dir-chooser", "--win-menu", "--win-shortcut",
-                "--win-menu-group", "Mihondesk", "--win-upgrade-uuid", "07E02BEA-9179-4E54-A1AF-CFC185C91398",
-            )
-            val process = ProcessBuilder(arguments).inheritIO()
-            val environment = process.environment()
-            val pathKey = environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
-            environment[pathKey] = rootProject.layout.buildDirectory.dir("wix311").get().asFile.absolutePath +
-                File.pathSeparator + environment[pathKey].orEmpty()
-            check(process.start().waitFor() == 0) { "jpackage $format failed" }
-            check(artifact.isFile) { "jpackage did not produce $artifact" }
-        }
-    }
-}
-
-val assembleWindowsRelease by tasks.registering(Sync::class) {
-    group = "distribution"
-    description = "Collects version-matched Windows artifacts and a complete SHA-256 manifest"
-    // generateDesktopVersion explicitly: a release that reuses the CI image excludes createDistributable.
-    dependsOn("packageMsi", "packageExe", packagePortableZip, packagePortableAppZip, generateDesktopVersion)
-    into(layout.buildDirectory.dir("releases/$desktopVersion"))
-    from(layout.buildDirectory.dir("compose/binaries/main/app/Mihondesk")) { into("app-image/Mihondesk") }
-    from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
-        include("Mihondesk-$desktopVersion.msi")
-        rename { "mihondesk-$desktopVersion.msi" }
-    }
-    from(layout.buildDirectory.dir("compose/binaries/main/exe")) {
-        include("Mihondesk-$desktopVersion.exe")
-        rename { "mihondesk-$desktopVersion.exe" }
-    }
-    from(packagePortableZip.flatMap { it.archiveFile })
-    from(packagePortableAppZip.flatMap { it.archiveFile })
-    from(rootProject.file("desktop-version.txt"))
-    from(generatedVersionResources) { include("mihon-build-info.properties") }
-    doLast {
-        val root = destinationDir.toPath()
-        val manifest = root.resolve("SHA256SUMS.txt").toFile()
-        val lines = destinationDir.walkTopDown().filter {
-            it.isFile && it != manifest
-        }.sortedBy { it.path }.map { file ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(65536)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            digest.digest().joinToString("") { "%02x".format(it) } + "  " +
-                root.relativize(file.toPath()).toString().replace('\\', '/')
-        }.toList()
-        check(lines.any { it.endsWith("mihondesk-$desktopVersion.msi") }) { "MSI missing" }
-        check(lines.any { it.endsWith("mihondesk-$desktopVersion.exe") }) { "Installer EXE missing" }
-        val embeddedCef = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/runtime/bin/libcef.dll")
-        check(!embeddedCef.isFile) {
-            "Browser runtime must not be embedded in the app image (found $embeddedCef)"
-        }
-        val embeddedHost = destinationDir.resolve("app-image/Mihondesk/app/resources/browser/app")
-        check(!embeddedHost.exists()) {
-            "Browser host must not be embedded in the app image (found $embeddedHost)"
-        }
-        manifest.writeText(lines.joinToString("\n", postfix = "\n"))
+        val format = if (name == "packageMsi") "msi" else "exe"
+        doLast { jpackageWindows(format) }
     }
 }
 

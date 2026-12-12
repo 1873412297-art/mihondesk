@@ -168,16 +168,11 @@ jobs:
         env:
           REUSED_IMAGE: ${{ steps.reuse.outputs.reused }}
         run: |
-          if ($env:REUSED_IMAGE -eq 'true') {
-            # Package the restored image: no app-image assembly, jlink, codec download/staging or ANGLE copy.
-            # (Compose's package tasks still list the module jars as inputs, so Gradle compiles them; unused.)
-            $skip = 'createDistributable', 'stageDistributionResources', 'jar', 'createRuntimeImage', 'prepareAppResources',
-              'checkRuntime', 'unpackDefaultComposeDesktopJvmApplicationResources' | ForEach-Object { '-x', ":desktop-app:$_" }
-            .\gradlew.bat :desktop-app:assembleWindowsRelease @skip --console=plain
-          } else {
-            .\gradlew.bat :desktop-app:assembleWindowsRelease --console=plain
-          }
-          if ($LASTEXITCODE -ne 0) { throw "assembleWindowsRelease failed ($LASTEXITCODE)" }
+          # The restored image is packaged as-is: assembleWindowsReleaseFromPrebuiltImage has no compile, jar, jlink,
+          # codec staging or createDistributable task in its graph (docs/WINDOWS_RELEASE.md). Otherwise build from source.
+          $task = if ($env:REUSED_IMAGE -eq 'true') { 'assembleWindowsReleaseFromPrebuiltImage' } else { 'assembleWindowsRelease' }
+          .\gradlew.bat ":desktop-app:$task" --console=plain
+          if ($LASTEXITCODE -ne 0) { throw "$task failed ($LASTEXITCODE)" }
 
       - name: Verify clean application image
         shell: pwsh

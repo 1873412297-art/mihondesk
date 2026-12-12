@@ -83,6 +83,12 @@ jobs:
           GDRIVE_CLIENT_SECRET: ${{ github.event_name == 'push' && secrets.GDRIVE_CLIENT_SECRET || '' }}
         run: .\scripts\verify-desktop-reader.ps1
 
+      - name: App slimming checks (verifier tests, packaged image)
+        shell: pwsh
+        run: |
+          .\scripts\tests\app-slimming.tests.ps1
+          .\scripts\verify-app-slimming.ps1 -ImagePath desktop-app/build/compose/binaries/main/app/Mihondesk
+
       - name: Release staging smoke test (latest.json, app-layer delta)
         shell: pwsh
         run: .\scripts\tests\release-staging.tests.ps1
