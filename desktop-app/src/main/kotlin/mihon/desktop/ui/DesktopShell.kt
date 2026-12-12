@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import mihon.desktop.diagnostics.PageTransitionProbeCycle
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.text
@@ -158,6 +159,12 @@ internal fun DesktopShell(
                     contentAlignment = Alignment.TopStart,
                 ) {
                     ShellDestinationContent(state, actions, onOpenCookieManager = { isCookieManagerOpen = true })
+                    PageTransitionProbeCycle(
+                        onNavigate = actions.onDestinationSelected,
+                        firstLibraryMangaId = { state.libraryState.items.firstOrNull()?.id },
+                        onOpenManga = actions.library.selectManga,
+                        onBackFromDetail = actions.onBackFromMangaDetail,
+                    )
 
                     if (isCookieManagerOpen && state.cookieStore != null) {
                         mihon.desktop.ui.network.CookieManagerDialog(

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.ui.library.LibraryScreen
@@ -24,6 +25,10 @@ internal fun ShellDestinationContent(
     actions: DesktopShellActions,
     onOpenCookieManager: () -> Unit,
 ) {
+    PageTransitionFrameProbe(
+        transitionKey = state.selected,
+        label = "shell:" + state.selected.name,
+    )
     val reduced = LocalReducedMotion.current
     AnimatedContent(
         targetState = state.selected,

@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.window.FrameWindowScope
 import mihon.desktop.DesktopRuntime
+import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.ProvideDesktopStrings
 import mihon.desktop.image.LocalCustomCoverManager
@@ -232,6 +233,10 @@ private fun AppDestinationRoute(
     updates: AppUpdatePresenter,
 ) {
     val destination = app.navigator.current
+    PageTransitionFrameProbe(
+        transitionKey = destination is DesktopDestination.Reader,
+        label = if (destination is DesktopDestination.Reader) "reader-enter" else "reader-exit",
+    )
     LaunchedEffect(destination) {
         if (destination is DesktopDestination.Reader) windowController.restoreReaderWindowMode()
         if (destination == DesktopDestination.Library) {

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mihon.desktop.category.SYSTEM_ALL_CATEGORY
 import mihon.desktop.category.selectableUserCategories
+import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.ui.closeOnMouseBack
 import mihon.desktop.ui.common.LocalSpacing
@@ -161,6 +162,10 @@ fun LibraryScreen(
     )
     BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("library-screen")) {
         val selected = state.selectedMangaId != null
+        PageTransitionFrameProbe(
+            transitionKey = selected || standaloneDetails,
+            label = if (selected || standaloneDetails) "library-detail" else "library-grid",
+        )
         val density = androidx.compose.ui.platform.LocalDensity.current
         val defaultPane = maxWidth * DETAIL_PANE_DEFAULT_FRACTION
         var rawPaneWidth by remember(detailPaneWidthDp) {
