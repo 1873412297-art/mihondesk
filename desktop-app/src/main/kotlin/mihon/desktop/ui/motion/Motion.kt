@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
@@ -82,27 +81,19 @@ fun <T> motionSpring(
 }
 
 /**
- * Crisp overlapping "fade through" for switching between top-level pages: outgoing fades quickly,
- * incoming rises subtly and scales into place with minimal dead time.
+ * Short overlapping cross-fade for switching between top-level pages: the outgoing page fades out
+ * while the incoming page fades in from the first frame, so there is no empty gap between them.
+ * Alpha only: no full-page slide or scale, which would resample the whole page every frame.
  */
 fun fadeThrough(reduced: Boolean): ContentTransform {
     if (reduced) return EnterTransition.None togetherWith ExitTransition.None
-    val outgoing = 90
-    val enterDelay = 60
-    val enter =
-        fadeIn(tween(MotionTokens.MEDIUM, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate)) +
-            slideInVertically(
-                tween(MotionTokens.LONG, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate),
-            ) {
-                (it / 48).coerceAtMost(24)
-            } +
-            scaleIn(
-                tween(MotionTokens.LONG, delayMillis = enterDelay, easing = MotionTokens.EmphasizedDecelerate),
-                initialScale = 0.985f,
-            )
-    val exit = fadeOut(tween(outgoing, easing = MotionTokens.EmphasizedAccelerate))
+    val enter = fadeIn(tween(PAGE_CROSSFADE, easing = MotionTokens.EmphasizedDecelerate))
+    val exit = fadeOut(tween(PAGE_CROSSFADE, easing = MotionTokens.EmphasizedAccelerate))
     return enter togetherWith exit
 }
+
+/** Duration of the shell page cross-fade. */
+const val PAGE_CROSSFADE = 140
 
 /** Directional shared-axis transition for hierarchical drill-in / back navigation. */
 fun drillInTransition(reduced: Boolean, forward: Boolean): ContentTransform {

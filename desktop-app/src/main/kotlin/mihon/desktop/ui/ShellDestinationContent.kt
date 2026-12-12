@@ -15,8 +15,8 @@ import mihon.desktop.ui.motion.LocalReducedMotion
 import mihon.desktop.ui.motion.fadeThrough
 
 /**
- * The page for the selected top-level destination. Switching pages fades through: the old page
- * fades out, the new one rises into place. Settings and About are one page (About is a section),
+ * The page for the selected top-level destination. Switching pages cross-fades: the old page
+ * fades out while the new one fades in. Settings and About are one page (About is a section),
  * so moving between them does not animate.
  */
 @Composable
