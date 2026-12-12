@@ -2,6 +2,14 @@
 
 这里记录 mihondesk Windows 版的更新。安装包与完整发布说明见 [GitHub Releases](https://github.com/1873412297-art/mihondesk/releases)。继承自 Android 上游的历史日志保留在 [Mihon 更新日志](docs/upstream/MIHON_CHANGELOG.md)。
 
+## [0.5.7](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.7)
+
+- **图源网页改用本机浏览器**：图源登录与网页验证改由本机 Edge/Chrome 通过 CDP 打开，Cookie 自动同步回应用，安装包不再内置浏览器运行时；
+- **更新检查更稳定**：优先读取静态 `latest.json`，不再消耗 GitHub API 匿名配额，必要时回退到 API；
+- **安装版更新进度与结果提示**：MSI 更新改为 `/passive /norestart` 显示进度，并区分用户取消、安装程序占用、需要重启与失败原因；
+- **便携版增量更新**：本地运行时指纹一致时，只下载不含 `runtime/` 的应用层增量包；
+- **发行包瘦身**：移除 Windows x64 不需要的原生库与未使用的图标，各 Windows 发行包约减小 51 MB。
+
 ## [0.5.6](https://github.com/1873412297-art/mihondesk/releases/tag/v0.5.6)
 
 - **图源隔离宿主修复**：修复 Windows 安装版在 JetBrains Runtime 21 下启动图源时报 `Sandbox pipe handshake failed` / `EOFException`，拷贝漫画等扩展可再次加载；
