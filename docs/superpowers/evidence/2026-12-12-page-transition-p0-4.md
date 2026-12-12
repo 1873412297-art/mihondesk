@@ -59,3 +59,20 @@ Raw JSONL (not committed): %LOCALAPPDATA%/Temp/page-transition-probe/p0-4-run1.j
 | Library return from sidebar #2 | 9.54 / 9.92 / 7.76 / **20.67** (18.67–21.19) | 18.53 / 15.80 / 17.37 / **39.37** (36.49–39.60) | 37.08 / 19.15 / 18.77 / **40.92** (37.53–42.76) | 23 / 20 / 19 / **25** (22–28) |
 | Library -> Detail (cold) | 10.94 / 9.22 / 9.38 / **30.53** (28.63–44.39) | 42.94 / 44.42 / 46.86 / **197.04** (197.02–207.05) | 102.31 / 117.21 / 110.21 / **197.04** (197.02–207.05) | 19 / 14 / 14 / **10** (9–10) |
 | library-grid back from Detail | 7.59 / 7.63 / 6.41 / **20.46** (20.13–22.31) | 17.22 / 17.91 / 17.17 / **35.06** (34.17–41.03) | 21.60 / 19.13 / 20.79 / **42.74** (38.97–43.10) | 20 / 17 / 15 / **25** (24–26) |
+
+## Same-session control at P0-2 code (added after commit 0e19a425e)
+
+Main sources were temporarily reverted to 595b35f1e and one probe run taken under the same machine load
+(p0-4-ctl-p0-2.jsonl), then restored. It shows the same inflation and the same record ordering, confirming both
+are environmental. P0-4 median vs control (P50 / P95, ms):
+
+| Transition | P0-4 median | P0-2 control |
+| --- | --- | --- |
+| Library return from sidebar #1 | 19.11 / 35.85 | 18.42 / 32.52 |
+| Library return from sidebar #2 | 20.67 / 39.37 | 17.21 / 33.43 |
+| library-grid back from Detail | 20.46 / 35.06 | 19.13 / 31.89 |
+| Settings cold (no covers) | 13.37 / 34.14 | 16.97 / 32.89 |
+| Library -> Detail max | 197.04 | 181.35 |
+
+Under this load the app runs near 55-60 fps on every page regardless of covers, so the P0-4 effect cannot be
+resolved. The runs must be repeated with the other programs closed.
