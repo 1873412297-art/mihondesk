@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 class CustomCoverManager(
     private val coversDir: Path,
@@ -11,6 +12,12 @@ class CustomCoverManager(
     val customDir: Path = coversDir.resolve("custom")
     private val coverCache = ConcurrentHashMap<Long, Path>()
     private val negativeCache = ConcurrentHashMap<Long, Boolean>()
+    private val changeListeners = CopyOnWriteArrayList<(Long) -> Unit>()
+
+    /** Notified with the manga id whenever its custom cover is set or removed. */
+    fun addChangeListener(listener: (Long) -> Unit) {
+        changeListeners += listener
+    }
 
     init {
         Files.createDirectories(customDir)
@@ -44,6 +51,7 @@ class CustomCoverManager(
         Files.copy(sourceFile, target, StandardCopyOption.REPLACE_EXISTING)
         negativeCache.remove(mangaId)
         coverCache[mangaId] = target
+        changeListeners.forEach { it(mangaId) }
         return target
     }
 
@@ -58,6 +66,7 @@ class CustomCoverManager(
                 removed = true
             }
         }
+        changeListeners.forEach { it(mangaId) }
         return removed
     }
 

@@ -4,7 +4,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -24,9 +26,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
-import java.util.Collections
-import java.util.LinkedHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
 
 val LocalImageLoader = staticCompositionLocalOf<DesktopImageLoader?> { null }
@@ -62,7 +65,7 @@ class DesktopImageLoader(
         .dns(mihon.desktop.extension.DesktopDns.following(policyProvider))
         .withTlsFallback(),
     internal val customCoverManager: CustomCoverManager? = null,
-    internal val maxMemoryEntries: Int = 120,
+    internal val maxMemoryBytes: Long = DEFAULT_MEMORY_CACHE_BYTES,
 ) {
     internal val networkSemaphore = Semaphore(6)
 
@@ -78,19 +81,66 @@ class DesktopImageLoader(
     }
     internal val mirrorHealth = MirrorHealth(diskCacheDir.resolve("mirror-health.properties"))
     val coverFailures = mihon.desktop.image.CoverFailureRegistry()
-    internal val memoryCache = Collections.synchronizedMap(
-        object : LinkedHashMap<String, ImageBitmap>(maxMemoryEntries, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
-                return size > maxMemoryEntries
-            }
-        },
-    )
+    internal val memoryCache = ImageMemoryCache(maxMemoryBytes)
+
+    /** Bumped on every invalidation so loads started before it cannot repopulate stale entries. */
+    private val memoryEpoch = AtomicLong()
+    private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = ImageLoadCoalescer<Pair<ImageMemoryKey, Long>, ImageBitmap?>(loadScope)
+    private val httpErrorListeners = ConcurrentHashMap<ImageMemoryKey, CopyOnWriteArrayList<(Int) -> Unit>>()
 
     init {
         Files.createDirectories(diskCacheDir)
+        customCoverManager?.addChangeListener(::invalidate)
     }
 
-    suspend fun load(request: ImageRequest): ImageBitmap? = withContext(Dispatchers.IO) {
+    /**
+     * Synchronous memory-only lookup for the UI thread: no filesystem access and no hashing.
+     * Returns the bitmap a previous [load] of an equivalent request produced, or null.
+     */
+    fun peekMemory(request: ImageRequest): ImageBitmap? = memoryCache[request.memoryKey()]
+
+    /**
+     * Loads [request], answering from memory before any disk work. Concurrent loads of the same
+     * request share one decode/fetch; a cancelled caller does not cancel it for the others.
+     */
+    suspend fun load(request: ImageRequest): ImageBitmap? {
+        val key = request.memoryKey()
+        memoryCache[key]?.let { return it }
+        val epoch = memoryEpoch.get()
+        val listener = request.onHttpError
+        if (listener != null) {
+            httpErrorListeners.compute(key) { _, list -> (list ?: CopyOnWriteArrayList()).apply { add(listener) } }
+        }
+        try {
+            return inFlight.load(key to epoch) { loadAndRemember(request, key, epoch) }
+        } finally {
+            if (listener != null) {
+                httpErrorListeners.computeIfPresent(key) { _, list -> list.apply { remove(listener) }.ifEmpty { null } }
+            }
+        }
+    }
+
+    private suspend fun loadAndRemember(request: ImageRequest, key: ImageMemoryKey, epoch: Long): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            val shared = request.copy(onHttpError = { code -> httpErrorListeners[key]?.forEach { it(code) } })
+            val bitmap = loadUncached(shared)
+            if (bitmap != null && memoryEpoch.get() == epoch) memoryCache[key] = bitmap
+            bitmap
+        }
+
+    /** Drops every cached bitmap belonging to [mangaId], e.g. after its custom cover changed. */
+    fun invalidate(mangaId: Long) {
+        memoryEpoch.incrementAndGet()
+        val customPrefix = "custom_${mangaId}_"
+        memoryCache.removeKeys { key ->
+            (key is ImageMemoryKey && key.mangaId == mangaId) || (key is String && key.startsWith(customPrefix))
+        }
+    }
+
+    internal fun memoryCacheBytes(): Long = memoryCache.currentBytes
+
+    internal suspend fun loadUncached(request: ImageRequest): ImageBitmap? = withContext(Dispatchers.IO) {
         val maxSize = request.maxThumbnailSize
         if (maxSize == null || maxSize <= 0) return@withContext loadFull(request)
         thumbnailKey(request, maxSize)?.let { key ->
@@ -142,6 +192,7 @@ class DesktopImageLoader(
     }
 
     fun clearMemoryCache() {
+        memoryEpoch.incrementAndGet()
         memoryCache.clear()
     }
 

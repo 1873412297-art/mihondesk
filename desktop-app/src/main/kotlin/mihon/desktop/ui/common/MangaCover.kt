@@ -1,6 +1,6 @@
 package mihon.desktop.ui.common
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,28 +77,28 @@ fun MangaCover(
         fallbackHeaders
     }
     val currentOnCoverHttpError by rememberUpdatedState(onCoverHttpError)
-    var bitmap by remember(thumbnailUrl, mangaId, localMangaPath, effectiveHeaders) {
-        mutableStateOf<ImageBitmap?>(null)
+    val request = remember(thumbnailUrl, mangaId, localMangaPath, effectiveHeaders, thumbnailSize) {
+        ImageRequest(
+            uri = thumbnailUrl,
+            mangaId = mangaId,
+            localMangaPath = localMangaPath,
+            headers = effectiveHeaders,
+            maxThumbnailSize = thumbnailSize,
+        )
     }
-    var loading by remember(thumbnailUrl, mangaId, localMangaPath, effectiveHeaders) { mutableStateOf(true) }
+    // Synchronous memory hit (no I/O): draw the cover on the first frame, no placeholder, no fade.
+    val memoryHit = remember(request, imageLoader) { imageLoader?.peekMemory(request) }
+    var bitmap by remember(request, imageLoader) { mutableStateOf(memoryHit) }
+    var loading by remember(request, imageLoader) { mutableStateOf(memoryHit == null) }
 
-    LaunchedEffect(thumbnailUrl, mangaId, localMangaPath, imageLoader, effectiveHeaders, thumbnailSize) {
+    LaunchedEffect(request, imageLoader) {
+        if (memoryHit != null) return@LaunchedEffect
         if (imageLoader == null) {
             loading = false
             return@LaunchedEffect
         }
         loading = true
-        val loaded = imageLoader.load(
-            ImageRequest(
-                uri = thumbnailUrl,
-                mangaId = mangaId,
-                localMangaPath = localMangaPath,
-                headers = effectiveHeaders,
-                onHttpError = currentOnCoverHttpError,
-                maxThumbnailSize = thumbnailSize,
-            ),
-        )
-        bitmap = loaded
+        bitmap = imageLoader.load(request.copy(onHttpError = currentOnCoverHttpError))
         loading = false
     }
 
@@ -110,19 +110,32 @@ fun MangaCover(
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val current = bitmap
-            val imageAlpha by animateFloatAsState(
-                targetValue = if (current != null) 1f else 0f,
-                animationSpec = motionTween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate),
-                label = "cover-fade",
-            )
+            val fadeSpec = motionTween<Float>(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedDecelerate)
             when {
+                current != null && current === memoryHit -> {
+                    Image(
+                        bitmap = current,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize().testTag("manga-cover-image"),
+                        contentScale = contentScale,
+                    )
+                }
                 current != null -> {
+                    // Fade in only bitmaps that arrived asynchronously.
+                    val imageAlpha = remember(current) { Animatable(0f) }
+                    LaunchedEffect(imageAlpha) {
+                        imageAlpha.animateTo(
+                            1f,
+                            fadeSpec,
+                        )
+                    }
                     Image(
                         bitmap = current,
                         contentDescription = contentDescription,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = imageAlpha },
+                            .testTag("manga-cover-image-fading")
+                            .graphicsLayer { alpha = imageAlpha.value },
                         contentScale = contentScale,
                     )
                 }
