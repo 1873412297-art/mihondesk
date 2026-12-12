@@ -19,8 +19,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mihon.desktop.library.model.LibraryManga
+
+/**
+ * Drop shadow for comfortable/compact library cards. A resting card relies on its border and
+ * tonal fill; only the hovered card gets a shadow. A resting 1-2 dp shadow on every visible card
+ * cost a Skia shadow pass per card per frame (30+ cards during page fades and cover fade-ins).
+ */
+internal fun libraryCardShadowElevation(hovered: Boolean): Dp = if (hovered) 6.dp else 0.dp
 
 internal fun compactCardBorderColor(colors: ColorScheme, isSelected: Boolean, hovered: Boolean): Color = when {
     isSelected -> colors.primary

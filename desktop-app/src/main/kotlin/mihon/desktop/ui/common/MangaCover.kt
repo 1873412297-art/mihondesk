@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -104,7 +103,8 @@ fun MangaCover(
     }
 
     Surface(
-        modifier = modifier.clip(shape).testTag("manga-cover-${mangaId ?: "item"}"),
+        // Surface already clips its content to shape; a second outer clip doubled the clip work per cover.
+        modifier = modifier.testTag("manga-cover-${mangaId ?: "item"}"),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {

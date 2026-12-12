@@ -125,7 +125,7 @@ internal fun ComfortableMangaCard(
             .focusable(),
         color = containerColor,
         tonalElevation = if (isSelected) 4.dp else 1.dp,
-        shadowElevation = if (hovered) 6.dp else 1.dp,
+        shadowElevation = libraryCardShadowElevation(hovered),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         shape = MaterialTheme.shapes.medium,
     ) {
@@ -274,7 +274,7 @@ internal fun CompactMangaCard(
             .librarySelectionSemantics(isSelectionMode, isSelected, LocalStrings.current),
         shape = MaterialTheme.shapes.medium,
         tonalElevation = if (isSelected) 6.dp else 2.dp,
-        shadowElevation = if (hovered) 6.dp else 2.dp,
+        shadowElevation = libraryCardShadowElevation(hovered),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
     ) {
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
