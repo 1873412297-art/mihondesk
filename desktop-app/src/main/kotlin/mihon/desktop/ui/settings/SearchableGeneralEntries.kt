@@ -62,7 +62,6 @@ private fun searchableGeneralEntriesPart1(strings: DesktopStrings): List<Searcha
         id = "general-reset-hidden-sources",
         section = SettingsSection.General,
         title = strings.settingsResetHiddenSources,
-        subtitle = strings.settingsResetHiddenSourcesDesc,
         keywords = listOf("hidden", "sources", "reset", "unhide", "隐藏", "重置", "圖源", "隱藏"),
     ),
 )
@@ -72,7 +71,6 @@ private fun searchableGeneralEntriesPart2(strings: DesktopStrings): List<Searcha
         id = "general-onboarding",
         section = SettingsSection.General,
         title = strings.settingsReshowOnboarding,
-        subtitle = strings.settingsReshowOnboardingDesc,
         keywords = listOf("onboarding", "guide", "setup", "wizard", "welcome", "引导", "嚮導", "新手", "重现"),
     ),
     SearchableSettingEntry(

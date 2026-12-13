@@ -214,11 +214,6 @@ private suspend fun runDeleteOrphanDownloads(cleaner: DownloadCacheCleaner?, str
 private fun StorageCleanerHeader(strings: DesktopStrings, downloadSizeBytes: Long?) {
     Text(strings.storageCleanerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Text(
-        strings.storageCleanerDescription,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Text(
         text = "${strings.storageCleanerDownloadSize}: ${formatStorageSize(downloadSizeBytes ?: 0L)}",
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,

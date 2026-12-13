@@ -105,7 +105,6 @@ private fun searchableMoreEntriesPart2(strings: DesktopStrings): List<Searchable
         id = "advanced-storage-cleaner",
         section = SettingsSection.Advanced,
         title = strings.storageCleanerTitle,
-        subtitle = strings.storageCleanerDescription,
         keywords = listOf("cleaner", "cache", "disk", "storage", "image cache", "清理", "缓存", "快取", "空间"),
     ),
 )

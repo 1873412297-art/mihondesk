@@ -196,7 +196,6 @@ interface SettingsStrings {
 
     // Backup Automation
     val backupAutoTitle: String
-    val backupAutoDescription: String
     val backupInterval: String
     val backupIntervalOff: String
     val backupInterval6Hours: String

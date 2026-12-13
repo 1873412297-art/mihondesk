@@ -169,8 +169,6 @@ internal object EnglishCoreStrings : CoreStrings {
 
     // Storage & Cache Cleaner
     override val storageCleanerTitle = "Data & Storage Management"
-    override val storageCleanerDescription =
-        "Manage downloaded chapters and image caches to free up local disk space."
     override val storageCleanerDownloadSize = "Downloaded Chapters Size"
     override val storageUsageCache = "Image cache"
     override val storageUsageDatabase = "Database"
@@ -212,7 +210,6 @@ internal object EnglishCoreStrings : CoreStrings {
     override fun updatesRetryAfter(time: String) = "Retry after $time"
     override val updatesCancelledNotice = "Update cancelled. Finished updates are saved."
     override val historyTitle = "History"
-    override val historyHeaderSubtitle = "Resume recently read chapters and track reading activity"
     override val historySearchPlaceholder = "Search history by manga or chapter"
     override val historyClearAll = "Clear history"
     override val historyEmptyTitle = "No reading history recorded yet"

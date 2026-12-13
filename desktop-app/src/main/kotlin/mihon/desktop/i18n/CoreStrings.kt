@@ -169,7 +169,6 @@ interface CoreStrings {
 
     // Storage & Cache Cleaner
     val storageCleanerTitle: String
-    val storageCleanerDescription: String
     val storageCleanerDownloadSize: String
     val storageUsageCache: String
     val storageUsageDatabase: String
@@ -213,7 +212,6 @@ interface CoreStrings {
 
     // History
     val historyTitle: String
-    val historyHeaderSubtitle: String
     val historySearchPlaceholder: String
     val historyClearAll: String
     val historyEmptyTitle: String

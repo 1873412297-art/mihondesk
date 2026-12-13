@@ -67,7 +67,7 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val settingsParallelDownloads = "Parallel Chapter Downloads"
     override val settingsTrackingTitle = "Enhanced Desktop Tracking"
     override val settingsTrackingDescription =
-        "Multi-service sync (AniList, MyAnimeList, Kitsu, Shikimori, Bangumi) with automatic offline queue and conflict resolution."
+        "Syncs with AniList, MyAnimeList, Kitsu, Shikimori and Bangumi. Changes made offline are queued."
     override fun settingsConnectedTrackers(count: Int) = "Connected Trackers: $count available"
     override val settingsTrackingPublicServices = "Public services"
     override val settingsTrackingSelfHosted = "Self-hosted instances"
@@ -108,7 +108,7 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val gdriveErrCorrupt = "Drive sync data is damaged; Sync now rebuilds it from this device."
     override val gdriveErrUnknown = "Sync failed due to an unexpected error."
     override val settingsBackupDescription =
-        "Mihondesk produces full Android-compatible ProtoBuf .tachibk backups (gzipped) containing your library, categories, reading history, tracking records, and preferences."
+        "Android-compatible .tachibk backups. Includes library, categories, history, tracking and settings."
     override val settingsExportBackupButton = "Export Backup (.tachibk)"
     override val settingsImportBackupButton = "Import Backup (.tachibk)"
     override val syncNever = "Never synced"
@@ -204,7 +204,6 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
 
     // Backup Automation
     override val backupAutoTitle = "Automated Backups"
-    override val backupAutoDescription = "Automatically export and prune periodic backups in the background."
     override val backupInterval = "Backup Frequency"
     override val backupIntervalOff = "Disabled"
     override val backupInterval6Hours = "Every 6 hours"

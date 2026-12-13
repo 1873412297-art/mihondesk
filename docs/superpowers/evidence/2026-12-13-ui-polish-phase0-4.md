@@ -41,6 +41,12 @@ Top-level pages share shell `pagePadding` without a second page inset; History/S
 - Trimmed SourcePreferencesScreen KDoc filler; shortened MangaBackdropBanner comment.
 - Removed Appearance numbered section comments earlier in the same change set.
 
+## Displayed-text cleanup (UI strings, not source comments)
+
+Removed (restated the label next to it): History page header subtitle; Automated Backups description; Reset hidden sources and Show setup guide again row subtitles; Data & Storage description; onboarding welcome line.
+Shortened: Tracking card description, Cross-Platform Backup card description, onboarding backup-step description.
+Applied to English, Simplified Chinese and Traditional Chinese; unused string keys removed from the interfaces.
+
 ## Left unfinished / follow-ups
 
 - Automated probe still does not drive reader-enter/reader-exit (needs chapter open path).

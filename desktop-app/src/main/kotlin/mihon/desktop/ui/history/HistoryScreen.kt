@@ -96,7 +96,6 @@ fun HistoryScreen(
     ) {
         PageHeader(
             title = strings.historyTitle,
-            subtitle = strings.historyHeaderSubtitle,
         ) {
             if (onOpenStats != null) {
                 androidx.compose.material3.FilledTonalButton(

@@ -302,7 +302,6 @@ internal class EnglishAdvancedStrings(private val core: CoreStrings) : AdvancedS
     override val browseHideSource = "Hide"
     override fun browseSourceHidden(name: String) = "Hidden: $name"
     override val settingsResetHiddenSources = "Reset hidden sources"
-    override val settingsResetHiddenSourcesDesc = "Unhide all manually hidden sources"
     override val settingsResetHiddenSourcesSuccess = "All hidden sources restored"
     override val browseFilterLanguageAll = "All"
     override val settingsShowNsfw = "Show NSFW sources and extensions"
@@ -323,14 +322,13 @@ internal class EnglishAdvancedStrings(private val core: CoreStrings) : AdvancedS
 
     // Phase 2d: Onboarding
     override val onboardingWelcomeTitle = "Welcome to Mihon Desktop"
-    override val onboardingWelcomeDesc = "Let's quickly set up your preferences to get started."
     override val onboardingStepLanguageAndTheme = "Language & Theme"
     override val onboardingStepRepo = "Extension Repositories"
     override val onboardingStepRepoDesc =
         "Add third-party repositories to discover manga extensions, or skip to view installed sources."
     override val onboardingStepBackup = "Backup & Storage"
     override val onboardingStepBackupDesc =
-        "Configure backup location and automated backup frequency to keep your data safe."
+        "Choose where backups are saved and how often they run."
     override val onboardingRepoUrlPlaceholder = "https://example.com/index.min.json"
     override val onboardingRepoAdd = "Add Repository"
     override val onboardingBackupPathLabel = "Backup storage directory"
@@ -342,5 +340,4 @@ internal class EnglishAdvancedStrings(private val core: CoreStrings) : AdvancedS
     override val onboardingBtnFinish = "Get Started"
     override val onboardingGoToBrowse = "Go to Browse"
     override val settingsReshowOnboarding = "Show setup guide again"
-    override val settingsReshowOnboardingDesc = "Re-run the welcome setup guide"
 }

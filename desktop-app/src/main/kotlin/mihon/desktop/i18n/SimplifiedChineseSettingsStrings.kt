@@ -64,7 +64,7 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
     override val settingsParallelDownloads = "同时下载章节数"
     override val settingsTrackingTitle = "增强型桌面进度记录"
     override val settingsTrackingDescription =
-        "支持多平台同步 (AniList, MyAnimeList, Kitsu, Shikimori, Bangumi)，提供离线队列与冲突解决。"
+        "同步到 AniList、MyAnimeList、Kitsu、Shikimori 和 Bangumi，离线时的更改会排队等待同步。"
     override fun settingsConnectedTrackers(count: Int) = "支持的记录平台: $count 个可用"
     override val settingsTrackingPublicServices = "公网服务"
     override val settingsTrackingSelfHosted = "自托管实例"
@@ -105,7 +105,7 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
     override val gdriveErrCorrupt = "Drive 中的同步数据已损坏，立即同步将用本机数据重建。"
     override val gdriveErrUnknown = "同步失败，发生了意外错误。"
     override val settingsBackupDescription =
-        "Mihondesk 可生成与 Android 端完全兼容的 ProtoBuf .tachibk 备份 (gzip压缩)，包含书架、分类、阅读历史、追踪记录及设置。"
+        "与 Android 端兼容的 .tachibk 备份，包含书架、分类、阅读历史、追踪记录和设置。"
     override val settingsExportBackupButton = "导出备份 (.tachibk)"
     override val settingsImportBackupButton = "导入备份 (.tachibk)"
     override val syncNever = "从未同步"
@@ -200,7 +200,6 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
 
     // Backup Automation
     override val backupAutoTitle = "自动定时备份"
-    override val backupAutoDescription = "在后台自动导出并修剪清理定期的漫画备份。"
     override val backupInterval = "备份周期"
     override val backupIntervalOff = "关闭"
     override val backupInterval6Hours = "每 6 小时"

@@ -210,7 +210,6 @@ interface AdvancedStrings {
     val browseHideSource: String
     fun browseSourceHidden(name: String): String
     val settingsResetHiddenSources: String
-    val settingsResetHiddenSourcesDesc: String
     val settingsResetHiddenSourcesSuccess: String
     val browseFilterLanguageAll: String
     val settingsShowNsfw: String
@@ -231,7 +230,6 @@ interface AdvancedStrings {
 
     // Phase 2d: Onboarding
     val onboardingWelcomeTitle: String
-    val onboardingWelcomeDesc: String
     val onboardingStepLanguageAndTheme: String
     val onboardingStepRepo: String
     val onboardingStepRepoDesc: String
@@ -248,5 +246,4 @@ interface AdvancedStrings {
     val onboardingBtnFinish: String
     val onboardingGoToBrowse: String
     val settingsReshowOnboarding: String
-    val settingsReshowOnboardingDesc: String
 }

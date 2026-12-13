@@ -185,7 +185,6 @@ internal object SimplifiedChineseCoreStrings : CoreStrings {
 
     // Storage & Cache Cleaner
     override val storageCleanerTitle = "数据与存储管理"
-    override val storageCleanerDescription = "管理已下载的漫画章节与本地图片缓存以释放存储空间。"
     override val storageCleanerDownloadSize = "已下载章节占用"
     override val storageUsageCache = "图片缓存"
     override val storageUsageDatabase = "数据库"
@@ -226,7 +225,6 @@ internal object SimplifiedChineseCoreStrings : CoreStrings {
     override fun updatesRetryAfter(time: String) = "将在 $time 后重试"
     override val updatesCancelledNotice = "更新已取消，已完成的结果已保存。"
     override val historyTitle = "历史"
-    override val historyHeaderSubtitle = "继续阅读最近章节并追踪阅读记录"
     override val historySearchPlaceholder = "搜索历史记录"
     override val historyClearAll = "清空历史"
     override val historyEmptyTitle = "暂无阅读历史"

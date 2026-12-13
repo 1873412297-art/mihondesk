@@ -140,7 +140,6 @@ internal fun GeneralSettingsPane(
                     SettingsStudioCard(modifier = Modifier.fillMaxHeight()) {
                         GeneralActionRow(
                             title = strings.settingsResetHiddenSources,
-                            subtitle = strings.settingsResetHiddenSourcesDesc,
                             actionLabel = strings.settingsResetHiddenSources,
                             tag = "settings-reset-hidden-sources",
                             onClick = {
@@ -157,7 +156,6 @@ internal fun GeneralSettingsPane(
                     SettingsStudioCard(modifier = Modifier.fillMaxHeight()) {
                         GeneralActionRow(
                             title = strings.settingsReshowOnboarding,
-                            subtitle = strings.settingsReshowOnboardingDesc,
                             actionLabel = strings.settingsReshowOnboarding,
                             tag = "settings-reshow-onboarding-btn",
                             onClick = onOpenOnboarding,
@@ -228,7 +226,6 @@ private fun GeneralToggleRow(
 @Composable
 private fun GeneralActionRow(
     title: String,
-    subtitle: String,
     actionLabel: String,
     tag: String,
     onClick: () -> Unit,
@@ -246,11 +243,6 @@ private fun GeneralActionRow(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         OutlinedButton(

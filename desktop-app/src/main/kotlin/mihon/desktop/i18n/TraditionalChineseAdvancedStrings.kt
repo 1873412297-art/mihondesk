@@ -299,7 +299,6 @@ internal class TraditionalChineseAdvancedStrings(private val core: CoreStrings) 
     override val browseHideSource = "隱藏"
     override fun browseSourceHidden(name: String) = "已隱藏：$name"
     override val settingsResetHiddenSources = "恢復已隱藏圖源"
-    override val settingsResetHiddenSourcesDesc = "取消隱藏所有已手動隱藏的圖源"
     override val settingsResetHiddenSourcesSuccess = "已恢復所有已隱藏圖源"
     override val browseFilterLanguageAll = "全部"
     override val settingsShowNsfw = "顯示 NSFW 圖源與擴充功能"
@@ -320,12 +319,11 @@ internal class TraditionalChineseAdvancedStrings(private val core: CoreStrings) 
 
     // Phase 2d: Onboarding
     override val onboardingWelcomeTitle = "歡迎使用 Mihon 桌面端"
-    override val onboardingWelcomeDesc = "讓我們先完成幾項基本設定，開啟你的閱讀之旅。"
     override val onboardingStepLanguageAndTheme = "語言與外觀"
     override val onboardingStepRepo = "擴充功能儲存庫"
     override val onboardingStepRepoDesc = "添加第三方儲存庫以探索漫畫擴充，或跳過以直接查看已有圖源。"
     override val onboardingStepBackup = "備份與儲存"
-    override val onboardingStepBackupDesc = "設定檔案備份位置與自動備份週期，保護你的書架資料安全。"
+    override val onboardingStepBackupDesc = "選擇備份儲存位置和自動備份週期。"
     override val onboardingRepoUrlPlaceholder = "https://example.com/index.min.json"
     override val onboardingRepoAdd = "添加儲存庫"
     override val onboardingBackupPathLabel = "備份儲存目錄"
@@ -337,5 +335,4 @@ internal class TraditionalChineseAdvancedStrings(private val core: CoreStrings) 
     override val onboardingBtnFinish = "開始使用"
     override val onboardingGoToBrowse = "前往瀏覽頁"
     override val settingsReshowOnboarding = "重新顯示首次執行引導"
-    override val settingsReshowOnboardingDesc = "重新開啟初始設定精靈"
 }

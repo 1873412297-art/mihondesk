@@ -53,12 +53,6 @@ internal fun StepLanguageAndTheme(
         modifier = Modifier.fillMaxWidth().testTag("onboarding-step-1"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = strings.onboardingWelcomeDesc,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         // Language Selection
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(

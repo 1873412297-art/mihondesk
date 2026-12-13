@@ -86,14 +86,7 @@ internal fun BackupSettingsPane(
         // Automated Periodic Backups Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.backupAutoTitle, fontWeight = FontWeight.Bold)
-                    Text(
-                        strings.backupAutoDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(strings.backupAutoTitle, fontWeight = FontWeight.Bold)
 
                 // Frequency / Interval
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
