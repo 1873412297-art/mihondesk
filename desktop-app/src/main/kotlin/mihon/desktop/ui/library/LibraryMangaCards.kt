@@ -75,8 +75,6 @@ internal fun Modifier.librarySelectionSemantics(
     }
 }
 
-// 1. Comfortable Card: cover-led desktop card with readable metadata
-
 @Composable
 internal fun ComfortableMangaCard(
     manga: LibraryManga,
@@ -235,8 +233,6 @@ internal fun ComfortableMangaCard(
     }
 }
 
-// 2. Compact Card: Aspect ratio cover with dark gradient title overlay
-
 @Composable
 internal fun CompactMangaCard(
     manga: LibraryManga,
@@ -296,5 +292,3 @@ internal fun CompactMangaCard(
         }
     }
 }
-
-// 3. Cover Only Card: Seamless cover image matrix

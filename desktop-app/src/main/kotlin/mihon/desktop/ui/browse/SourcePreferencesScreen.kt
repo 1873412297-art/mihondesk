@@ -54,9 +54,8 @@ import mihon.desktop.logging.DesktopLogger
 import mihon.extension.model.SourceDescriptor
 
 /**
- * Desktop pixel-perfect replication of upstream Mihon's `SourcePreferencesScreen`.
- * Renders source settings with Material 3 styling, authoritative extension-host state,
- * and seamless fallback support.
+ * Desktop port of Mihon SourcePreferencesScreen with Material 3 styling
+ * and extension-host preference state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.i18n.text
@@ -119,6 +120,11 @@ internal fun DetailMessage(
 
 @Composable
 internal fun DetailLoading(showBack: Boolean, onBack: () -> Unit) {
+    var showSpinner by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(120)
+        showSpinner = true
+    }
     val focusRequester = remember { FocusRequester() }
     val strings = LocalStrings.current
     LaunchedEffect(showBack) {
@@ -142,7 +148,9 @@ internal fun DetailLoading(showBack: Boolean, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.testTag("manga-detail-loading"))
+        if (showSpinner) {
+            CircularProgressIndicator(modifier = Modifier.testTag("manga-detail-loading"))
+        }
         if (showBack) {
             TextButton(onClick = onBack, modifier = Modifier.testTag("manga-detail-back")) {
                 Text(strings.mangaDetailBack)

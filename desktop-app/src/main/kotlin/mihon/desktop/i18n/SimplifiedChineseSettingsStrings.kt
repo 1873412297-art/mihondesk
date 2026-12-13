@@ -31,6 +31,8 @@ internal class SimplifiedChineseSettingsStrings(private val core: CoreStrings) :
     override val settingsThemeAmoledSubtitle = "在深色模式下使用纯黑 (#000000) 背景与卡片表面"
     override val settingsSplashEveryLaunchTitle = "每次启动播放开启动画"
     override val settingsSplashEveryLaunchSubtitle = "启动时短暂显示 Mihondesk 标志，便于确认应用已正常启动。单击或按任意键可跳过"
+    override val settingsEnableAnimationsTitle = "播放界面动画"
+    override val settingsEnableAnimationsSubtitle = "页面之间使用淡化与小幅位移过渡；同时遵循 Windows 的减少动画设置。"
     override fun appThemeName(theme: DesktopAppTheme) = when (theme) {
         DesktopAppTheme.DEFAULT -> "墨韵纸色（默认）"
         DesktopAppTheme.MIHON_CLASSIC -> "Mihon 经典蓝绿"

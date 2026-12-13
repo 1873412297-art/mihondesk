@@ -174,7 +174,7 @@ fun BrowseScreen(
         ?: onRevokePackage?.let { callback -> { installed -> callback(installed.pkg) } }
         ?: { installed -> activeTrustStore?.revoke(installed.pkg) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp).testTag("browse-screen")) {
+    Column(modifier = Modifier.fillMaxSize().testTag("browse-screen")) {
         BrowseHeaderRow(
             state = state,
             strings = strings,
@@ -197,7 +197,6 @@ fun BrowseScreen(
 
         BrowseErrorBanner(state, strings, onRefresh)
 
-        // Content
         if (state.isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(modifier = Modifier.testTag("browse-loading-indicator"))

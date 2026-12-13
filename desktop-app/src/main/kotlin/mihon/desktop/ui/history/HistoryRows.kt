@@ -126,7 +126,7 @@ internal fun HistoryItemRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.small)
             .hoverable(interaction)
             .onSecondaryClick { showContextMenu = true },
     ) {
@@ -142,7 +142,7 @@ internal fun HistoryItemRow(
                 )
                 .testTag("history-item-${item.chapterId}"),
             color = rowBackground,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, rowBorder),
         ) {
             Row(
@@ -153,10 +153,10 @@ internal fun HistoryItemRow(
                 MangaCover(
                     thumbnailUrl = item.mangaThumbnailUrl,
                     mangaId = item.mangaId,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier
                         .size(width = 64.dp, height = 90.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .testTag("history-cover-${item.chapterId}"),
                 )
 

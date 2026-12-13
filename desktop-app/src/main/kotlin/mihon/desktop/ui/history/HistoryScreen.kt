@@ -65,6 +65,7 @@ import mihon.desktop.library.model.HistoryWithDetails
 import mihon.desktop.ui.common.DesktopTooltipBox
 import mihon.desktop.ui.common.LocalSearchFocusRequester
 import mihon.desktop.ui.common.MangaCover
+import mihon.desktop.ui.common.PageHeader
 import mihon.desktop.ui.common.onSecondaryClick
 import mihon.desktop.ui.common.searchFocusRequester
 import mihon.desktop.ui.common.trackTextInputFocus
@@ -93,49 +94,33 @@ fun HistoryScreen(
         modifier = modifier.fillMaxSize().testTag("history-screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        PageHeader(
+            title = strings.historyTitle,
+            subtitle = strings.historyHeaderSubtitle,
         ) {
-            Column {
-                Text(
-                    text = strings.historyTitle,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = strings.historyHeaderSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onOpenStats != null) {
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = onOpenStats,
-                        modifier = Modifier.testTag("history-open-stats"),
-                    ) {
-                        Text(strings.destinationLabel(mihon.desktop.navigation.DesktopDestination.Stats))
-                    }
+            if (onOpenStats != null) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onOpenStats,
+                    modifier = Modifier.testTag("history-open-stats"),
+                ) {
+                    Text(strings.destinationLabel(mihon.desktop.navigation.DesktopDestination.Stats))
                 }
-                if (groups.isNotEmpty() || query.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { showClearConfirmation = true },
-                        modifier = Modifier.testTag("history-clear-all-button"),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.historyClearAll)
-                    }
+            }
+            if (groups.isNotEmpty() || query.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { showClearConfirmation = true },
+                    modifier = Modifier.testTag("history-clear-all-button"),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.historyClearAll)
                 }
             }
         }

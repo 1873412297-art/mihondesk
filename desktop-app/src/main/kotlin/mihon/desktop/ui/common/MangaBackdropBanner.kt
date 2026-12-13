@@ -97,7 +97,7 @@ fun MangaBackdropBanner(
         if (current != null) {
             BackdropImage(current, instant = current === memoryHit, fadingAlpha = { backdropAlpha })
         }
-        // Multi-stop gradient scrim to blend seamlessly into the theme surface
+        // Multi-stop gradient scrim into the theme surface
         Box(
             modifier = Modifier
                 .fillMaxSize()

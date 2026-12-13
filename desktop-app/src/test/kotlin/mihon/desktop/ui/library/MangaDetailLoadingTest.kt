@@ -48,6 +48,7 @@ class MangaDetailLoadingTest {
                 }
             }
         }
+        mainClock.advanceTimeBy(150)
         onNodeWithTag("manga-detail-loading").assertIsDisplayed()
         onNodeWithText(label).assertIsDisplayed().performClick()
         exits shouldBe 1
@@ -63,6 +64,7 @@ class MangaDetailLoadingTest {
         }
         runOnIdle { showBack.value = false }
         onNodeWithTag("manga-detail-back").assertDoesNotExist()
+        mainClock.advanceTimeBy(150)
         onNodeWithTag("manga-detail-loading").assertIsDisplayed()
     }
 }

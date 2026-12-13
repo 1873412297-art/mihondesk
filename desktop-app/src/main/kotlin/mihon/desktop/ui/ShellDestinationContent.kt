@@ -279,35 +279,6 @@ private fun DownloadsDestination(state: DesktopShellState, actions: DesktopShell
 }
 
 @Composable
-private fun UpdatesDestination(state: DesktopShellState, actions: DesktopShellActions) {
-    if (state.isUpcomingOpen || actions.upcomingContent != null) {
-        if (actions.upcomingContent != null) {
-            actions.upcomingContent.invoke()
-        } else {
-            mihon.desktop.ui.upcoming.UpcomingScreen(
-                state = mihon.desktop.ui.upcoming.UpcomingUiState(loading = false),
-                onBack = actions.onCloseUpcoming,
-            )
-        }
-    } else {
-        mihon.desktop.ui.updates.UpdatesScreen(
-            updatedChapters = state.updatedChapters,
-            isUpdating = state.isUpdatingLibrary,
-            lastResult = state.lastUpdateResult,
-            onCheckForUpdates = actions.onCheckForUpdates,
-            onReadChapter = actions.onReadChapter,
-            onOpenUpcoming = actions.onOpenUpcoming,
-            runState = state.updateRunState,
-            progress = state.updateProgress,
-            sourceNameFor = state.sourceNameFor,
-            onCancelUpdate = actions.onCancelLibraryUpdate,
-            onMarkChapterRead = actions.onMarkUpdatesChapterRead,
-            onDownloadChapter = actions.onDownloadUpdatesChapter,
-        )
-    }
-}
-
-@Composable
 private fun SettingsDestination(
     selected: DesktopDestination,
     state: DesktopShellState,

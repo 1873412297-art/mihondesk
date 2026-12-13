@@ -158,7 +158,12 @@ internal fun DesktopShell(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopStart,
                 ) {
-                    ShellDestinationContent(state, actions, onOpenCookieManager = { isCookieManagerOpen = true })
+                    Surface(
+                        modifier = Modifier.fillMaxSize().testTag("shell-page-host"),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    ) {
+                        ShellDestinationContent(state, actions, onOpenCookieManager = { isCookieManagerOpen = true })
+                    }
                     PageTransitionProbeCycle(
                         onNavigate = actions.onDestinationSelected,
                         firstLibraryMangaId = { state.libraryState.items.firstOrNull()?.id },

@@ -114,7 +114,6 @@ fun DownloadsScreen(
                 // The shell already pads every page; a second inset pushed this page off the others' grid.
                 .testTag(DOWNLOADS_SCREEN_TEST_TAG),
         ) {
-            // Top Header
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -123,6 +122,7 @@ fun DownloadsScreen(
                 Column {
                     Text(
                         text = strings.downloadsTitle,
+                        modifier = Modifier.testTag("page-header-title"),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -239,7 +239,7 @@ fun DownloadsScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .searchFocusRequester(searchFocusRequester)
@@ -272,7 +272,7 @@ fun DownloadsScreen(
                     } else {
                         MaterialTheme.colorScheme.secondaryContainer
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("download-recovery-notice"),
                 ) {
                     Text(message, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)

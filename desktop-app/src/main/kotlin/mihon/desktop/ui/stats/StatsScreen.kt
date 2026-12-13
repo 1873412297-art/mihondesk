@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.stats.DesktopStatsData
+import mihon.desktop.ui.common.PageHeader
 import java.util.Locale
 
 const val STATS_SCREEN_TEST_TAG = "stats-screen"
@@ -70,48 +71,37 @@ fun StatsScreen(
             .testTag(STATS_SCREEN_TEST_TAG),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Header with title and refresh button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        PageHeader(
+            title = strings.statsTitle,
         ) {
-            Text(
-                text = strings.statsTitle,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onOpenHistory != null) {
-                    FilledTonalButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier.testTag("stats-open-history"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.destinationLabel(DesktopDestination.History))
-                    }
-                }
-                Button(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("stats-refresh-button"),
+            if (onOpenHistory != null) {
+                FilledTonalButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.testTag("stats-open-history"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = Icons.Rounded.History,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.statsRefresh)
+                    Text(strings.destinationLabel(DesktopDestination.History))
                 }
+            }
+            Button(
+                onClick = onRefresh,
+                modifier = Modifier.testTag("stats-refresh-button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(strings.statsRefresh)
             }
         }
 
-        // 1. Overview Section
         Text(
             text = strings.statsOverview,
             style = MaterialTheme.typography.titleLarge,
@@ -152,7 +142,6 @@ fun StatsScreen(
             )
         }
 
-        // 2. Reading Status & Progress
         val statusPalette = listOf(
             colors.primary,
             colors.tertiary,
@@ -212,7 +201,6 @@ fun StatsScreen(
             }
         }
 
-        // 3. Top Genres Preference
         StudioStatCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = strings.statsTopGenres,
@@ -232,7 +220,6 @@ fun StatsScreen(
             }
         }
 
-        // 4. Categories & Tracking
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

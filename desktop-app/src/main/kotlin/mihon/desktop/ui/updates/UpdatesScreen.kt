@@ -52,6 +52,7 @@ import mihon.desktop.i18n.UiText
 import mihon.desktop.i18n.locale
 import mihon.desktop.i18n.text
 import mihon.desktop.ui.common.MangaCover
+import mihon.desktop.ui.common.PageHeader
 import mihon.desktop.ui.common.onSecondaryClick
 import mihon.desktop.updates.LibraryUpdateResult
 import mihon.desktop.updates.UpdatedChapterItem
@@ -104,7 +105,6 @@ fun UpdatesScreen(
             // The shell already pads every page; a second inset pushed this page off the others' grid.
             .testTag(UPDATES_SCREEN_TEST_TAG),
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -113,6 +113,7 @@ fun UpdatesScreen(
             Column {
                 Text(
                     text = strings.updatesTitle,
+                    modifier = Modifier.testTag("page-header-title"),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -186,7 +187,7 @@ fun UpdatesScreen(
 
         if (isUpdating && progress != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -231,7 +232,7 @@ fun UpdatesScreen(
             notice?.let {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("library-update-recovery"),
                 ) {
                     Column(Modifier.padding(12.dp)) {

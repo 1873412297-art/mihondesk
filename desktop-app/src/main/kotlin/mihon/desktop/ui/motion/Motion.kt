@@ -118,7 +118,25 @@ fun drillInTransition(reduced: Boolean, forward: Boolean): ContentTransform {
     return enter togetherWith exit
 }
 
-/** A plain cross-fade, e.g. between the shell and the reader. */
+/** Same language as [drillInTransition]; shared name for shell hierarchy jumps. */
+fun pageHierarchyTransition(reduced: Boolean, forward: Boolean): ContentTransform =
+    drillInTransition(reduced, forward)
+
+fun pageHierarchyTransitionLight(reduced: Boolean, forward: Boolean): ContentTransform {
+    if (reduced) return EnterTransition.None togetherWith ExitTransition.None
+    val dir = if (forward) 1 else -1
+    val enter = fadeIn(tween(MotionTokens.MEDIUM, delayMillis = 40, easing = MotionTokens.EmphasizedDecelerate)) +
+        slideInHorizontally(tween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate)) { width ->
+            dir * (width / 16).coerceIn(24, 64)
+        }
+    val exit = fadeOut(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)) +
+        slideOutHorizontally(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)) { width ->
+            -dir * (width / 20).coerceIn(16, 48)
+        }
+    return enter togetherWith exit
+}
+
+/** A plain cross-fade for small in-place swaps that should not imply hierarchy. */
 fun crossFade(reduced: Boolean, durationMillis: Int = MotionTokens.MEDIUM): ContentTransform =
     if (reduced) {
         EnterTransition.None togetherWith ExitTransition.None

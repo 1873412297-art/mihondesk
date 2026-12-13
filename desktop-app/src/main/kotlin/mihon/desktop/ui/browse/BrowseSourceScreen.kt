@@ -86,7 +86,7 @@ fun BrowseSourceScreen(
         true
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp).testTag("browse-source-screen")) {
+    Column(modifier = Modifier.fillMaxSize().testTag("browse-source-screen")) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),

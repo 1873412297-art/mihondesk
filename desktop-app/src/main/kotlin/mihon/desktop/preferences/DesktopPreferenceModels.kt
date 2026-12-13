@@ -86,6 +86,8 @@ data class DesktopPreferences(
     val onboardingCompleted: Boolean = false,
     /** Appearance: play the startup splash on every launch, not only the first one. */
     val splashEveryLaunch: Boolean = true,
+    /** Appearance: play UI transition animations unless Windows reduced motion is on. */
+    val enableAnimations: Boolean = true,
     val showNsfwSources: Boolean = false,
     val hiddenSourceIds: Set<Long> = emptySet(),
     val globalSearchOnlyPinned: Boolean = false,

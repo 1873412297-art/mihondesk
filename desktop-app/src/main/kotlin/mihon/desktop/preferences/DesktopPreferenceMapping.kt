@@ -33,6 +33,7 @@ private fun Properties.readAppearance(into: DesktopPreferences): DesktopPreferen
         ?.toBooleanStrictOrNull() ?: false,
     onboardingCompleted = getProperty("onboarding.completed")?.toBooleanStrictOrNull() ?: false,
     splashEveryLaunch = getProperty("splash.every_launch")?.toBooleanStrictOrNull() ?: true,
+    enableAnimations = getProperty("ui.enable_animations")?.toBooleanStrictOrNull() ?: true,
 )
 
 private fun Properties.readLibrary(into: DesktopPreferences): DesktopPreferences = into.copy(
@@ -171,6 +172,7 @@ private fun Properties.writeAppearance(preferences: DesktopPreferences) {
     setProperty("window.use_system_title_bar", preferences.useSystemTitleBar.toString())
     setProperty("onboarding.completed", preferences.onboardingCompleted.toString())
     setProperty("splash.every_launch", preferences.splashEveryLaunch.toString())
+    setProperty("ui.enable_animations", preferences.enableAnimations.toString())
     remove("window.x")
     remove("window.y")
     remove("window.width")

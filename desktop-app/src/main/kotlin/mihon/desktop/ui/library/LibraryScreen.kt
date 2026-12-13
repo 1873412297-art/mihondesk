@@ -1,5 +1,6 @@
 package mihon.desktop.ui.library
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +26,9 @@ import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.ui.closeOnMouseBack
 import mihon.desktop.ui.common.KeepAliveLayer
 import mihon.desktop.ui.common.LocalSpacing
+import mihon.desktop.ui.motion.LocalReducedMotion
+import mihon.desktop.ui.motion.hierarchyEnterLight
+import mihon.desktop.ui.motion.hierarchyExitLight
 import kotlin.math.roundToInt
 
 @Composable
@@ -238,56 +242,69 @@ fun LibraryScreen(
                             .testTag("library-grid-pane"),
                     )
 
-                    if (sideBySide) {
-                        DetailPaneDivider(
-                            onDrag = { deltaPx ->
-                                val base = livePaneWidthPx.floatValue.takeUnless(Float::isNaN)
-                                    ?: with(density) { paneWidth.toPx() }
-                                livePaneWidthPx.floatValue = base - deltaPx
-                            },
-                            onDragEnd = {
-                                val finalPx = livePaneWidthPx.floatValue.takeUnless(Float::isNaN)
-                                    ?: with(density) { paneWidth.toPx() }
-                                val finalWidth = with(density) { finalPx.toDp() }
-                                livePaneWidthPx.floatValue = Float.NaN
-                                if (finalWidth < DETAIL_PANE_MIN_WIDTH - DETAIL_PANE_CLOSE_SLACK) {
-                                    // Dragged to the far right: close and keep the last good width.
-                                    rawPaneWidth = if (detailPaneWidthDp > 0) detailPaneWidthDp.dp else defaultPane
-                                    onBackFromDetail()
-                                } else {
-                                    rawPaneWidth = finalWidth.coerceIn(DETAIL_PANE_MIN_WIDTH, maxPane)
-                                    onDetailPaneWidthChange(rawPaneWidth.value.toInt())
-                                }
-                            },
-                        )
-                        DetailPaneCard(
-                            selectedMangaId = state.selectedMangaId,
-                            onClose = onBackFromDetail,
-                            modifier = Modifier
-                                .livePaneWidth(livePaneWidthPx, paneWidth, DETAIL_PANE_MIN_WIDTH, maxPane)
-                                .fillMaxHeight()
-                                .padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
-                        ) {
-                            MangaDetailScreen(
-                                state = detailState,
-                                sourceBaseUrl = detailState.manga?.sourceId?.let(sourceBaseUrlFor),
-                                onBack = onBackFromDetail,
-                                actions = resolvedMangaDetailActions,
-                                onRetry = onDetailRetry,
-                                onToggleLibrary = onToggleMangaLibrary,
-                                onRefreshSource = onRefreshMangaSource,
-                                isLibraryActionRunning = isMangaLibraryActionRunning,
-                                isRefreshingSource = isMangaSourceRefreshing,
-                                onOpenChapterInWebView = onOpenChapterInWebView,
-                                showBack = false,
-                                onClose = onBackFromDetail,
-                                modifier = Modifier.fillMaxSize(),
+                    AnimatedVisibility(
+                        visible = sideBySide,
+                        enter = hierarchyEnterLight(reduced = LocalReducedMotion.current, forward = true),
+                        exit = hierarchyExitLight(reduced = LocalReducedMotion.current, forward = false),
+                        label = "library-side-detail",
+                    ) {
+                        Row {
+                            DetailPaneDivider(
+                                onDrag = { deltaPx ->
+                                    val base = livePaneWidthPx.floatValue.takeUnless(Float::isNaN)
+                                        ?: with(density) { paneWidth.toPx() }
+                                    livePaneWidthPx.floatValue = base - deltaPx
+                                },
+                                onDragEnd = {
+                                    val finalPx = livePaneWidthPx.floatValue.takeUnless(Float::isNaN)
+                                        ?: with(density) { paneWidth.toPx() }
+                                    val finalWidth = with(density) { finalPx.toDp() }
+                                    livePaneWidthPx.floatValue = Float.NaN
+                                    if (finalWidth < DETAIL_PANE_MIN_WIDTH - DETAIL_PANE_CLOSE_SLACK) {
+                                        rawPaneWidth = if (detailPaneWidthDp > 0) detailPaneWidthDp.dp else defaultPane
+                                        onBackFromDetail()
+                                    } else {
+                                        rawPaneWidth = finalWidth.coerceIn(DETAIL_PANE_MIN_WIDTH, maxPane)
+                                        onDetailPaneWidthChange(rawPaneWidth.value.toInt())
+                                    }
+                                },
                             )
+                            DetailPaneCard(
+                                selectedMangaId = state.selectedMangaId,
+                                onClose = onBackFromDetail,
+                                animateAppearance = false,
+                                modifier = Modifier
+                                    .livePaneWidth(livePaneWidthPx, paneWidth, DETAIL_PANE_MIN_WIDTH, maxPane)
+                                    .fillMaxHeight()
+                                    .padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
+                            ) {
+                                MangaDetailScreen(
+                                    state = detailState,
+                                    sourceBaseUrl = detailState.manga?.sourceId?.let(sourceBaseUrlFor),
+                                    onBack = onBackFromDetail,
+                                    actions = resolvedMangaDetailActions,
+                                    onRetry = onDetailRetry,
+                                    onToggleLibrary = onToggleMangaLibrary,
+                                    onRefreshSource = onRefreshMangaSource,
+                                    isLibraryActionRunning = isMangaLibraryActionRunning,
+                                    isRefreshingSource = isMangaSourceRefreshing,
+                                    onOpenChapterInWebView = onOpenChapterInWebView,
+                                    showBack = false,
+                                    onClose = onBackFromDetail,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
             }
-            if (fullDetail) {
+            val reduced = LocalReducedMotion.current
+            AnimatedVisibility(
+                visible = fullDetail,
+                enter = hierarchyEnterLight(reduced, forward = true),
+                exit = hierarchyExitLight(reduced, forward = false),
+                label = "library-full-detail",
+            ) {
                 MangaDetailScreen(
                     state = detailState,
                     sourceBaseUrl = detailState.manga?.sourceId?.let(sourceBaseUrlFor),
@@ -305,7 +322,6 @@ fun LibraryScreen(
             }
         }
 
-        // Filter & Sort Dialog
         if (state.isFilterDialogOpen) {
             LibraryFilterDialog(
                 filterState = state.filterState,
@@ -316,7 +332,6 @@ fun LibraryScreen(
             )
         }
 
-        // Batch Category Dialog
         if (state.isBatchCategoryDialogOpen) {
             BatchCategorySelectionDialog(
                 categories = selectableUserCategories(state.categories),
@@ -336,51 +351,4 @@ fun LibraryScreen(
             )
         }
     }
-}
-
-/** Registers LIFO back handlers so mouse Back / Alt+Left / Backspace dismiss dialogs, selection, then details. */
-@Composable
-private fun RegisterLibraryBackHandlers(
-    state: LibraryUiState,
-    standaloneDetails: Boolean,
-    onBackFromDetail: () -> Unit,
-    onDeselectAll: () -> Unit,
-    onBatchCloseCategoryDialog: () -> Unit,
-    onCloseFilterDialog: () -> Unit,
-    onDuplicateDismiss: () -> Unit,
-) {
-    DesktopBackHandler(enabled = state.selectedMangaId != null && !standaloneDetails) {
-        onBackFromDetail()
-        true
-    }
-    DesktopBackHandler(enabled = state.selectionState.isAnySelected) {
-        onDeselectAll()
-        true
-    }
-    DesktopBackHandler(enabled = state.isBatchCategoryDialogOpen) {
-        onBatchCloseCategoryDialog()
-        true
-    }
-    DesktopBackHandler(enabled = state.isFilterDialogOpen) {
-        onCloseFilterDialog()
-        true
-    }
-    DesktopBackHandler(enabled = state.duplicateDialog != null) {
-        onDuplicateDismiss()
-        true
-    }
-}
-
-/** Reads the live divider width in the layout phase so pointer moves do not recompose the screen. */
-private fun Modifier.livePaneWidth(
-    livePx: androidx.compose.runtime.MutableFloatState,
-    settled: Dp,
-    min: Dp,
-    max: Dp,
-): Modifier = layout { measurable, constraints ->
-    val live = livePx.floatValue
-    val width = (if (live.isNaN()) settled.roundToPx() else live.roundToInt())
-        .coerceIn(min.roundToPx(), max.roundToPx())
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(width, placeable.height) { placeable.place(0, 0) }
 }

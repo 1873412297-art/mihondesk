@@ -49,7 +49,7 @@ internal fun StudioStatCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         tonalElevation = 1.dp,
@@ -72,7 +72,7 @@ internal fun OverviewCard(
 ) {
     StudioStatCard(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.small,
             color = accentColor.copy(alpha = 0.14f),
             modifier = Modifier.size(36.dp),
         ) {
@@ -313,7 +313,7 @@ internal fun GenreBarItem(rank: Int, genre: String, count: Int, percentage: Floa
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                 ) {
                     Text(

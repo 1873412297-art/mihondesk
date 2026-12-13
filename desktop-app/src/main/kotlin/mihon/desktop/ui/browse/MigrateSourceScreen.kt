@@ -90,7 +90,7 @@ fun MigrateSourceScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp).testTag("migrate-source-screen"),
+        modifier = Modifier.fillMaxSize().testTag("migrate-source-screen"),
     ) {
         if (selectedSource == null) {
             // Level 1: List sources that have manga in library

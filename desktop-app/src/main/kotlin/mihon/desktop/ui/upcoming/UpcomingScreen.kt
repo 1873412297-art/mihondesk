@@ -84,7 +84,7 @@ fun UpcomingScreen(
             )
             HorizontalDivider()
             Row(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(modifier = Modifier.width(360.dp).fillMaxHeight()) {

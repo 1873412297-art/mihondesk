@@ -169,6 +169,10 @@ private fun AppProviders(
             LocalMouseBackGuard provides mouseBackGuard,
             LocalContinueReadingCollapse provides app.state.continueReadingCollapse,
             mihon.desktop.ui.warmup.LocalStartupWarmupEnabled provides !app.state.showFirstRunSplash,
+            mihon.desktop.ui.motion.LocalReducedMotion provides (
+                !app.state.preferences.enableAnimations ||
+                    mihon.desktop.platform.rememberWindowsReducedMotion()
+                ),
             content = content,
         )
     }
@@ -251,12 +255,14 @@ private fun AppDestinationRoute(
     }
     OnlineMangaCacheRetention(destination, live.mangaDetailState, runtime)
     val backupState by app.backup.state.collectAsState()
-    // Entering or leaving the reader cross-fades; chapter changes inside the reader and page changes
-    // inside the shell keep their own (or no) transitions because the key only says "reader or not".
+    // Reader enter/exit uses the shared hierarchy motion; in-reader chapter changes keep their own.
     val reduced = mihon.desktop.ui.motion.LocalReducedMotion.current
     androidx.compose.animation.AnimatedContent(
         targetState = destination,
-        transitionSpec = { mihon.desktop.ui.motion.crossFade(reduced) },
+        transitionSpec = {
+            val forward = targetState is DesktopDestination.Reader
+            mihon.desktop.ui.motion.pageHierarchyTransitionLight(reduced, forward)
+        },
         contentKey = { it is DesktopDestination.Reader },
         label = "reader",
     ) { target ->

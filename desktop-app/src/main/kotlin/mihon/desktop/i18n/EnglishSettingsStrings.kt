@@ -33,6 +33,9 @@ internal class EnglishSettingsStrings(private val core: CoreStrings) : SettingsS
     override val settingsSplashEveryLaunchSubtitle =
         "Briefly shows the Mihondesk mark at startup so you can tell the app started normally. " +
             "Click or press any key to skip"
+    override val settingsEnableAnimationsTitle = "Play interface animations"
+    override val settingsEnableAnimationsSubtitle =
+        "Fade and small slide transitions between pages. Also respects Windows reduced-motion settings."
     override fun appThemeName(theme: DesktopAppTheme) = when (theme) {
         DesktopAppTheme.DEFAULT -> "MihonDesk Ink (Default)"
         DesktopAppTheme.MIHON_CLASSIC -> "Mihon Classic"

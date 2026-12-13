@@ -131,15 +131,15 @@ internal fun DetailPaneCard(
     selectedMangaId: Long?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    animateAppearance: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(selectedMangaId) { runCatching { focus.requestFocus() } }
-    // Slides in from the trailing edge when the pane opens; switching books inside it cross-fades.
     val reduced = mihon.desktop.ui.motion.LocalReducedMotion.current
-    val appear = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (reduced) {
+    val appear = remember { androidx.compose.animation.core.Animatable(if (reduced || !animateAppearance) 1f else 0f) }
+    LaunchedEffect(animateAppearance) {
+        if (!animateAppearance || reduced) {
             appear.snapTo(1f)
         } else {
             appear.animateTo(
@@ -155,7 +155,7 @@ internal fun DetailPaneCard(
         modifier = modifier
             .graphicsLayer {
                 alpha = appear.value.coerceIn(0f, 1f)
-                translationX = (1f - appear.value) * 44.dp.toPx()
+                translationX = if (animateAppearance) (1f - appear.value) * 44.dp.toPx() else 0f
             }
             .focusRequester(focus)
             .focusable()

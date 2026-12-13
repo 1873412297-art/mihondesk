@@ -70,7 +70,6 @@ internal fun AppearanceSettingsPane(
             fontWeight = FontWeight.Bold,
         )
 
-        // 1. Theme Mode & Interface Density Bento Row
         SettingsBentoGrid(
             items = listOf(
                 {
@@ -111,7 +110,6 @@ internal fun AppearanceSettingsPane(
             ),
         )
 
-        // 2. AMOLED & Startup Splash Bento Row
         SettingsBentoGrid(
             items = listOf(
                 {
@@ -175,7 +173,35 @@ internal fun AppearanceSettingsPane(
             ),
         )
 
-        // 3. Theme Palette Grid Selector
+        SettingsStudioCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(strings.settingsEnableAnimationsTitle, fontWeight = FontWeight.Bold)
+                    Text(
+                        strings.settingsEnableAnimationsSubtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = preferences.enableAnimations,
+                    onCheckedChange = { isChecked ->
+                        val updated = presenter.updatePreferences { it.copy(enableAnimations = isChecked) }
+                        onPreferencesChanged?.invoke(updated)
+                    },
+                    modifier = Modifier.testTag("enable-animations-switch"),
+                )
+            }
+        }
+
+        // Theme palette
         SettingsStudioCard {
             Text(strings.settingsAppThemeTitle, fontWeight = FontWeight.Bold)
 

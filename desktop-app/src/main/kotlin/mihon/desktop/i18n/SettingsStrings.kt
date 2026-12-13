@@ -36,6 +36,8 @@ interface SettingsStrings {
     val settingsThemeAmoledSubtitle: String
     val settingsSplashEveryLaunchTitle: String
     val settingsSplashEveryLaunchSubtitle: String
+    val settingsEnableAnimationsTitle: String
+    val settingsEnableAnimationsSubtitle: String
     fun appThemeName(theme: DesktopAppTheme): String
 
     // Settings - Reader
