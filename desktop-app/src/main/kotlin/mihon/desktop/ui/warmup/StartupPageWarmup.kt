@@ -25,6 +25,9 @@ sealed interface StartupWarmupStep<out K> {
     /** Mounts the tiny [NativeDrawWarmup] overlay for a couple of frames, then removes it. */
     data object NativeDraw : StartupWarmupStep<Nothing>
 
+    /** Mounts a synthetic manga detail page (loading, then loaded) under the shell for a few frames. */
+    data object DetailPage : StartupWarmupStep<Nothing>
+
     /** Pre-mounts the kept-alive page [key] off screen; [awaitReady] first (bounded by a timeout). */
     class Page<K>(val key: K, val awaitReady: suspend () -> Unit = {}) : StartupWarmupStep<K>
 }
@@ -35,7 +38,7 @@ data class StartupWarmupTimings(
     val settleMs: Long = 600L,
     val pauseMs: Long = 200L,
     val readyTimeoutMs: Long = 1_500L,
-    val stepTimeoutMs: Long = 2_000L,
+    val stepTimeoutMs: Long = 3_000L,
 )
 
 /**
@@ -49,6 +52,8 @@ class StartupPageWarmupState<K : Any> {
         private set
     var nativeWarmupVisible by mutableStateOf(false)
         private set
+    var detailWarmupVisible by mutableStateOf(false)
+        private set
 
     private var pending: CompletableDeferred<Unit>? = null
 
@@ -58,6 +63,10 @@ class StartupPageWarmupState<K : Any> {
 
     fun onNativeWarmed() {
         if (nativeWarmupVisible) pending?.complete(Unit)
+    }
+
+    fun onDetailWarmed() {
+        if (detailWarmupVisible) pending?.complete(Unit)
     }
 
     suspend fun run(steps: List<StartupWarmupStep<K>>, timings: StartupWarmupTimings = StartupWarmupTimings()) {
@@ -71,6 +80,7 @@ class StartupPageWarmupState<K : Any> {
         } finally {
             warmKey = null
             nativeWarmupVisible = false
+            detailWarmupVisible = false
             pending = null
         }
     }
@@ -83,6 +93,12 @@ class StartupPageWarmupState<K : Any> {
                 nativeWarmupVisible = true
                 withTimeoutOrNull(timings.stepTimeoutMs) { done.await() }
                 nativeWarmupVisible = false
+            }
+            StartupWarmupStep.DetailPage -> {
+                pending = done
+                detailWarmupVisible = true
+                withTimeoutOrNull(timings.stepTimeoutMs) { done.await() }
+                detailWarmupVisible = false
             }
             is StartupWarmupStep.Page -> {
                 withTimeoutOrNull(timings.readyTimeoutMs) { step.awaitReady() }

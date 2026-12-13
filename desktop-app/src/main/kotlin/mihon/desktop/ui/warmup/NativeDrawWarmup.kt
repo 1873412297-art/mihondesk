@@ -92,7 +92,7 @@ fun NativeDrawWarmup(onDone: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun warmupBitmap(): ImageBitmap = ImageBitmap(16, 16).also { bitmap ->
+internal fun warmupBitmap(): ImageBitmap = ImageBitmap(16, 16).also { bitmap ->
     val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
     canvas.drawRect(0f, 0f, 16f, 16f, Paint().apply { color = Color(0xFF8A6D3B) })
     canvas.drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color(0xFF2F4F6F) })

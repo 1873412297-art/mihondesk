@@ -7,8 +7,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,7 +20,9 @@ import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.ui.common.KeepAlivePages
+import mihon.desktop.ui.common.frozenWhileHidden
 import mihon.desktop.ui.library.LibraryScreen
+import mihon.desktop.ui.warmup.DetailPageWarmup
 import mihon.desktop.ui.warmup.LocalStartupWarmupEnabled
 import mihon.desktop.ui.warmup.NativeDrawWarmup
 import mihon.desktop.ui.warmup.StartupPageWarmupState
@@ -45,16 +49,24 @@ internal fun ShellDestinationContent(
     if (state.selected == DesktopDestination.Settings || state.selected == DesktopDestination.About) {
         settingsPage.last = state.selected
     }
+    // The page lambda captures only this holder, so it never changes and hidden pages are not
+    // invalidated by shell state changes; each page reads the holder only while it is shown.
+    val inputs =
+        remember { ShellPageInputsHolder(ShellPageInputs(state, actions, onOpenCookieManager, settingsPage.last)) }
+    inputs.publish(state, actions, onOpenCookieManager, settingsPage.last)
     val warmup = rememberShellStartupWarmup(state, actions)
     Box(Modifier.fillMaxSize()) {
+        // Under the pages: the active page is opaque to input and draws over this 1% alpha warmup.
+        if (warmup.detailWarmupVisible) DetailPageWarmup(onDone = warmup::onDetailWarmed)
         KeepAlivePages(
             activeKey = shellPageKey(state.selected),
             modifier = Modifier.fillMaxSize(),
             warmKey = warmup.warmKey,
             onWarmed = warmup::onWarmed,
         ) { page ->
-            val selected = if (page == DesktopDestination.Settings) settingsPage.last else page
-            DestinationPage(selected, state, actions, onOpenCookieManager)
+            val live = frozenWhileHidden { inputs.current }
+            val selected = if (page == DesktopDestination.Settings) live.settingsLast else page
+            DestinationPage(selected, live.state, live.actions, live.onOpenCookieManager)
         }
         if (warmup.nativeWarmupVisible) NativeDrawWarmup(onDone = warmup::onNativeWarmed)
     }
@@ -63,7 +75,8 @@ internal fun ShellDestinationContent(
 /**
  * Post-startup idle warmup (once per process, after the splash): draws the first-use native paths
  * (blur, text, chart) once, then pre-mounts Browse and Stats off screen so their first visit does
- * not pay for first composition and first draw. Stats data is loaded (on IO) before its warm draw;
+ * not pay for first composition and first draw, and finally builds a synthetic manga detail page
+ * (loading, then loaded) once under the shell for the same reason. Stats data is loaded (on IO) before its warm draw;
  * Browse loads its data when first warmed and is drawn again once it has arrived.
  */
 @Composable
@@ -87,6 +100,7 @@ private fun rememberShellStartupWarmup(
                         snapshotFlow { currentState.statsData.isLoading }.first { !it }
                     },
                     StartupWarmupStep.Page(DesktopDestination.Browse) { delay(BROWSE_REWARM_DELAY_MS) },
+                    StartupWarmupStep.DetailPage,
                 ),
             )
         } finally {
@@ -98,6 +112,31 @@ private fun rememberShellStartupWarmup(
 
 /** Lets Browse's first-warm data load land before it is drawn a second time. */
 private const val BROWSE_REWARM_DELAY_MS = 600L
+
+/** What a kept-alive page renders from; replaced as a whole whenever any part changes. */
+private class ShellPageInputs(
+    val state: DesktopShellState,
+    val actions: DesktopShellActions,
+    val onOpenCookieManager: () -> Unit,
+    val settingsLast: DesktopDestination,
+)
+
+private class ShellPageInputsHolder(initial: ShellPageInputs) {
+    var current by mutableStateOf(initial)
+        private set
+
+    fun publish(
+        state: DesktopShellState,
+        actions: DesktopShellActions,
+        onOpenCookieManager: () -> Unit,
+        settingsLast: DesktopDestination,
+    ) {
+        val c = current
+        val same = c.state === state && c.actions === actions &&
+            c.onOpenCookieManager === onOpenCookieManager && c.settingsLast == settingsLast
+        if (!same) current = ShellPageInputs(state, actions, onOpenCookieManager, settingsLast)
+    }
+}
 
 /** Settings and About share one kept-alive page. */
 internal fun shellPageKey(destination: DesktopDestination): DesktopDestination =

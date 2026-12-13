@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -170,6 +171,48 @@ class KeepAlivePagesWarmTest {
         seenWarming["a"] shouldBe false
         onNodeWithTag("page-a").performClick()
         clicks["a"] shouldBe 1
+    }
+
+    @Test
+    fun `hidden pages do not recompose when the shell inputs they read change`() = runComposeUiTest {
+        val input = mutableIntStateOf(0)
+        val composed = mutableMapOf<String, Int>()
+        val shown = mutableMapOf<String, Int>()
+        var active by mutableStateOf("a")
+        var warm by mutableStateOf<String?>("b")
+        setContent {
+            Box(Modifier.size(400.dp)) {
+                // The page lambda captures only `input`, like the shell's input holder: it never changes.
+                KeepAlivePages(activeKey = active, warmKey = warm, onWarmed = { warm = null }) { key ->
+                    val v = frozenWhileHidden { input.intValue }
+                    SideEffect {
+                        composed.merge(key, 1, Int::plus)
+                        shown[key] = v
+                    }
+                    Text("$key:$v")
+                }
+            }
+        }
+        waitForIdle()
+        warm shouldBe null
+        val before = composed.toMap()
+        repeat(5) {
+            input.intValue++
+            waitForIdle()
+        }
+        // Hidden "b" is not recomposed; the shown page "a" follows every change.
+        composed["b"] shouldBe before["b"]
+        shown["b"] shouldBe 0
+        composed["a"] shouldBe before["a"]?.plus(5)
+        shown["a"] shouldBe 5
+        // Showing it again picks the newest value up.
+        active = "b"
+        waitForIdle()
+        shown["b"] shouldBe 5
+        input.intValue++
+        waitForIdle()
+        shown["b"] shouldBe 6
+        shown["a"] shouldBe 5
     }
 
     @Test

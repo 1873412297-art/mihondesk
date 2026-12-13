@@ -36,7 +36,7 @@ private const val BACKDROP_ALPHA = 0.36f
 
 /** A memory hit is drawn at full backdrop alpha on frame 1; an async load fades in. */
 @Composable
-private fun BackdropImage(bitmap: ImageBitmap, instant: Boolean, fadingAlpha: () -> Float) {
+internal fun BackdropImage(bitmap: ImageBitmap, instant: Boolean, fadingAlpha: () -> Float) {
     Image(
         bitmap = bitmap,
         contentDescription = null,
