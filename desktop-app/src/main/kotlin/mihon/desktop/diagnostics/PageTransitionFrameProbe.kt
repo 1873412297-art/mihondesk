@@ -6,27 +6,31 @@ import androidx.compose.runtime.withFrameNanos
 import java.awt.GraphicsEnvironment
 
 /**
- * Samples real display frame timestamps for [sampleMs] after [transitionKey] changes.
+ * Samples real display frame timestamps for [sampleMs] after [transitionKey] or [enabled] changes,
+ * while [enabled]. A kept-alive page passes its active flag as [enabled], so each return to the
+ * page is sampled even though the page itself is not recomposed from scratch.
  * No-op when [PageTransitionProbeConfig] is disabled, so production animations are untouched.
  */
 @Composable
 fun PageTransitionFrameProbe(
     transitionKey: Any?,
     label: String,
+    enabled: Boolean = true,
 ) {
     if (!PageTransitionProbeConfig.isEnabled()) return
-    PageTransitionFrameProbeActive(transitionKey, label)
+    PageTransitionFrameProbeActive(transitionKey, label, enabled)
 }
 
 @Composable
 private fun PageTransitionFrameProbeActive(
     transitionKey: Any?,
     label: String,
+    enabled: Boolean,
 ) {
     val sampleMs = PageTransitionProbeConfig.sampleMs()
     val reportPath = PageTransitionProbeConfig.reportPath() ?: return
-    LaunchedEffect(transitionKey) {
-        if (!PageTransitionProbeConfig.shouldRecord()) return@LaunchedEffect
+    LaunchedEffect(transitionKey, enabled) {
+        if (!enabled || !PageTransitionProbeConfig.shouldRecord()) return@LaunchedEffect
         val frames = ArrayList<Long>(sampleMs.toInt() + 16)
         val start = withFrameNanos { it }
         frames += start

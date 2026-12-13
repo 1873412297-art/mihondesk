@@ -1,23 +1,23 @@
 package mihon.desktop.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.navigation.DesktopDestination
+import mihon.desktop.ui.common.KeepAlivePages
 import mihon.desktop.ui.library.LibraryScreen
-import mihon.desktop.ui.motion.LocalReducedMotion
-import mihon.desktop.ui.motion.fadeThrough
 
 /**
- * The page for the selected top-level destination. Switching pages cross-fades: the old page
- * fades out while the new one fades in. Settings and About are one page (About is a section),
- * so moving between them does not animate.
+ * The page for the selected top-level destination. Visited pages stay composed (see
+ * [KeepAlivePages]) so returning to one, above all the library grid, does not rebuild it; switching
+ * pages cross-fades for 140 ms. Settings and About are one page (About is a section), so moving
+ * between them does not animate.
  */
 @Composable
 internal fun ShellDestinationContent(
@@ -29,19 +29,27 @@ internal fun ShellDestinationContent(
         transitionKey = state.selected,
         label = "shell:" + state.selected.name,
     )
-    val reduced = LocalReducedMotion.current
-    AnimatedContent(
-        targetState = state.selected,
+    val settingsPage = remember { SettingsPageMemory() }
+    if (state.selected == DesktopDestination.Settings || state.selected == DesktopDestination.About) {
+        settingsPage.last = state.selected
+    }
+    KeepAlivePages(
+        activeKey = shellPageKey(state.selected),
         modifier = Modifier.fillMaxSize(),
-        transitionSpec = { fadeThrough(reduced) },
-        contentKey = { if (it == DesktopDestination.About) DesktopDestination.Settings else it },
-        label = "destination",
-    ) { selected ->
+    ) { page ->
+        val selected = if (page == DesktopDestination.Settings) settingsPage.last else page
         DestinationPage(selected, state, actions, onOpenCookieManager)
     }
 }
 
-/** [selected] is the page being drawn; while a page fades out it differs from `state.selected`. */
+/** Settings and About share one kept-alive page. */
+internal fun shellPageKey(destination: DesktopDestination): DesktopDestination =
+    if (destination == DesktopDestination.About) DesktopDestination.Settings else destination
+
+/** Whether the shared Settings page last showed Settings or About; kept while it is hidden. */
+private class SettingsPageMemory(var last: DesktopDestination = DesktopDestination.Settings)
+
+/** [selected] is the page being drawn; a hidden or fading page differs from `state.selected`. */
 @Composable
 private fun DestinationPage(
     selected: DesktopDestination,

@@ -17,8 +17,10 @@ fun DesktopBackHandler(
 ) {
     val navigator = LocalDesktopNavigator.current ?: return
     val currentOnBack by rememberUpdatedState(onBack)
-    DisposableEffect(navigator, enabled) {
-        if (!enabled) return@DisposableEffect onDispose {}
+    // A kept-alive page that is hidden must not consume Back.
+    val active = enabled && LocalShellPageActive.current
+    DisposableEffect(navigator, active) {
+        if (!active) return@DisposableEffect onDispose {}
         val unregister = navigator.registerBackHandler { currentOnBack() }
         onDispose { unregister() }
     }

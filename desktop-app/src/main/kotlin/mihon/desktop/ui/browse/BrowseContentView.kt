@@ -157,8 +157,10 @@ fun BrowseContentView(
     }
 
     val snackbarHostState = LocalSnackbarHostState.current
-    LaunchedEffect(Unit) {
-        presenter.reloadPreferences()
+    // Browse stays composed while other pages are shown, so reload on every visit, not once.
+    val pageActive = mihon.desktop.navigation.LocalShellPageActive.current
+    LaunchedEffect(pageActive) {
+        if (pageActive) presenter.reloadPreferences()
     }
     LaunchedEffect(presenter) {
         presenter.snackbarEvents.collect { message ->

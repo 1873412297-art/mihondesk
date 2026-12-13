@@ -23,6 +23,7 @@ import mihon.desktop.category.selectableUserCategories
 import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.navigation.DesktopBackHandler
 import mihon.desktop.ui.closeOnMouseBack
+import mihon.desktop.ui.common.KeepAliveLayer
 import mihon.desktop.ui.common.LocalSpacing
 import kotlin.math.roundToInt
 
@@ -165,6 +166,8 @@ fun LibraryScreen(
         PageTransitionFrameProbe(
             transitionKey = selected || standaloneDetails,
             label = if (selected || standaloneDetails) "library-detail" else "library-grid",
+            // The shell keeps this screen alive; sample every return to it, never while hidden.
+            enabled = mihon.desktop.navigation.LocalShellPageActive.current,
         )
         val density = androidx.compose.ui.platform.LocalDensity.current
         val defaultPane = maxWidth * DETAIL_PANE_DEFAULT_FRACTION
@@ -184,22 +187,10 @@ fun LibraryScreen(
         val sideBySide = selected && !standaloneDetails &&
             gridFitsTwoColumns(state.displayMode, gridWidth, state.gridSize, LocalSpacing.current.gridGap)
         androidx.compose.runtime.CompositionLocalProvider(LocalLibraryScrollStates provides scrollStates) {
-            if ((selected && !sideBySide) || standaloneDetails) {
-                MangaDetailScreen(
-                    state = detailState,
-                    sourceBaseUrl = detailState.manga?.sourceId?.let(sourceBaseUrlFor),
-                    onBack = onBackFromDetail,
-                    actions = resolvedMangaDetailActions,
-                    onRetry = onDetailRetry,
-                    onToggleLibrary = onToggleMangaLibrary,
-                    onRefreshSource = onRefreshMangaSource,
-                    isLibraryActionRunning = isMangaLibraryActionRunning,
-                    isRefreshingSource = isMangaSourceRefreshing,
-                    onOpenChapterInWebView = onOpenChapterInWebView,
-                    showBack = true,
-                    modifier = Modifier.fillMaxSize().closeOnMouseBack(onBackFromDetail),
-                )
-            } else {
+            val fullDetail = (selected && !sideBySide) || standaloneDetails
+            // The grid stays composed (hidden, not disposed) under a full-page detail, so closing the
+            // detail shows the same grid instead of rebuilding it.
+            KeepAliveLayer(visible = !fullDetail) {
                 Row(modifier = Modifier.fillMaxSize().closeOnMouseBack(if (sideBySide) onBackFromDetail else null)) {
                     LibraryPane(
                         state = state,
@@ -295,6 +286,22 @@ fun LibraryScreen(
                         }
                     }
                 }
+            }
+            if (fullDetail) {
+                MangaDetailScreen(
+                    state = detailState,
+                    sourceBaseUrl = detailState.manga?.sourceId?.let(sourceBaseUrlFor),
+                    onBack = onBackFromDetail,
+                    actions = resolvedMangaDetailActions,
+                    onRetry = onDetailRetry,
+                    onToggleLibrary = onToggleMangaLibrary,
+                    onRefreshSource = onRefreshMangaSource,
+                    isLibraryActionRunning = isMangaLibraryActionRunning,
+                    isRefreshingSource = isMangaSourceRefreshing,
+                    onOpenChapterInWebView = onOpenChapterInWebView,
+                    showBack = true,
+                    modifier = Modifier.fillMaxSize().closeOnMouseBack(onBackFromDetail),
+                )
             }
         }
 
