@@ -68,6 +68,7 @@ fun main(args: Array<String>) {
         DesktopLogger.init(profile.logs)
         DesktopLogger.info("Main", "Starting Mihondesk with args: ${args.joinToString(" ")}")
         StartupTrace.mark("main() entered (JVM started)")
+        if (interactiveStartup) mihon.desktop.platform.TouchScrollEventQueue.install()
         DesktopProfileLock.acquire(profile.root).use {
             // Close the race with an updater creating the guard after our initial check.
             PortableUpdateGuard.requireAllowed(executableDirectory, parsedCommand, System.getenv())

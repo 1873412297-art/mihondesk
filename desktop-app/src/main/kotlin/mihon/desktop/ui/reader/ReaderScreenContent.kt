@@ -12,17 +12,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import mihon.desktop.i18n.DesktopStrings
+import mihon.desktop.platform.TouchScrollPhase
 import mihon.desktop.reader.input.InputPoint
 import mihon.desktop.ui.common.TextInputTracker
+import mihon.reader.model.ReaderPan
 import mihon.reader.model.ReadingMode
 import mihon.reader.session.ReaderLoadState
 import mihon.reader.session.ReaderState
@@ -89,6 +93,10 @@ private fun Modifier.readerScreenInputs(
     .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
         if (!ready) return@onPointerEvent
         val change = event.changes.firstOrNull() ?: return@onPointerEvent
+        TouchScrollPhase.of(event.nativeEvent)?.let { phase ->
+            holder.handleTouchScroll(phase, change.position, state, event)
+            return@onPointerEvent
+        }
         val deltaPixels = change.scrollDelta.y
         if (deltaPixels == 0f) return@onPointerEvent
         holder.focusRequester.requestFocus()
@@ -283,4 +291,27 @@ private fun BoxScope.ReaderHudHost(
         spreadHudMessage = holder.spreadHudMessage,
         isPageFlashing = holder.isPageFlashing,
     )
+}
+
+/** JBR touch scrolling: pans a paged reader and never acts as a wheel notch that turns pages. */
+private fun ReaderScreenState.handleTouchScroll(
+    phase: TouchScrollPhase,
+    position: Offset,
+    state: ReaderState,
+    event: PointerEvent,
+) {
+    val continuous = state.mode == ReadingMode.VERTICAL || state.mode == ReadingMode.WEBTOON
+    when (phase) {
+        TouchScrollPhase.BEGIN -> touchPan.begin(position)
+        TouchScrollPhase.UPDATE -> {
+            val delta = touchPan.update(position)
+            val viewport = state.viewport
+            if (!continuous && viewport != null && delta != Offset.Zero) {
+                handlePan(ReaderPan(delta.x, delta.y), viewport, live = true)
+            }
+        }
+        TouchScrollPhase.END -> if (touchPan.end()) commitLivePan()
+    }
+    // Continuous lists scroll from the normalized wheel delta themselves.
+    if (!continuous) event.changes.forEach { it.consume() }
 }
