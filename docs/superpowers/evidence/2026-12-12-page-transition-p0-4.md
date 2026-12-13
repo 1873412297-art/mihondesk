@@ -76,3 +76,77 @@ are environmental. P0-4 median vs control (P50 / P95, ms):
 
 Under this load the app runs near 55-60 fps on every page regardless of covers, so the P0-4 effect cannot be
 resolved. The runs must be repeated with the other programs closed.
+
+## Clean Rerun (2026-12-13 UTC+8)
+
+Requested by the user ("再跑一边"). Same method as above: Dill, default ANGLE backend, 180 Hz probe vsync
+(5.56 ms), gradlew :desktop-app:run via run_probe.ps1 (MIHON_PAGE_TRANSITION_REPORT, MIHON_PAGE_TRANSITION_CYCLE=1,
+MIHON_PAGE_TRANSITION_EXIT=1), HEAD 7b5f2e2f2. Raw JSONL (not committed):
+%LOCALAPPDATA%/Temp/page-transition-probe/p0-4-rerun1.jsonl .. p0-4-rerun3.jsonl and p0-4-rerun-ctl-p0-2.jsonl.
+
+### Machine load
+
+Dill had rebooted at 11:49 (UTC+8). PetitPlanet and Bilibili were not running at any point during the rerun.
+Total CPU was about 6-16 % between runs; the busiest processes were background apps (QQ, QQMusic, chrome, Steam
+webhelper, Everything) plus live-wallpaper processes (webwallpaper64 / wallpaper64, magpie), which kept dwm at
+roughly 25-38 % GPU. No user application was closed.
+
+| Snapshot | Time (UTC+8) | CPU % | Heavy apps |
+| --- | --- | --- | --- |
+| before rerun 1 | 11:54:47 | 9.9 / 13.9 | none |
+| after rerun 1 | 11:56:49 | 9.5 / 9.4 | none |
+| after rerun 2 | 11:58:19 | 9.8 / 13.1 | none |
+| after rerun 3 | 12:00:30 | 15.9 / 16.0 | none |
+| before P0-2 control | 12:05:44 | 12.7 / 13.7 | none |
+| after P0-2 control | 12:07:32 | 7.7 / 6.4 | none |
+
+Settings cold P50 returned to 5.68 ms (5.67-6.03), i.e. back to the earlier ~5.65 ms level, so these runs are
+comparable to the baseline / P0-1 / P0-2 runs. The first Library startup entry was recorded as shell:Library in
+reruns 2 and 3; rerun 1 emitted only the library-grid record for it (same values otherwise), as in the loaded runs.
+Rows were matched by position in the cycle.
+
+The P0-2 control temporarily restored the five P0-4 main sources to 595b35f1e (the two new files were moved out of
+the source tree), ran one probe, and restored HEAD 7b5f2e2f2. Afterwards git diff HEAD was empty and git status
+showed only the three expected untracked paths. A first control attempt at 12:03 was cut off during compilation when
+the connection to Dill dropped; it produced no JSONL and was rerun detached at 12:05.
+
+### Baseline / P0-1 median / P0-2 median / P0-4 clean median (range) / P0-2 clean control, ms
+
+| Transition | P50 | P95 | Max |
+| --- | --- | --- | --- |
+| Library first shell entry (cold) | 8.96 / 9.40 / 9.70 / **10.96** (10.86-11.16) / 6.68 | 105.94 / 17.26 / 18.02 / **18.94** (18.54-21.29) / 10.83 | 136.61 / 28.83 / 30.57 / **22.44** (19.76-64.32) / 19.80 |
+| History cold | 5.80 / 6.04 / 5.76 / **5.94** (5.74-6.65) / 5.67 | 16.22 / 15.58 / 12.36 / **16.59** (12.76-16.83) / 12.72 | 34.23 / 26.67 / 23.84 / **19.19** (18.32-26.96) / 18.76 |
+| Updates cold | 5.63 / 5.68 / 5.60 / **5.78** (5.67-5.80) / 5.54 | 10.65 / 10.05 / 10.23 / **11.93** (11.50-16.11) / 9.90 | 16.79 / 17.48 / 11.92 / **17.53** (16.64-18.54) / 14.69 |
+| Browse cold | 7.55 / 5.82 / 5.80 / **5.68** (5.65-5.80) / 5.71 | 33.04 / 18.40 / 17.09 / **19.23** (19.12-36.26) / 13.87 | 95.53 / 79.90 / 108.44 / **102.24** (82.70-156.39) / 61.26 |
+| Downloads cold | 5.65 / 5.68 / 5.64 / **6.00** (5.77-7.18) / 5.75 | 15.95 / 11.13 / 10.61 / **16.75** (16.41-16.98) / 11.58 | 25.51 / 21.26 / 18.24 / **28.81** (28.33-55.05) / 14.02 |
+| Stats cold | 5.78 / 5.60 / 5.65 / **6.90** (5.77-8.59) / 5.76 | 15.76 / 11.27 / 11.24 / **17.35** (16.64-22.91) / 12.94 | 92.09 / 103.04 / 125.49 / **150.71** (147.82-195.96) / 65.23 |
+| Settings cold | 5.97 / 5.65 / 5.65 / **5.68** (5.67-6.03) / 5.72 | 16.46 / 11.09 / 11.14 / **11.88** (11.45-16.40) / 9.99 | 24.80 / 23.43 / 29.01 / **40.10** (39.28-104.63) / 14.65 |
+| Library return from sidebar #1 | 9.08 / 9.77 / 9.19 / **6.64** (5.93-10.27) / 7.69 | 27.35 / 15.98 / 14.71 / **17.19** (16.71-17.69) / 13.63 | 40.49 / 18.16 / 18.07 / **19.52** (17.72-20.63) / 21.41 |
+| History warm | 5.72 / 5.83 / 6.20 / **5.79** (5.76-6.12) / 5.61 | 17.57 / 12.43 / 11.83 / **16.55** (15.38-17.41) / 10.58 | 29.93 / 18.04 / 15.57 / **27.13** (18.09-27.50) / 14.21 |
+| Updates warm | 5.66 / 5.66 / 5.57 / **5.75** (5.72-5.90) / 5.56 | 10.57 / 11.01 / 9.75 / **11.69** (11.53-12.63) / 12.72 | 17.98 / 16.86 / 10.80 / **17.54** (17.41-19.10) / 14.15 |
+| Browse warm | 5.68 / 5.57 / 5.87 / **5.75** (5.67-8.54) / 5.97 | 16.91 / 11.28 / 11.20 / **15.62** (13.20-16.86) / 10.47 | 43.38 / 36.49 / 49.94 / **64.06** (55.61-72.62) / 31.70 |
+| Downloads warm | 5.72 / 5.70 / 5.73 / **5.62** (5.62-6.00) / 5.96 | 10.70 / 10.85 / 11.00 / **11.38** (10.99-13.24) / 10.62 | 16.78 / 17.39 / 17.45 / **17.36** (17.36-22.57) / 13.87 |
+| Stats warm | 5.72 / 5.71 / 5.64 / **5.87** (5.84-5.96) / 5.84 | 11.52 / 11.28 / 10.58 / **12.16** (11.57-14.57) / 9.94 | 252.04 / 17.82 / 17.50 / **17.59** (17.00-19.84) / 13.54 |
+| Settings warm | 5.64 / 5.65 / 5.57 / **5.70** (5.62-5.75) / 5.76 | 11.32 / 11.01 / 11.15 / **11.30** (11.20-15.99) / 10.54 | 19.83 / 17.22 / 15.53 / **17.28** (16.18-17.87) / 15.07 |
+| Library return from sidebar #2 | 9.54 / 9.92 / 7.76 / **9.73** (8.58-10.00) / 8.02 | 18.53 / 15.80 / 17.37 / **17.13** (17.01-17.98) / 11.01 | 37.08 / 19.15 / 18.77 / **17.94** (17.82-19.68) / 15.88 |
+| Library -> Detail (cold) | 10.94 / 9.22 / 9.38 / **10.91** (10.61-11.49) / 8.41 | 42.94 / 44.42 / 46.86 / **125.05** (74.26-143.38) / 36.13 | 102.31 / 117.21 / 110.21 / **126.82** (117.21-160.93) / 91.80 |
+| library-grid back from Detail | 7.59 / 7.63 / 6.41 / **9.56** (5.86-9.63) / 6.37 | 17.22 / 17.91 / 17.17 / **17.30** (16.95-17.64) / 11.09 | 21.60 / 19.13 / 20.79 / **18.00** (17.88-24.86) / 17.16 |
+
+Frames above 2x vsync (median, range): Library sidebar #1 16 / 22 / 20 / **23** (23-25) / 6; sidebar #2 23 / 20 / 19 /
+**23** (21-25) / 3; back from Detail 20 / 17 / 15 / **19** (19-23) / 4; Settings cold 9 / 4 / 6 / **9** (8-10) / 2.
+
+### Takeaway
+
+- The loaded-run inflation is gone: pages without covers are back at a P50 of about 5.6-6.0 ms.
+- Library sidebar return #1 P50: P0-4 clean median 6.64 ms vs P0-2 median 9.19 ms and the same-session P0-2 control
+  7.69 ms. This is the one Library metric that improved, but rerun 1 was 10.27 ms, so the gain is not consistent.
+- Library sidebar return P95 did not improve: #1 17.19 ms vs P0-2 14.71 / control 13.63; #2 17.13 ms vs P0-2 17.37 /
+  control 11.01. Sidebar #2 P50 9.73 ms vs P0-2 7.76 / control 8.02, and back from Detail P50 9.56 ms vs P0-2 6.41 /
+  control 6.37.
+- Library -> Detail got worse: max 126.82 ms vs P0-2 110.21 / control 91.80, P95 125.05 ms vs control 36.13.
+- P0-4 runs show more frames above 2x vsync on every page, including pages without covers (Settings cold 9 vs 2,
+  Updates warm 12 vs 0-6 at P0-2). Because P0-4 only changes cover loading, part of this gap is probably session or
+  background variation (live wallpaper, QQ/QQMusic), but a cost from the larger 128 MB cache (GC) cannot be excluded
+  from these data.
+- Overall, the clean rerun does not show a reliable P0-4 improvement on Library returns; P95 and the Detail spike are
+  equal or worse than P0-2.
