@@ -55,3 +55,4 @@ PetitPlanet (a game) and the Bilibili client (哔哩哔哩, 6 processes) were ru
 ## Verification
 
 - `spotlessCheck`, `detekt`, `checkFileLength`: BUILD SUCCESSFUL (after splitting `KeepAliveSlotEffects` / `slotPointers` out of `KeepAliveSlot` for detekt's cognitive-complexity rule).
+- :desktop-app:test full run (after the probes, same load): BUILD SUCCESSFUL in 8m 57s, 373 suites / 1709 tests / 0 failures / 0 errors / 22 skipped.
