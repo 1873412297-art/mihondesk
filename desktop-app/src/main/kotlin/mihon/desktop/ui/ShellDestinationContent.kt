@@ -1,17 +1,29 @@
 package mihon.desktop.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import mihon.desktop.diagnostics.PageTransitionFrameProbe
 import mihon.desktop.i18n.LocalStrings
 import mihon.desktop.navigation.DesktopDestination
 import mihon.desktop.ui.common.KeepAlivePages
 import mihon.desktop.ui.library.LibraryScreen
+import mihon.desktop.ui.warmup.LocalStartupWarmupEnabled
+import mihon.desktop.ui.warmup.NativeDrawWarmup
+import mihon.desktop.ui.warmup.StartupPageWarmupState
+import mihon.desktop.ui.warmup.StartupWarmupSignal
+import mihon.desktop.ui.warmup.StartupWarmupStep
 
 /**
  * The page for the selected top-level destination. Visited pages stay composed (see
@@ -33,14 +45,59 @@ internal fun ShellDestinationContent(
     if (state.selected == DesktopDestination.Settings || state.selected == DesktopDestination.About) {
         settingsPage.last = state.selected
     }
-    KeepAlivePages(
-        activeKey = shellPageKey(state.selected),
-        modifier = Modifier.fillMaxSize(),
-    ) { page ->
-        val selected = if (page == DesktopDestination.Settings) settingsPage.last else page
-        DestinationPage(selected, state, actions, onOpenCookieManager)
+    val warmup = rememberShellStartupWarmup(state, actions)
+    Box(Modifier.fillMaxSize()) {
+        KeepAlivePages(
+            activeKey = shellPageKey(state.selected),
+            modifier = Modifier.fillMaxSize(),
+            warmKey = warmup.warmKey,
+            onWarmed = warmup::onWarmed,
+        ) { page ->
+            val selected = if (page == DesktopDestination.Settings) settingsPage.last else page
+            DestinationPage(selected, state, actions, onOpenCookieManager)
+        }
+        if (warmup.nativeWarmupVisible) NativeDrawWarmup(onDone = warmup::onNativeWarmed)
     }
 }
+
+/**
+ * Post-startup idle warmup (once per process, after the splash): draws the first-use native paths
+ * (blur, text, chart) once, then pre-mounts Browse and Stats off screen so their first visit does
+ * not pay for first composition and first draw. Stats data is loaded (on IO) before its warm draw;
+ * Browse loads its data when first warmed and is drawn again once it has arrived.
+ */
+@Composable
+private fun rememberShellStartupWarmup(
+    state: DesktopShellState,
+    actions: DesktopShellActions,
+): StartupPageWarmupState<DesktopDestination> {
+    val warmup = remember { StartupPageWarmupState<DesktopDestination>() }
+    val enabled = LocalStartupWarmupEnabled.current && StartupWarmupSignal.isEnabled()
+    val currentState by rememberUpdatedState(state)
+    val currentActions by rememberUpdatedState(actions)
+    LaunchedEffect(enabled) {
+        if (!enabled || !StartupWarmupSignal.tryStart()) return@LaunchedEffect
+        try {
+            currentActions.onRefreshStats()
+            warmup.run(
+                listOf(
+                    StartupWarmupStep.NativeDraw,
+                    StartupWarmupStep.Page(DesktopDestination.Browse),
+                    StartupWarmupStep.Page(DesktopDestination.Stats) {
+                        snapshotFlow { currentState.statsData.isLoading }.first { !it }
+                    },
+                    StartupWarmupStep.Page(DesktopDestination.Browse) { delay(BROWSE_REWARM_DELAY_MS) },
+                ),
+            )
+        } finally {
+            StartupWarmupSignal.markDone()
+        }
+    }
+    return warmup
+}
+
+/** Lets Browse's first-warm data load land before it is drawn a second time. */
+private const val BROWSE_REWARM_DELAY_MS = 600L
 
 /** Settings and About share one kept-alive page. */
 internal fun shellPageKey(destination: DesktopDestination): DesktopDestination =

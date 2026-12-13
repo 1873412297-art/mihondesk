@@ -159,7 +159,9 @@ fun BrowseContentView(
     val snackbarHostState = LocalSnackbarHostState.current
     // Browse stays composed while other pages are shown, so reload on every visit, not once.
     // Repositories/extensions are only re-fetched when older than the auto-refresh TTL.
-    val pageActive = mihon.desktop.navigation.LocalShellPageActive.current
+    // A startup warmup pre-mount (inactive, warming) loads too, so the warm draw shows real content.
+    val pageActive = mihon.desktop.navigation.LocalShellPageActive.current ||
+        mihon.desktop.navigation.LocalShellPageWarming.current
     LaunchedEffect(pageActive) {
         if (pageActive) {
             presenter.reloadPreferences()

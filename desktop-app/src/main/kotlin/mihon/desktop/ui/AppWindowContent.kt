@@ -168,6 +168,7 @@ private fun AppProviders(
             LocalTextInputTracker provides tracker,
             LocalMouseBackGuard provides mouseBackGuard,
             LocalContinueReadingCollapse provides app.state.continueReadingCollapse,
+            mihon.desktop.ui.warmup.LocalStartupWarmupEnabled provides !app.state.showFirstRunSplash,
             content = content,
         )
     }

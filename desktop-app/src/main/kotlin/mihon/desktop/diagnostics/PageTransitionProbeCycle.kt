@@ -5,8 +5,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.desktop.logging.DesktopLogger
 import mihon.desktop.navigation.DesktopDestination
+import mihon.desktop.ui.warmup.StartupWarmupSignal
 import kotlin.system.exitProcess
 
 /**
@@ -32,6 +35,8 @@ fun PageTransitionProbeCycle(
     LaunchedEffect(Unit) {
         DesktopLogger.info("PageTransitionProbe", "cycle warmup " + warmupMs + " ms")
         delay(warmupMs)
+        // Let the post-startup page warmup finish so cold visits measure warmed pages, not the warmup.
+        withTimeoutOrNull(STARTUP_WARMUP_WAIT_MS) { StartupWarmupSignal.done.first { it } }
         // Leave the default Library landing page first so the cold Library entry is a real transition.
         currentNavigate(DesktopDestination.History)
         delay(settleMs)
@@ -79,3 +84,5 @@ fun PageTransitionProbeCycle(
         }
     }
 }
+
+private const val STARTUP_WARMUP_WAIT_MS = 10_000L
