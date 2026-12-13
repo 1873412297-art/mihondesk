@@ -72,6 +72,15 @@ fun isSourceNsfw(
     return false
 }
 
+/** Every source id owned by an NSFW extension (installed or in a repository), for O(1) per-row lookups. */
+fun nsfwSourceIdSet(
+    installedExtensions: List<InstalledExtension>,
+    availableExtensions: List<ExtensionStoreItem> = emptyList(),
+): Set<Long> = HashSet<Long>().apply {
+    installedExtensions.filter { it.manifest.isNsfw }.forEach { ext -> ext.manifest.sources.forEach { add(it.id) } }
+    availableExtensions.filter { it.isNsfw }.forEach { item -> item.sources.forEach { add(it.id) } }
+}
+
 fun chooseMextFile(title: String = "Select Extension Package (.mext, .apk, .jar)"): File? {
     val dialog = java.awt.FileDialog(
         null as java.awt.Frame?,

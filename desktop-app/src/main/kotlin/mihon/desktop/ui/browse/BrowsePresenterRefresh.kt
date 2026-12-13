@@ -3,31 +3,48 @@ package mihon.desktop.ui.browse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.desktop.extension.ExtensionStoreItem
 import mihon.desktop.extension.InstalledExtension
-import mihon.desktop.extension.SourcePreferenceDefinition
-import mihon.desktop.extension.SourceState
-import mihon.desktop.extension.getSourcePreferenceDefinitions
-import mihon.desktop.extension.getSourcePreferenceValue
-import mihon.desktop.extension.getSourceStates
-import mihon.desktop.extension.getSourceStatesForExtension
-import mihon.desktop.extension.isExtensionIncognito
 import mihon.desktop.logging.runSuspendCatching
-import mihon.extension.model.SourceDescriptor
+
+/** Automatic (page activation) refreshes reuse data younger than this; the Refresh button always reloads. */
+internal const val BROWSE_AUTO_REFRESH_TTL_MILLIS = 10 * 60 * 1000L
+
+/** Refreshes only when the last refresh is older than [BROWSE_AUTO_REFRESH_TTL_MILLIS]; true if one started. */
+internal fun BrowsePresenter.refreshIfStale(): Boolean {
+    val last = lastRefreshStartedAtMillis
+    if (last != null && clock() - last < BROWSE_AUTO_REFRESH_TTL_MILLIS) return false
+    refresh()
+    return true
+}
+
+private class LocalRefreshResult(
+    val repositories: List<String>,
+    val installed: List<InstalledExtension>,
+    val snapshot: SourceStateSnapshot,
+)
 
 internal fun BrowsePresenter.refresh() {
+    lastRefreshStartedAtMillis = clock()
     scope.launch {
         stateUpdates.update { it.copy(isLoading = true, installFailure = null, errorMessage = null) }
         try {
-            val repos = storeService.getRepositories()
-            val installed = installer.getInstalledExtensions()
-            val snapshot = buildSourceStateSnapshot(installed)
+            val generation = sourceStateGeneration.get()
+            // Preference reads, manifest walks and source-state building stay off the UI thread.
+            val local = withContext(computeDispatcher) {
+                val repos = storeService.getRepositories()
+                val installed = installer.getInstalledExtensions()
+                LocalRefreshResult(repos, installed, buildSourceStateSnapshot(installed))
+            }
+            val installed = local.installed
+            val snapshot = local.snapshot
 
             // Update local state before the network round-trip so installed extensions and
             // sources remain usable when a repository is unreachable.
             stateUpdates.update {
                 it.copy(
-                    repositories = repos,
+                    repositories = local.repositories,
                     installedExtensions = installed,
                     sources = snapshot.sources,
                     sourceStates = snapshot.sourceStates,
@@ -38,11 +55,13 @@ internal fun BrowsePresenter.refresh() {
                     isLoading = false,
                 )
             }
+            // A toggle landed while the snapshot was being built: re-apply the fresher local state.
+            if (sourceStateGeneration.get() != generation) refreshInstalledAndSources()
             refreshMigrationCounts()
 
             val successfulItems = mutableListOf<ExtensionStoreItem>()
             val repositoryFailures = mutableListOf<String>()
-            for (repo in repos) {
+            for (repo in local.repositories) {
                 try {
                     val items = storeService.fetchRepository(repo)
                     successfulItems.addAll(items)
@@ -53,7 +72,11 @@ internal fun BrowsePresenter.refresh() {
                 }
             }
 
-            val available = mihon.desktop.extension.selectAvailableStoreItems(installed, successfulItems)
+            // Group/sort the (possibly thousands of) store items once, off the UI thread.
+            val (available, pendingUpdates) = withContext(computeDispatcher) {
+                val selected = mihon.desktop.extension.selectAvailableStoreItems(installed, successfulItems)
+                selected to countPendingUpdatesInSelected(installed, selected)
+            }
 
             val repoErrorMessage = if (repositoryFailures.isNotEmpty()) {
                 val count = repositoryFailures.size
@@ -70,7 +93,6 @@ internal fun BrowsePresenter.refresh() {
                 )
             }
             maybeBackfillIcons(successfulItems)
-            val pendingUpdates = countPendingExtensionUpdates(installed, available)
             if (pendingUpdates > 0 && pendingUpdates != lastNotifiedPendingUpdates) {
                 onExtensionUpdatesAvailable(pendingUpdates)
             }
@@ -109,39 +131,8 @@ internal fun BrowsePresenter.maybeBackfillIcons(storeItems: List<ExtensionStoreI
     }
 }
 
-internal fun BrowsePresenter.buildSourceStateSnapshot(installed: List<InstalledExtension>): SourceStateSnapshot {
-    val sourceStates = sourceManager.getSourceStates()
-    val extensionSourceStates = installed.associate { extension ->
-        extension.pkg to sourceManager.getSourceStatesForExtension(extension.pkg)
-    }
-    val allStates = (sourceStates + extensionSourceStates.values.flatten()).distinctBy { it.source.id }
-
-    val definitions = allStates.associate { state ->
-        state.source.id to sourceManager.getSourcePreferenceDefinitions(state.source.id)
-    }
-    val values = definitions.mapValues { (sourceId, definitionsForSource) ->
-        definitionsForSource.associate { definition ->
-            definition.key to (
-                sourceManager.getSourcePreferenceValue(sourceId, definition.key)
-                    ?: definition.defaultValue
-                )
-        }
-    }
-
-    return SourceStateSnapshot(
-        sources = sourceStates.filter { it.isEnabled }.map { it.source },
-        sourceStates = sourceStates,
-        extensionSourceStates = extensionSourceStates,
-        incognitoExtensionPackages = installed
-            .filter { sourceManager.isExtensionIncognito(it.pkg) }
-            .map { it.pkg }
-            .toSet(),
-        sourcePreferenceDefinitions = definitions,
-        sourcePreferenceValues = values,
-    )
-}
-
 internal fun BrowsePresenter.refreshInstalledAndSources() {
+    sourceStateGeneration.incrementAndGet()
     val installed = installer.getInstalledExtensions()
     val snapshot = buildSourceStateSnapshot(installed)
     stateUpdates.update {
@@ -156,12 +147,3 @@ internal fun BrowsePresenter.refreshInstalledAndSources() {
         )
     }
 }
-
-internal data class SourceStateSnapshot(
-    val sources: List<SourceDescriptor>,
-    val sourceStates: List<SourceState>,
-    val extensionSourceStates: Map<String, List<SourceState>>,
-    val incognitoExtensionPackages: Set<String>,
-    val sourcePreferenceDefinitions: Map<Long, List<SourcePreferenceDefinition>>,
-    val sourcePreferenceValues: Map<Long, Map<String, String>>,
-)

@@ -85,6 +85,18 @@ class DesktopPreferenceStore(private val file: Path) {
     @Synchronized
     fun property(key: String): String? = getOrReadProperties().getProperty(key)
 
+    /**
+     * Immutable copy of every stored property taken under one lock with a single file stat, so callers
+     * that read hundreds of keys (Browse source flags) avoid one synchronized stat per key.
+     */
+    @Synchronized
+    fun snapshotProperties(): Map<String, String> = getOrReadProperties().let { properties ->
+        val names = properties.stringPropertyNames()
+        HashMap<String, String>(names.size * 2).apply {
+            names.forEach { name -> put(name, properties.getProperty(name)) }
+        }
+    }
+
     @Synchronized
     fun propertiesWithPrefix(prefix: String): Map<String, String> = getOrReadProperties().let { properties ->
         properties.stringPropertyNames().filter { it.startsWith(prefix) }

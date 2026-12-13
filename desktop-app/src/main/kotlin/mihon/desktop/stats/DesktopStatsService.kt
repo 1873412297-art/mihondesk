@@ -4,7 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import mihon.desktop.library.repository.LibraryRepository
@@ -16,10 +15,14 @@ class DesktopStatsService(
     private val _stats = MutableStateFlow(DesktopStatsData(isLoading = true))
     val stats: StateFlow<DesktopStatsData> = _stats.asStateFlow()
 
+    /**
+     * Stale-while-revalidate: only the very first load shows the loading state (the initial value).
+     * Later refreshes keep the current numbers on screen and swap them in place; a StateFlow drops
+     * an equal value, so an unchanged library emits nothing and the Stats page does not recompose.
+     */
     suspend fun refresh() {
-        _stats.update { it.copy(isLoading = true) }
         val data = computeStats()
-        _stats.update { data }
+        _stats.value = data
     }
 
     suspend fun computeStats(): DesktopStatsData = withContext(Dispatchers.IO) {

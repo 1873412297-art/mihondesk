@@ -1,6 +1,7 @@
 package mihon.desktop.ui.browse
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +57,18 @@ class BrowsePresenter(
     internal val stringsProvider: () -> DesktopStrings = { DesktopStrings.resolve(preferenceStore.load().language) },
     internal val iconFetcher: (suspend (String) -> ByteArray?)? = null,
     internal val activityCenter: mihon.desktop.activity.ActivityCenter? = null,
+    /** Runs the CPU/preference-heavy part of [refresh] off the UI thread. */
+    internal val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    internal val clock: () -> Long = System::currentTimeMillis,
 ) {
     internal var iconBackfillStarted = false
+
+    /** Start time of the last refresh; automatic page-activation refreshes are skipped within the TTL. */
+    @Volatile
+    internal var lastRefreshStartedAtMillis: Long? = null
+
+    /** Bumped by every synchronous source-state rebuild so a slower background refresh can't overwrite it. */
+    internal val sourceStateGeneration = java.util.concurrent.atomic.AtomicLong()
 
     companion object {
         const val PREF_KEY_PINNED_SOURCES = "browse.pinned_sources"
@@ -112,9 +123,18 @@ class BrowsePresenter(
 internal fun countPendingExtensionUpdates(
     installed: List<InstalledExtension>,
     available: List<ExtensionStoreItem>,
+): Int = countPendingUpdatesInSelected(
+    installed,
+    mihon.desktop.extension.selectAvailableStoreItems(installed, available),
+)
+
+/** Same as [countPendingExtensionUpdates] for a list that already went through selectAvailableStoreItems. */
+internal fun countPendingUpdatesInSelected(
+    installed: List<InstalledExtension>,
+    selected: List<ExtensionStoreItem>,
 ): Int {
     val installedVersions = installed.associate { extension -> extension.pkg to extension.manifest.versionCode }
-    return mihon.desktop.extension.selectAvailableStoreItems(installed, available).count { extension ->
+    return selected.count { extension ->
         val installedVersion = installedVersions[extension.pkg]
         installedVersion != null && extension.versionCode > installedVersion
     }

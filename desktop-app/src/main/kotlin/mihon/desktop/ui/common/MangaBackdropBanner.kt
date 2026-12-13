@@ -22,13 +22,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import mihon.desktop.image.DesktopImageLoader
 import mihon.desktop.image.ImageRequest
 import mihon.desktop.image.LocalImageLoader
 import mihon.desktop.ui.motion.MotionTokens
 import mihon.desktop.ui.motion.motionTween
 import java.nio.file.Path
+
+private const val BACKDROP_ALPHA = 0.36f
+
+/** A memory hit is drawn at full backdrop alpha on frame 1; an async load fades in. */
+@Composable
+private fun BackdropImage(bitmap: ImageBitmap, instant: Boolean, fadingAlpha: () -> Float) {
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag(if (instant) "manga-backdrop-image" else "manga-backdrop-image-fading")
+            .blur(24.dp)
+            .graphicsLayer { alpha = if (instant) BACKDROP_ALPHA else fadingAlpha() },
+    )
+}
 
 /**
  * Pixel-level recreation of Mihon Android's signature Manga backdrop banner.
@@ -42,20 +61,24 @@ fun MangaBackdropBanner(
     mangaId: Long? = null,
     localMangaPath: Path? = null,
     bannerHeight: Dp = 280.dp,
+    imageLoader: DesktopImageLoader? = LocalImageLoader.current,
 ) {
-    val imageLoader = LocalImageLoader.current
-    var bitmap by remember(thumbnailUrl, mangaId, localMangaPath) { mutableStateOf<ImageBitmap?>(null) }
+    // A 24dp blur never needs the full-size cover: reuse the grid thumbnail (same cache key as MangaCover).
+    val request = remember(thumbnailUrl, mangaId, localMangaPath) {
+        ImageRequest(
+            uri = thumbnailUrl,
+            mangaId = mangaId,
+            localMangaPath = localMangaPath,
+            maxThumbnailSize = DEFAULT_COVER_THUMBNAIL_SIZE,
+        )
+    }
+    // Synchronous memory hit (no I/O): the warm cover thumbnail is drawn on the first frame without a fade.
+    val memoryHit = remember(request, imageLoader) { imageLoader?.peekMemory(request) }
+    var bitmap by remember(request, imageLoader) { mutableStateOf<ImageBitmap?>(memoryHit) }
 
-    LaunchedEffect(thumbnailUrl, mangaId, localMangaPath, imageLoader) {
-        if (imageLoader != null) {
-            bitmap = imageLoader.load(
-                ImageRequest(
-                    uri = thumbnailUrl,
-                    mangaId = mangaId,
-                    localMangaPath = localMangaPath,
-                ),
-            )
-        }
+    LaunchedEffect(request, imageLoader) {
+        if (memoryHit != null || imageLoader == null) return@LaunchedEffect
+        bitmap = imageLoader.load(request)
     }
 
     val surfaceColor = MaterialTheme.colorScheme.surface
@@ -67,20 +90,12 @@ fun MangaBackdropBanner(
     ) {
         val current = bitmap
         val backdropAlpha by animateFloatAsState(
-            targetValue = if (current != null) 0.36f else 0f,
+            targetValue = if (current != null) BACKDROP_ALPHA else 0f,
             animationSpec = motionTween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate),
             label = "backdrop-fade",
         )
         if (current != null) {
-            Image(
-                bitmap = current,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(24.dp)
-                    .graphicsLayer { alpha = backdropAlpha },
-            )
+            BackdropImage(current, instant = current === memoryHit, fadingAlpha = { backdropAlpha })
         }
         // Multi-stop gradient scrim to blend seamlessly into the theme surface
         Box(

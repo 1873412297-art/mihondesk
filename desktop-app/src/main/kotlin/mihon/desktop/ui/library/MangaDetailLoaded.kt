@@ -75,9 +75,7 @@ internal fun MangaDetailLoaded(
     val onBrowse = actions.onChapterBrowseAction
     val flags = remember(manga.id) { MangaDetailDialogFlags() }
     val customCoverManager = LocalCustomCoverManager.current
-    val hasCustomCover = remember(manga.id, flags.coverRefreshKey) {
-        customCoverManager?.hasCustomCover(manga.id) == true
-    }
+    val hasCustomCover = rememberHasCustomCover(customCoverManager, manga.id, flags.coverRefreshKey)
     val chapterItems = state.chapterListItems.ifEmpty {
         buildChapterListItems(chapters = state.chapters, settings = state.chapterSettings)
     }

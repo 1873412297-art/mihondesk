@@ -80,6 +80,10 @@ internal fun SourcesListView(
         sourceIconUris(installedExtensions, availableExtensions)
     }
 
+    val nsfwSourceIds = remember(installedExtensions, availableExtensions) {
+        nsfwSourceIdSet(installedExtensions, availableExtensions)
+    }
+
     val filteredSources =
         remember(
             sources,
@@ -87,12 +91,11 @@ internal fun SourcesListView(
             hiddenIds,
             selectedLanguage,
             showNsfw,
-            installedExtensions,
-            availableExtensions,
+            nsfwSourceIds,
         ) {
             sources.filter { source ->
                 if (hiddenIds.contains(source.id)) return@filter false
-                if (!showNsfw && isSourceNsfw(source.id, installedExtensions, availableExtensions)) return@filter false
+                if (!showNsfw && source.id in nsfwSourceIds) return@filter false
                 if (selectedLanguage != null &&
                     !source.lang.equals(selectedLanguage, ignoreCase = true)
                 ) {
@@ -180,7 +183,7 @@ internal fun SourcesListView(
                             source = source,
                             isPinned = true,
                             iconUri = iconUris[source.id],
-                            isNsfw = isSourceNsfw(source.id, installedExtensions, availableExtensions),
+                            isNsfw = source.id in nsfwSourceIds,
                             installedExtensions = installedExtensions,
                             onSourceSelected = onSourceSelected,
                             onTogglePin = onTogglePin,
@@ -208,7 +211,7 @@ internal fun SourcesListView(
                                 source = source,
                                 isPinned = false,
                                 iconUri = iconUris[source.id],
-                                isNsfw = isSourceNsfw(source.id, installedExtensions, availableExtensions),
+                                isNsfw = source.id in nsfwSourceIds,
                                 installedExtensions = installedExtensions,
                                 onSourceSelected = onSourceSelected,
                                 onTogglePin = onTogglePin,
