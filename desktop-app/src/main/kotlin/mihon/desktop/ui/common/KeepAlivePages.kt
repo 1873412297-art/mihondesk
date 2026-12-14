@@ -1,7 +1,9 @@
 package mihon.desktop.ui.common
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +38,9 @@ import mihon.desktop.ui.motion.PAGE_CROSSFADE
 
 /** Frames a warming page is measured, placed and drawn before it goes back to hidden. */
 internal const val KEEP_ALIVE_WARM_FRAMES = 2
+
+/** The leaving page fades out over this fraction of the cross-fade duration (140 ms -> 70 ms). */
+internal const val PAGE_FADE_OUT_FRACTION = 0.5f
 
 /**
  * Draw alpha of a warming page. Not 0: Skia drops a fully transparent layer, so its shaders,
@@ -169,7 +174,12 @@ private fun KeepAliveSlot(
         LocalShellPageActive provides (parentActive && active),
         LocalShellPageWarming provides warming,
     ) {
-        Box(modifier = Modifier.keepAliveSlot(slot, slotPointers(active, warming, blockPointersBelow))) {
+        val pageBackground = androidx.compose.material3.MaterialTheme.colorScheme.background
+        Box(
+            modifier = Modifier
+                .keepAliveSlot(slot, slotPointers(active, warming, blockPointersBelow))
+                .background(pageBackground),
+        ) {
             val frozen = slot.content
             frozen()
         }
@@ -213,8 +223,14 @@ private suspend fun KeepAliveSlotState.fadeTo(active: Boolean, animate: Boolean,
         alpha.snapTo(target)
         return
     }
-    val easing = if (active) MotionTokens.EmphasizedDecelerate else MotionTokens.EmphasizedAccelerate
-    alpha.animateTo(target, tween(fadeMillis, easing = easing))
+    if (active) {
+        alpha.animateTo(target, tween(fadeMillis, easing = MotionTokens.EmphasizedDecelerate))
+    } else {
+        // Leave quickly: the old page is gone after about half the cross-fade, so it cannot linger
+        // as a ghost under the entering page.
+        val exitMillis = (fadeMillis * PAGE_FADE_OUT_FRACTION).toInt().coerceAtLeast(1)
+        alpha.animateTo(target, tween(exitMillis, easing = LinearEasing))
+    }
 }
 
 private fun Modifier.keepAliveSlot(slot: KeepAliveSlotState, pointers: Modifier): Modifier = this
