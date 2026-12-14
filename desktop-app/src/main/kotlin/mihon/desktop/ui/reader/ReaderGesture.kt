@@ -34,7 +34,7 @@ internal fun ReaderGestureArea(
     onPan: (delta: ReaderPan, viewport: ReaderViewport) -> Unit,
     onZoomBy: (factor: Float, centroid: InputPoint, viewport: ReaderViewport) -> Unit,
     modifier: Modifier = Modifier,
-    onPanEnd: () -> Unit = {},
+    onPanEnd: (ReaderPanRelease) -> Unit = {},
     onLongPress: (normalizedX: Float) -> Unit = {},
     onSecondaryClick: () -> Unit = {},
     onSideButton: (ReaderSideButton) -> Unit = {},
@@ -97,7 +97,7 @@ internal fun ReaderGestureArea(
             .readerPageGestures(
                 enabled = enabled,
                 onPan = { delta, viewport -> currentOnPan(ReaderPan(delta.x, delta.y), viewport) },
-                onPanEnd = { currentOnPanEnd() },
+                onPanEnd = { currentOnPanEnd(it) },
                 onZoom = { factor, centroid, viewport ->
                     val inputCentroid = InputPoint(
                         x = (centroid.x / viewport.width).coerceIn(0f, 1f),

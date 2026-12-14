@@ -1,9 +1,11 @@
 package mihon.desktop.platform
 
 import java.awt.AWTEvent
+import java.awt.Component
 import java.awt.EventQueue
 import java.awt.Toolkit
 import java.awt.event.InputEvent
+import java.awt.event.MouseEvent
 import java.awt.event.MouseWheelEvent
 import kotlin.math.abs
 
@@ -101,16 +103,68 @@ fun normalizeTouchScroll(event: AWTEvent, normalizer: TouchScrollNormalizer): AW
     )
 }
 
-/** Event queue that normalizes JBR touch scrolling before Compose sees it. */
+/**
+ * Event queue for JBR touch input on Windows. Swipes are delivered to the Compose scene as real
+ * touch pointer events through [ComposeSceneTouchInjector] (1:1 drag, native fling, no wheel
+ * animation); taps keep JBR's single mouse click. When the scene cannot be reached the touch
+ * stream falls back to the normalized wheel path, and ordinary mouse wheel events are untouched.
+ */
 class TouchScrollEventQueue : EventQueue() {
     private val normalizer = TouchScrollNormalizer()
+    private val router = TouchGestureRouter()
+    private var injectorSource: Component? = null
+    private var injector: ComposeSceneTouchInjector? = null
+    private var injectionBroken = false
+
+    // JBR touch timestamps are not reliable enough for velocity tracking; dispatch time is.
+    private val clock = object {
+        private var last = 0L
+
+        fun next(): Long = maxOf(last, System.currentTimeMillis()).also { last = it }
+    }
 
     override fun dispatchEvent(event: AWTEvent) {
+        if (event is MouseWheelEvent) {
+            val phase = TouchScrollPhase.of(event)
+            if (phase != null && injectTouch(event, phase)) return
+        } else if (event is MouseEvent && !router.onMouse(event.id == MouseEvent.MOUSE_PRESSED)) {
+            return
+        }
         super.dispatchEvent(normalizeTouchScroll(event, normalizer))
+    }
+
+    private fun injectTouch(event: MouseWheelEvent, phase: TouchScrollPhase): Boolean {
+        if (injectionBroken) return false
+        val target = injectorFor(event.component) ?: return false
+        return runCatching {
+            val position = target.scenePosition(event)
+            router.onTouch(phase, position.x, position.y, clock.next(), touchSlopPx(event.component))
+                .forEach(target::send)
+            true
+        }.getOrElse {
+            injectionBroken = true
+            false
+        }
+    }
+
+    private fun injectorFor(component: Component?): ComposeSceneTouchInjector? {
+        if (component !== injectorSource) {
+            injectorSource = component
+            injector = ComposeSceneTouchInjector.resolve(component)
+        }
+        return injector
     }
 
     companion object {
         @Volatile private var installed = false
+
+        /** Compose Desktop's touch slop (18dp) in scene pixels for the component's screen. */
+        fun touchSlopPx(component: Component?): Float {
+            val scale = component?.graphicsConfiguration?.defaultTransform?.scaleX ?: 1.0
+            return (TOUCH_SLOP_DP * scale).toFloat()
+        }
+
+        private const val TOUCH_SLOP_DP = 18.0
 
         /** Installs once, on Windows only; other platforms deliver real touchpad deltas. */
         fun install() {

@@ -53,4 +53,11 @@ class ReaderDragTrackerTest {
         tracker.onFrame(Offset(10f, 0f), zoomChange = 1f, centroidSize = 100f)
         tracker.onFrame(Offset(10f, 0f), zoomChange = 1f, centroidSize = 100f)
     }
+
+    @Test
+    fun `pre-shifted touch input reports only the distance beyond the slop`() {
+        val tracker = ReaderDragTracker(slop, includeSlop = false)
+        tracker.onFrame(Offset(-58f, 0f), zoomChange = 1f, centroidSize = 100f)?.pan shouldBe Offset(-40f, 0f)
+        tracker.onFrame(Offset(-5f, 0f), zoomChange = 1f, centroidSize = 100f)?.pan shouldBe Offset(-5f, 0f)
+    }
 }

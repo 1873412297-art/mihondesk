@@ -65,6 +65,11 @@ internal fun rememberAppSession(
             runtime.preferences.load(),
             startupHandoff != null || FirstRunSplash.shouldShow(runtime.preferences),
             startupHandoff,
+            persistContinueReadingCollapsed = { collapsed ->
+                runCatching {
+                    runtime.preferences.updatePreferences { it.copy(continueReadingCollapsed = collapsed) }
+                }.getOrNull()
+            },
         )
     }
     val scope = rememberCoroutineScope()

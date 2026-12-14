@@ -18,7 +18,7 @@ data class ReaderDragFrame(val pan: Offset, val zoom: Float)
  * went down, and every later frame carries exactly its own delta, so motion stays one-to-one with
  * the finger. Pure, so the rule is unit-testable without a pointer harness.
  */
-class ReaderDragTracker(private val touchSlop: Float) {
+class ReaderDragTracker(private val touchSlop: Float, private val includeSlop: Boolean = true) {
     init {
         require(touchSlop >= 0f) { "touchSlop must not be negative" }
     }
@@ -42,10 +42,17 @@ class ReaderDragTracker(private val touchSlop: Float) {
             val zoom = zoomTravelled
             zoomTravelled = 1f
             reported = travelled
-            return ReaderDragFrame(pan = travelled, zoom = zoom)
+            return ReaderDragFrame(pan = firstPan(), zoom = zoom)
         }
         val delta = travelled - reported
         reported = travelled
         return ReaderDragFrame(pan = delta, zoom = zoomChange)
+    }
+
+    /** Slop-inclusive by default; an input already shifted by one slop reports only what lies beyond it. */
+    private fun firstPan(): Offset {
+        val distance = travelled.getDistance()
+        if (includeSlop || distance == 0f) return travelled
+        return travelled * ((distance - touchSlop).coerceAtLeast(0f) / distance)
     }
 }

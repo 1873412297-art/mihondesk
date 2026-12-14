@@ -23,6 +23,7 @@ internal class AppSessionState(
     initialPreferences: DesktopPreferences,
     showFirstRunSplash: Boolean,
     startupHandoff: StartupHandoff?,
+    persistContinueReadingCollapsed: (Boolean) -> DesktopPreferences? = { null },
 ) {
     var preferences by mutableStateOf(initialPreferences)
 
@@ -55,8 +56,10 @@ internal class AppSessionState(
     /** Chapter "Open in WebView": resolved source descriptor and absolute URL. */
     var chapterWebViewRequest by mutableStateOf<Pair<SourceDescriptor, String>?>(null)
 
-    /** Survives leaving the library screen; not a preference. */
-    val continueReadingCollapse = ContinueReadingCollapse()
+    /** Survives leaving the library screen and, through the preference store, a restart. */
+    val continueReadingCollapse = ContinueReadingCollapse(initialPreferences.continueReadingCollapsed) { collapsed ->
+        persistContinueReadingCollapsed(collapsed)?.let { preferences = it }
+    }
 }
 
 /** Adding a manga to the library first is required before these organisation actions. */

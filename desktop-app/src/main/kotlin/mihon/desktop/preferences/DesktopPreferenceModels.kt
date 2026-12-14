@@ -88,6 +88,7 @@ data class DesktopPreferences(
     val splashEveryLaunch: Boolean = true,
     /** Appearance: play UI transition animations unless Windows reduced motion is on. */
     val enableAnimations: Boolean = true,
+    val continueReadingCollapsed: Boolean = false,
     val showNsfwSources: Boolean = false,
     val hiddenSourceIds: Set<Long> = emptySet(),
     val globalSearchOnlyPinned: Boolean = false,

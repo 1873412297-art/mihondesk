@@ -34,6 +34,7 @@ private fun Properties.readAppearance(into: DesktopPreferences): DesktopPreferen
     onboardingCompleted = getProperty("onboarding.completed")?.toBooleanStrictOrNull() ?: false,
     splashEveryLaunch = getProperty("splash.every_launch")?.toBooleanStrictOrNull() ?: true,
     enableAnimations = getProperty("ui.enable_animations")?.toBooleanStrictOrNull() ?: true,
+    continueReadingCollapsed = getProperty("library.continue_reading_collapsed")?.toBooleanStrictOrNull() ?: false,
 )
 
 private fun Properties.readLibrary(into: DesktopPreferences): DesktopPreferences = into.copy(
@@ -173,6 +174,7 @@ private fun Properties.writeAppearance(preferences: DesktopPreferences) {
     setProperty("onboarding.completed", preferences.onboardingCompleted.toString())
     setProperty("splash.every_launch", preferences.splashEveryLaunch.toString())
     setProperty("ui.enable_animations", preferences.enableAnimations.toString())
+    setProperty("library.continue_reading_collapsed", preferences.continueReadingCollapsed.toString())
     remove("window.x")
     remove("window.y")
     remove("window.width")

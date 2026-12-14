@@ -94,6 +94,7 @@ internal class ReaderScreenState(
     val clickPolicy: ClickRegionPolicy get() = ClickRegionPolicy.from(settings.clickRegions)
     val inputMapper = ReaderInputMapper()
     val touchPan = mihon.desktop.reader.input.ReaderTouchPanTracker()
+    val swipe = mihon.desktop.reader.input.ReaderSwipeTracker()
     val focusRequester = FocusRequester()
     val decodedPageSizes = mutableStateMapOf<PageId, PageSize>()
     val pageSizeSink = ReaderPageSizeSink { pageId, size ->
