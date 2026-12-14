@@ -82,6 +82,10 @@ class OnlineDetailCancellationTest {
                 }
                 onNodeWithTag("manga-card-/slow").performClick()
                 waitUntil(timeoutMillis = 30000) { source.started.get() }
+                // The spinner appears only after a 120 ms delay, so wait for it instead of asserting at once.
+                waitUntil(timeoutMillis = 30000) {
+                    onAllNodesWithTag("manga-detail-loading").fetchSemanticsNodes().isNotEmpty()
+                }
                 onNodeWithTag("manga-detail-loading").assertIsDisplayed()
                 if (dispose) {
                     runOnIdle { visible.value = false }
